@@ -50,8 +50,9 @@ def parse_args():
     parser.add_argument("--population", type=int, default=CONFIG['POPULATION_SIZE'])
     parser.add_argument("--generations", type=int, default=CONFIG['GENERATIONS'])
     parser.add_argument("--seed", type=int, default=42)
-    parser.add_argument("--skip-accesibilidad", action="store_true",
-                         help="Saltar verificación de accesibilidad (si el grafo ya fue procesado antes)")
+    parser.add_argument("--check-accesibilidad", action="store_true",
+                         help="Verificar accesibilidad de clientes (opcional: recorte.py ya garantiza "
+                              "ida y vuelta al conservar solo la componente fuertemente conexa)")
     parser.add_argument("--export", action="store_true",
                          help="Generar mapas HTML y capas GIS al final (más lento, opcional)")
     return parser.parse_args()
@@ -75,8 +76,10 @@ def main():
     print("OPTIMIZACIÓN DE RUTAS VRP -- ZONA URBANA DE CUENCA")
     print("=" * 70)
 
-    # Paso 3.5: accesibilidad (idempotente -- se puede saltar si ya se corrió antes)
-    if not args.skip_accesibilidad:
+    # Paso 3.5: accesibilidad. Ya no se corre por defecto: recorte.py conserva solo la
+    # componente fuertemente conexa, así que todo cliente tiene ida y vuelta por
+    # construcción (verificado: 0 excluidos de 10,586). Queda como chequeo opcional.
+    if args.check_accesibilidad:
         print("\n[1/5] Verificando accesibilidad...")
         G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
         G, excluidos = verificar_accesibilidad(G)

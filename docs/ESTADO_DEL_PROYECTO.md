@@ -118,9 +118,12 @@ main.py (paso 8)
 
 ### Decisiones de diseño clave tomadas en esta migración
 
-1. **El polígono de zona urbana se obtuvo de OpenStreetMap** (la relación de límite
-   urbano, visualmente validada contra el mapa de parroquias de la alcaldía), no se
-   dibujó a mano.
+1. **El límite urbano es la capa oficial de parroquias urbanas del GAD Cuenca**
+   (WFS del GeoServer `ide.cuenca.gob.ec`, capa `ide:limites_parroquias_urbanas`).
+   Reemplaza al polígono de OSM usado antes, que incluía zonas rurales como
+   Molinopamba. El recorte conserva solo la componente fuertemente conexa, por lo
+   que `accesibilidad.py` ya no es necesario en el flujo (queda como chequeo
+   opcional: `main.py --check-accesibilidad`).
 2. **El recorte conserva el grafo vial completo dentro del polígono + el corredor
    vial hacia Pichacay** (no solo los nodos-cliente), para que las rutas físicas
    reales sean correctas.
@@ -136,14 +139,24 @@ main.py (paso 8)
 
 ## 5. Resultados actuales (datos reales, ya corridos)
 
-| Etapa | Valor |
-|---|---|
-| Nodos en el grafo raw | 18,875 |
-| Nodos dentro del polígono de zona urbana | 11,496 |
-| Clientes tras accesibilidad (excluidos: 197) | 11,298 |
-| **Clientes tras compactación** | **4,799** |
-| Distancia Garage -> Relleno | 17.84 km |
-| Matriz de distancias (scipy) | 4,801 x 11,563 |
+**Actualizado con el límite urbano oficial** (capa `ide:limites_parroquias_urbanas`
+del GeoServer municipal, 15 parroquias, 72.6 km²). Las cifras del polígono de OSM
+anterior quedan como referencia; **todo lo medido más abajo en esta sección
+(perfilados, H17, primera corrida) se hizo con el polígono anterior**.
+
+| Etapa | Polígono OSM (anterior) | Límite oficial (actual) |
+|---|---|---|
+| Nodos en el grafo raw | 18,875 | 18,875 |
+| Nodos dentro del polígono | 11,496 | 10,645 |
+| Descartados por quedar aislados tras el recorte | — | 58 |
+| Clientes | 11,298 (tras excluir 197) | 10,586 (0 excluidos) |
+| **Clientes tras compactación** | **4,799** | **4,511** |
+| Distancia Garage -> Relleno | 17.84 km | 17.84 km |
+
+Clientes por parroquia (antes de compactar): Yanuncay 2,042 · San Sebastián 1,393 ·
+Machángara 1,263 · Bellavista 806 · Huayna Cápac 704 · Totoracocha 703 ·
+Hermano Miguel 677 · Monay 663 · El Batán 648 · El Vecino 567 · Sucre 486 ·
+Cañaribamba 318 · San Blas 192 · El Sagrario 71 · Gil Ramírez Dávalos 53.
 
 **Primera corrida completa de prueba** (`main.py --population 20 --generations 30`,
 NO representativa de la calidad final, solo valida que el pipeline corre de punta a

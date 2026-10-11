@@ -8,7 +8,11 @@ accesibilidad → demanda → compactación → `VRPSystem` → bucle genético 
 ## Diferencias respecto al original
 - **Sin consola interactiva** (hallazgo H14): se reemplazó
   `request_config_from_console()` por argumentos de línea de comandos
-  (`--population`, `--generations`, `--seed`, `--skip-accesibilidad`, `--export`).
+  (`--population`, `--generations`, `--seed`, `--check-accesibilidad`, `--export`).
+  *Actualización:* la accesibilidad ya no se verifica por defecto (antes había que
+  saltarla con `--skip-accesibilidad`). `recorte.py` conserva solo la componente
+  fuertemente conexa, así que todo cliente tiene ida y vuelta por construcción
+  (0 excluidos de 10,586 con el límite oficial). Se puede pedir con `--check-accesibilidad`.
   Esto permite correr pruebas repetidas sin teclear valores cada vez, y es lo que
   usamos durante todo el desarrollo con `tests/test_mini_ga.py`.
 - **`--export` es opcional y desactivado por defecto**: generar mapas HTML y capas
@@ -32,8 +36,8 @@ python main.py --population 20 --generations 30
 # Corrida real completa, con exportación de mapas al final
 python main.py --population 60 --generations 2500 --export
 
-# Si ya se corrió accesibilidad.py antes y no cambió el grafo de zona
-python main.py --population 60 --generations 2500 --skip-accesibilidad
+# Verificar además la accesibilidad de cada cliente (opcional, redundante con recorte.py)
+python main.py --population 20 --generations 30 --check-accesibilidad
 ```
 
 ## Advertencia de tiempo (importante, con datos reales ya medidos)

@@ -261,11 +261,12 @@ se ha medido todavía.
    lista (`:84-87`) y luego `evaluate` vuelve a partirlas en camiones a su manera.
    Las rutas que Clarke & Wright armó no tienen por qué ser las que salen
    evaluadas.
-3. **Dos categorías de demanda nunca se usan.** `_clasificar_poi` asigna
+3. **Dos categorías de demanda casi nunca se usan.** `_clasificar_poi` asigna
    `universidad` y `hogar_urbano` (`pipeline_demanda.py:64-65`, `:75-76`), pero
    `TAGS_POI` (`:29-34`) no descarga ni `amenity=university` ni
-   `building=house/residential`. Esas ramas nunca se activan. (Igual que
-   `mercado_pequeno`, ya documentado.)
+   `building=house/residential`. Solo se activan de rebote, si un POI descargado
+   por otra etiqueta trae también esa (en la corrida con el límite oficial:
+   `hogar_urbano` = 4 de 5,939 POIs). (Igual que `mercado_pequeno`, ya documentado.)
 4. **La paralelización de `accesibilidad.py` no acelera.** Usa hilos
    (`ThreadPoolExecutor`), pero el cálculo es Python puro, y por el GIL de Python
    los hilos no corren cálculo en paralelo. Con el recorte nuevo el paso además
@@ -279,3 +280,16 @@ se ha medido todavía.
    del tipo que sea. Si ese vecino es un nodo de tránsito o el garaje, la demanda
    se trasladaría a un nodo que no es cliente. Probablemente es raro, pero conviene
    comprobarlo con los datos reales.
+7. **La demanda está dominada por 22 mercados.** Calculado con los conteos de la
+   corrida del límite oficial (10,586 clientes, 60 t): la suma de pesos es
+   ~195,600, de la cual 22 × 7,208.96 = ~158,600 (**81%**) son mercados. Es decir,
+   ~48.6 t de 60 t van a 22 nodos (~2.2 t cada uno) y todo lo residencial recibe
+   ~5%. La causa: el peso base de 1.0 es **por nodo**, no por hogar, mientras que
+   el peso de un mercado es por establecimiento. Todo `amenity=marketplace` cuenta
+   como "mercado grande".
+8. **El piso de 1 kg descuadra el total y lo corrige un solo nodo.** Con ese
+   reparto, un nodo de peso 1 recibiría ~0.31 kg, pero el piso lo sube a 1 kg
+   (`pipeline_demanda.py:158`). La suma excede la meta en varias toneladas, y la
+   diferencia se resta entera al nodo de mayor demanda (`:160-161`). Por eso el
+   total impreso cuadra exacto, pero ese nodo podría quedar con demanda muy baja o
+   incluso **negativa**. Pendiente de verificar con los datos.
