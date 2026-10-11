@@ -1,0 +1,50 @@
+# --- Python ---
+__pycache__/
+*.py[cod]
+*.nbi
+*.nbc
+.ipynb_checkpoints/
+
+# --- Entornos virtuales ---
+venv/
+.venv/
+env/
+
+# --- Datos pesados o generados (se regeneran con el pipeline) ---
+data/*.graphml
+data/*.gpkg
+data/*.html
+data/qa_*
+data/obsoleto/
+cache/
+
+# Excepciones: entradas pequeñas que SÍ deben versionarse
+!data/limite_urbano_oficial.json
+# Grafo chico de pruebas: descomentar SOLO si pesa pocos MB
+# !data/_prueba_zona_chica.graphml
+
+# --- Salidas de corridas ---
+*.html
+*.gpkg
+resultados/
+salidas/
+output/
+*.log
+
+# --- LaTeX (se versiona el .tex, no los auxiliares) ---
+*.aux
+*.out
+*.toc
+*.synctex.gz
+*.fls
+*.fdb_latexmk
+
+# --- Sistema / editores ---
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# --- Secretos ---
+.env

@@ -1,0 +1,364 @@
+"""
+src/operators_genetic.py
+==========================
+el import de config (`from src.config import CONFIG` en vez de
+`from config import CONFIG`), para que funcione dentro de la estructura de paquete
+`src/`.
+"""
+
+import random
+from src.config import CONFIG
+
+
+def repair_chromosome(chromosome, system):
+    """
+    Reparación al Vuelo (Heurística de Inserción Dinámica). Ver docstring original
+    para el detalle -- lógica sin cambios.
+    """
+    pending = list(chromosome)
+    repaired = []
+    unvisited_set = set(pending)
+
+    garage = system.garage
+    landfill = system.landfill
+    get_dist_km = system.get_dist_km
+    get_path = system.get_path
+    nodes_data = system.city_graph.nodes
+
+    current_node = garage
+    current_load = 0.0
+    current_time = 0.0
+
+    dist_dump_to_garage = get_dist_km(landfill, garage)
+    time_dump_to_garage = dist_dump_to_garage / CONFIG['SPEED_RETURN_EMPTY']
+
+    max_capacity = CONFIG['MAX_CAPACITY']
+    max_shift_time = CONFIG['MAX_SHIFT_TIME']
+    speed_empty_to_zone = CONFIG['SPEED_EMPTY_TO_ZONE']
+    speed_collecting = CONFIG['SPEED_COLLECTING']
+    speed_full_to_landfill = CONFIG['SPEED_FULL_TO_LANDFILL']
+    stop_time_sec = CONFIG['STOP_TIME_SEC']
+
+    i = 0
+    while i < len(pending):
+        customer = pending[i]
+
+        if customer not in unvisited_set:
+            i += 1
+            continue
+
+        path = get_path(current_node, customer)
+
+        if path:
+            for intermediate_node in path[1:-1]:
+                if intermediate_node not in unvisited_set:
+                    continue
+
+                demand_b = nodes_data[intermediate_node].get('demand', 1.0)
+                if current_load + demand_b > max_capacity:
+                    continue
+
+                dist_to_b = get_dist_km(current_node, intermediate_node)
+                if current_node == garage or current_node == landfill:
+                    speed = speed_empty_to_zone
+                else:
+                    speed = speed_collecting if dist_to_b <= 0.25 else speed_full_to_landfill
+                time_to_b = dist_to_b / speed
+                dist_b_dump = get_dist_km(intermediate_node, landfill)
+                time_b_dump = dist_b_dump / speed_full_to_landfill
+
+                demand_b_kg = demand_b * 1000.0
+                service_time_b = (stop_time_sec + 0.122 * demand_b_kg) / 3600.0
+
+                time_if_insert = (current_time + time_to_b + service_time_b +
+                                   time_b_dump + time_dump_to_garage)
+                if time_if_insert > max_shift_time:
+                    continue
+
+                repaired.append(intermediate_node)
+                unvisited_set.discard(intermediate_node)
+                current_load += demand_b
+                current_time += time_to_b + service_time_b
+                current_node = intermediate_node
+
+        repaired.append(customer)
+        unvisited_set.discard(customer)
+
+        dist_to_c = get_dist_km(current_node, customer)
+        if current_node == garage or current_node == landfill:
+            speed = speed_empty_to_zone
+        else:
+            speed = speed_collecting if dist_to_c <= 0.25 else speed_full_to_landfill
+        demand_c = nodes_data[customer].get('demand', 1.0)
+        current_load += demand_c
+
+        demand_c_kg = demand_c * 1000.0
+        service_time_c = (stop_time_sec + 0.122 * demand_c_kg) / 3600.0
+        current_time += dist_to_c / speed + service_time_c
+
+        if current_load >= max_capacity:
+            current_load = 0.0
+            current_time += (get_dist_km(customer, landfill) / speed_full_to_landfill)
+        current_node = customer
+        i += 1
+
+    return repaired
+
+
+def evaluate_chromosome(chromosome, system):
+    """
+    Función de Evaluación del Cromosoma (Fitness / Aptitud). Lógica sin cambios.
+    """
+    routes = []
+    current_route = []
+
+    current_load = 0.0
+    current_time = 0.0
+    total_distance = 0.0
+
+    garage = system.garage
+    landfill = system.landfill
+    get_dist_km = system.get_dist_km
+    get_path = system.get_path
+    nodes_data = system.city_graph.nodes
+
+    current_node = garage
+    unvisited = set(chromosome)
+
+    TRUCK_PENALTY = 2000.0
+
+    max_capacity = CONFIG['MAX_CAPACITY']
+    max_shift_time = CONFIG['MAX_SHIFT_TIME']
+    speed_empty_to_zone = CONFIG['SPEED_EMPTY_TO_ZONE']
+    speed_collecting = CONFIG['SPEED_COLLECTING']
+    speed_full_to_landfill = CONFIG['SPEED_FULL_TO_LANDFILL']
+    speed_return_empty = CONFIG['SPEED_RETURN_EMPTY']
+    stop_time_sec = CONFIG['STOP_TIME_SEC']
+
+    for customer in chromosome:
+        unvisited.discard(customer)
+        node_demand = nodes_data[customer].get('demand', 1.0)
+
+        path = get_path(current_node, customer)
+        deadheading_penalty = 0.0
+        if path:
+            for intermediate_node in path[1:-1]:
+                if intermediate_node in unvisited:
+                    deadheading_penalty += 5000.0
+
+        dist_to_cust = get_dist_km(current_node, customer)
+        total_distance += deadheading_penalty
+
+        if current_node == garage or current_node == landfill:
+            speed_to_customer = speed_empty_to_zone
+        else:
+            speed_to_customer = speed_collecting if dist_to_cust <= 0.25 else speed_full_to_landfill
+
+        time_to_cust = dist_to_cust / speed_to_customer
+
+        node_demand_kg = node_demand * 1000.0
+        service_time = (stop_time_sec + 0.122 * node_demand_kg) / 3600.0
+
+        dist_cust_to_dump = get_dist_km(customer, landfill)
+        time_cust_to_dump = dist_cust_to_dump / speed_full_to_landfill
+
+        dist_dump_to_garage = get_dist_km(landfill, garage)
+        time_dump_to_garage = dist_dump_to_garage / speed_return_empty
+
+        time_if_add = (current_time + time_to_cust + service_time +
+                       time_cust_to_dump + time_dump_to_garage)
+
+        if (current_load + node_demand <= max_capacity) and (time_if_add <= max_shift_time):
+            current_route.append(customer)
+            current_load += node_demand
+            current_time += (time_to_cust + service_time)
+            total_distance += dist_to_cust
+            current_node = customer
+
+        else:
+            dist_to_dump = get_dist_km(current_node, landfill)
+            time_to_dump = dist_to_dump / speed_full_to_landfill
+            time_at_dump = current_time + time_to_dump
+
+            dist_dump_to_cust = get_dist_km(landfill, customer)
+            time_dump_to_cust = dist_dump_to_cust / speed_empty_to_zone
+
+            projected_total_time = (time_at_dump + time_dump_to_cust +
+                                     service_time + time_cust_to_dump +
+                                     time_dump_to_garage)
+
+            can_do_intermediate_dump = (
+                (current_load + node_demand > max_capacity) and
+                (projected_total_time <= max_shift_time) and
+                (node_demand <= max_capacity)
+            )
+
+            if can_do_intermediate_dump:
+                current_route.append(landfill)
+                total_distance += dist_to_dump
+                total_distance += dist_dump_to_cust
+
+                current_load = 0.0
+                current_time = time_at_dump + time_dump_to_cust + service_time
+
+                current_route.append(customer)
+                current_load += node_demand
+                current_node = customer
+
+            else:
+                dist_to_dump = get_dist_km(current_node, landfill)
+                total_distance += dist_to_dump
+
+                routes.append(current_route)
+                total_distance += TRUCK_PENALTY
+
+                current_route = [customer]
+                current_load = node_demand
+
+                dist_start = get_dist_km(garage, customer)
+                total_distance += dist_start
+
+                node_demand_kg = node_demand * 1000.0
+                service_time_new = (stop_time_sec + 0.122 * node_demand_kg) / 3600.0
+                current_time = (dist_start / speed_empty_to_zone + service_time_new)
+
+                current_node = customer
+
+    if current_route:
+        dist_to_dump = get_dist_km(current_node, landfill)
+        total_distance += dist_to_dump
+        dist_return = get_dist_km(landfill, garage)
+        total_distance += dist_return
+        routes.append(current_route)
+
+    visited = set()
+    for route in routes:
+        for node in route:
+            if node != landfill:
+                visited.add(node)
+
+    if len(visited) != len(chromosome):
+        print(f"[WARNING] Solo visitamos {len(visited)}/{len(chromosome)} clientes")
+        missing = set(chromosome) - visited
+        print(f"Faltantes: {list(missing)[:5]}...")
+
+    return total_distance, routes
+
+
+def create_individual(node_list):
+    """Individuo completamente aleatorio. Sin cambios."""
+    ind = node_list.copy()
+    random.shuffle(ind)
+    return ind
+
+
+def create_nearest_neighbor_individual(system, randomness=0.3):
+    """Heurística de Vecino Más Cercano. Sin cambios."""
+    unvisited = set(system.customers)
+    route = []
+
+    garage = system.garage
+    get_dist_km = system.get_dist_km
+    current = garage
+
+    while unvisited:
+        distances = [(get_dist_km(current, node), node) for node in unvisited]
+        distances.sort()
+
+        k = max(1, int(len(distances) * randomness))
+        k = min(k, len(distances))
+
+        chosen_dist, chosen_node = random.choice(distances[:k])
+
+        route.append(chosen_node)
+        unvisited.remove(chosen_node)
+        current = chosen_node
+
+    return route
+
+
+def greedy_subtour_crossover(vrp, parent1, parent2, k_neighbors=20):
+    """Cruce por Subtours Cercanos. Sin cambios."""
+    size = len(parent1)
+    if size < 3:
+        return parent1.copy()
+
+    center_node = random.choice(parent1)
+    get_dist_km = vrp.get_dist_km
+
+    distances = []
+    for node in parent1:
+        dist = get_dist_km(center_node, node) + get_dist_km(node, center_node)
+        distances.append((dist, node))
+
+    distances.sort(key=lambda x: x[0])
+
+    k = min(k_neighbors, size)
+    cluster_set = {n for _, n in distances[:k]}
+
+    child = [-1] * size
+    for i in range(size):
+        if parent1[i] in cluster_set:
+            child[i] = parent1[i]
+
+    current_p2_idx = 0
+    for i in range(size):
+        if child[i] == -1:
+            while parent2[current_p2_idx] in cluster_set:
+                current_p2_idx += 1
+            child[i] = parent2[current_p2_idx]
+            current_p2_idx += 1
+
+    return child
+
+
+def mutate(vrp, ind, n_closest=15):
+    """Mutación por Intercambio Cercano (Swap). Sin cambios."""
+    if len(ind) < 2:
+        return ind
+
+    a_idx = random.randrange(len(ind))
+    node_a = ind[a_idx]
+    get_dist_km = vrp.get_dist_km
+
+    distances = []
+    for idx, node_b in enumerate(ind):
+        if idx != a_idx:
+            dist = get_dist_km(node_a, node_b)
+            distances.append((dist, idx))
+
+    distances.sort(key=lambda x: x[0])
+    k = min(n_closest, len(distances))
+
+    b_idx = random.choice(distances[:k])[1]
+    ind[a_idx], ind[b_idx] = ind[b_idx], ind[a_idx]
+
+    return ind
+
+
+def smart_inversion_mutation(vrp, ind):
+    """Mutación por Inversión Inteligente (2-opt local). Sin cambios."""
+    if len(ind) < 3:
+        return ind
+
+    i, j = sorted(random.sample(range(len(ind)), 2))
+
+    garage = vrp.garage
+    landfill = vrp.landfill
+    get_dist_km = vrp.get_dist_km
+
+    prev = ind[i - 1] if i > 0 else garage
+    post = ind[j + 1] if j < len(ind) - 1 else landfill
+
+    costo_actual = get_dist_km(prev, ind[i]) + get_dist_km(ind[j], post)
+    for k in range(i, j):
+        costo_actual += get_dist_km(ind[k], ind[k + 1])
+
+    costo_nuevo = get_dist_km(prev, ind[j]) + get_dist_km(ind[i], post)
+    for k in range(j, i, -1):
+        costo_nuevo += get_dist_km(ind[k], ind[k - 1])
+
+    if costo_nuevo < costo_actual:
+        ind[i:j + 1] = reversed(ind[i:j + 1])
+
+    return ind

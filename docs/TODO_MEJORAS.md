@@ -1,0 +1,269 @@
+# TODO / Checklist de Mejoras — De la Migración al Proyecto Final
+
+**Meta final del proyecto**: que el algoritmo genético optimice rutas de
+recolección para **toda la zona urbana de Cuenca**, con **parámetros realistas**
+(basura diaria real, flota real) y **resultados de buena calidad** (no solo que
+corra, sino que converja a soluciones razonables en un tiempo de cómputo viable).
+
+Este documento es el plan de trabajo a partir de aquí. Lo ya hecho (migración del
+proyecto piloto a la zona urbana completa) está en `ESTADO_DEL_PROYECTO.md`.
+
+---
+
+## Bloque A — Parámetros realistas (bajo riesgo, alto impacto, hacer primero)
+
+Esto no requiere optimizar nada de código -- es cambiar configuración, y afecta
+directamente qué tan creíbles son los resultados que se presenten.
+
+- [ ] **Confirmar y actualizar la meta de basura diaria**
+  (`CONFIG['MAX_BASURA_SUBGRAFO']`, hoy en 60.0 ton, heredado de la zona piloto).
+  Dato encontrado: **559.23 ton/día** (fuente: página oficial de la EMAC/Pichacay,
+  según lo reportado). Corroborado de forma independiente por prensa (2025-2026):
+  cifras entre 570-575 ton/día, población servida 628,740 habitantes. Decidir con
+  el profesor si se usa el valor oficial tal cual, un promedio de varias fuentes, o
+  si hace falta un dato más granular (ver preguntas, Bloque D).
+- [ ] **Conseguir datos reales de la flota de la EMAC**: número de camiones
+  disponibles, capacidad real por camión (hoy `MAX_CAPACITY = 12.0` ton sin
+  verificar), tripulación por camión, jornada máxima real (hoy `MAX_SHIFT_TIME =
+  8.0` h).
+- [ ] **Revisar las velocidades operativas** (`SPEED_COLLECTING`,
+  `SPEED_FULL_TO_LANDFILL`, etc.) y la fórmula de tiempo de parada por cliente
+  (`10s + 0.122 x demanda_kg`) -- confirmar si son datos medidos por la EMAC o
+  supuestos del grupo anterior sin validar.
+- [ ] Decidir si el **costo de combustible/mantenimiento** (`COST_PER_KM`) usa
+  precios actuales de diésel en Ecuador (el heredado es de 2024-2025).
+
+## Bloque B — Rendimiento: medir, luego acelerar (numba antes que C++)
+
+**Estado medido (máquina del equipo, n=4,799 clientes compactados):**
+
+| Medición | Resultado |
+|---|---|
+| C&W original (extrapolado de n=1000) | ~5 min por llamada, x5 por corrida |
+| C&W numba (medido) | 4.7 s, idéntico al original |
+| Bucle: repair / evaluate / cruce / mutate / 2-opt | 0.182 / 0.154 / 0.045 / 0.025 / 0.013 s por llamada |
+| Generación con pob. 20 | ~7.4 s estimado (6.7 medido; cociente 1.10 = desglose confiable) |
+| `repair` + `evaluate` | **91%** de la generación con pob. 20, **86%** con pob. 60 |
+| Proyección 2,500 gens | pob. 20: ~5.1 h; **pob. 60: ~16.2 h** |
+
+- [x] **B.0 Perfilar la inicialización**: C&W original ~5 min por llamada (todo en
+  `calculate_savings`; el bucle de fusión cuesta ~0), Vecino Más Cercano ~0.9 min por
+  individuo. *Corrección: antes se atribuía a C&W el 90%+ de los ~64 min hasta la gen 0;
+  era una inferencia, y esos 64 min incluían el preprocesamiento (t0 corre desde el
+  inicio del programa).*
+- [x] **B.0b Perfilar el bucle a escala completa** (`tests/test_profile_generacion.py`):
+  el cuello de botella es `repair_chromosome` + `evaluate_chromosome`.
+- [x] **B.1 C&W con numba** (`src/clarke_wright_numba.py`): validado IDÉNTICO con datos
+  reales (n=300 y 1000) e integrado en `main.py`. Ahorra ~25 min de arranque, una vez.
+  - [ ] Opcional (~5 min): `python tests	est_cw_numba.py --full-original` para
+    confirmar equivalencia también a n=4,799.
+- [x] **B.2 Diagnóstico de repair/evaluate** (`tests/test_profile_detalle.py`): resultado: las
+  llamadas a `VRPSystem` suman ~85% del tiempo (`get_dist_km` 5.0 µs, `get_path` 13.6 µs de ~9
+  nodos; la migración a scipy encareció `get_path`, hipótesis confirmada); `repair` es
+  idempotente (13/13); techo de Amdahl x10.6 (pob. 20) / x6.7 (pob. 60) si solo se
+  acelera `repair`+`evaluate`.
+- [ ] **B.3 Caché de élites** — idempotencia CONFIRMADA empíricamente (13/13 muestras, B.2); su
+  ahorro dejará de importar si `repair`/`evaluate` se compilan. Las 10 élites se
+  reparan y evalúan de nuevo en cada generación con el mismo resultado. Ahorra
+  `10 x (repair + evaluate)` por generación: ~46% con pob. 20 (x1.8), ~14% con pob. 60
+  (x1.17). Riesgo bajo, cambio pequeño en `main.py`. Validar que el fitness por generación
+  sea idéntico con y sin caché (misma semilla).
+- [ ] **B.4 Reescribir `repair` + `evaluate` sobre arrays numpy** — **ESPERAR la decisión sobre
+  H17 (D.1)** antes de portar `repair`: si se porta y se valida como "idéntico al Python", se
+  congela el defecto. Lo que NO depende de esa decisión: la capa de acceso compilada
+  (caminos por predecesores + `idx_cliente`), el contador de eventos, cruce y mutaciones.
+  Detalle: (numba o C++, ver
+  Bloque C). Los datos que necesitan ya son numéricos: matriz de distancias, matriz de
+  predecesores (para recorrer caminos), demandas, y un arreglo `idx_cliente[nodo]` para
+  saber si un nodo intermedio es cliente. Validar con muchos cromosomas aleatorios que
+  fitness y rutas son IDÉNTICOS al Python. Los individuos son independientes entre sí:
+  también se pueden evaluar en paralelo (el aporte depende del número de núcleos del equipo).
+- [ ] **B.5 Cruce y mutaciones** — por la ley de Amdahl, acelerar solo `repair`+`evaluate`
+  tiene techo: **x11.5 con pob. 20 y x7.3 con pob. 60**. Para pasar de ahí hay que
+  vectorizar `greedy_subtour_crossover` (ordenar `D[c,:]+D[:,c]` con numpy en vez de
+  2n llamadas a `get_dist_km`), `mutate` y `smart_inversion_mutation`.
+- [ ] **B.6 Vecino Más Cercano** (~21 min, una vez, con pob. 60): menor prioridad.
+  Nota de calidad: con `randomness=0.2` elige al azar entre el 20% más cercano de los
+  no visitados (cientos de nodos al inicio), lo que lo acerca más a un recorrido
+  aleatorio que a un vecino más cercano real. Revisar si aporta algo a la población.
+
+## Bloque C — Migración a C++ (si numba no alcanza, o en paralelo)
+
+**No es "pasar todo el proyecto a C++"** -- es mover solo el núcleo numérico puro
+del bucle evolutivo. Todo lo geoespacial (descarga de OSM, grafo, compactación,
+exportadores) se queda en Python.
+
+### C.1 — Qué migrar (en orden de prioridad medida)
+- [ ] `calculate_savings` (`clarke_wright.py`) -- prioridad 1, mayor impacto medido.
+- [ ] `evaluate_chromosome` (`operators_genetic.py`) -- se llama una vez por
+  individuo, por generación.
+- [ ] `repair_chromosome` (`operators_genetic.py`).
+- [ ] `mutate`, `smart_inversion_mutation`, `greedy_subtour_crossover` -- evaluar
+  si hace falta tras medir el impacto de los anteriores.
+
+### C.2 — Herramienta: `pybind11`
+- [ ] Instalar toolchain: compilador de C++ (Visual Studio Build Tools en
+  Windows), `pip install pybind11`.
+- [ ] Crear carpeta `cpp/` en el proyecto con un `setup.py`/`CMakeLists.txt`
+  mínimo para compilar el módulo.
+- [ ] `pybind11` expone las funciones C++ como un módulo Python normal
+  (`import vrp_core`) -- no hace falta IPC, sockets, ni archivos intermedios entre
+  Python y C++.
+- [ ] Definir la interfaz de datos que cruza Python <-> C++: matriz de distancias
+  (numpy array, `pybind11` la recibe como buffer sin copiar), arreglo de demandas
+  (numpy array), cromosoma (lista de IDs enteros -> `std::vector<int>`), constantes
+  de `CONFIG` (capacidad, velocidades -- argumentos simples). El grafo de
+  `networkx` y los metadatos de calles **no cruzan** -- eso se queda en Python.
+
+### C.3 — Validación (obligatoria antes de confiar en la versión C++)
+- [ ] Para cada función migrada: correr la MISMA entrada (mismo cromosoma, misma
+  matriz) por la versión Python y la versión C++, y comparar que el resultado sea
+  **exactamente igual** (no "parecido"). Esta lógica tiene muchas ramas (multi-trip,
+  capacidad, tiempo de turno) -- un bug sutil de traducción es fácil de introducir
+  y difícil de detectar sin esta comparación.
+- [ ] Documentar cada función migrada con su propio `.md` en `docs/`, igual que el
+  resto del proyecto (qué cambió, cómo se validó).
+
+### C.4 — Integración
+- [ ] Decidir si `operators_genetic.py` importa `vrp_core` directamente, o si se
+  mantiene un *fallback* a la versión Python pura (útil para desarrollo en una
+  máquina sin el compilador configurado).
+
+## Bloque D — Calidad: el deadheading domina el fitness (H17 CONFIRMADA)
+
+**Medido (`tests/test_confirmar_repair.py`, datos reales, n=4,799):**
+
+- **H17 — `repair_chromosome` no reinicia el reloj por camión.** `current_time` acumula
+  a lo largo de TODO el cromosoma (114.3 h = 14.3 turnos de 8 h), y solo inserta si
+  `reloj + ... <= 8 h`. El reloj supera las 8 h en la posición 546 (11.4% del
+  cromosoma): las 379 inserciones ocurren todas antes (la última en la posición 530,
+  reloj 7.14 h) y en el 88.6% restante NO se inserta nada (4,993 de 5,539 candidatos
+  caen con el reloj agotado). Es comportamiento heredado del original, no de la
+  migración. Un individuo aleatorio muestra el mismo patrón (455 inserciones, la última
+  en la posición 469).
+- **Los 5,160 eventos de deadheading del C&W reparado SON exactamente los 5,160
+  rechazos por tiempo de `repair`** (0 por capacidad): todo el deadheading residual es
+  reparación agotada por el reloj.
+- **Contrafactual** (aplicar el `repair` real a cada camión por separado, reloj en 0):
+  eventos 5,160 -> 3,398 (**-34.1%**); fitness 25.8 M -> 17.0 M; distancia real
+  ~3,303 -> ~3,152 km (derivada de `fitness = km + 5000*eventos + 2000*(camiones-1)`).
+  Converge en ~2 iteraciones. Es una **cota inferior de la ganancia**, no el óptimo: en
+  ese experimento un camión no puede traer clientes de otro.
+- **Residuo tras el contrafactual: 3,398 eventos, de los cuales 3,359 (98.9%) son
+  "entre camiones"** (el camino de un camión atraviesa clientes asignados a otro) y solo
+  39 "dentro del mismo camión". Las rutas de camiones distintos se solapan en el
+  espacio. Eso es un problema de **asignación**, no de reparación -> conecta con la
+  sectorización (Bloque E). Las "fronteras" (87-105 eventos, ~2%) son un subconjunto de
+  esos eventos y un defecto menor de `evaluate` (penaliza pares que el camión no recorre).
+- Tras corregir el reloj, **el fitness sigue siendo ~99.8% penalización** (3,398 x 5,000
+  = 16.99 M de 17.02 M). La distancia real (~3,150 km) casi no interviene en lo que el GA
+  optimiza.
+
+**Opciones a decidir con el equipo** (no hay nada decidido):
+- [ ] **D.1 Reloj por camión en `repair`**: que replique el reinicio de tiempo/carga que
+  ya hace `evaluate`. Cambia el comportamiento; se valida por mejora de fitness (no por
+  igualdad con el código previo). Reportar a la reunión como H17. Se puede probar sin
+  reescribir todo: primero como experimento aparte, comparando contra el actual.
+- [ ] **D.2 Construir la solución inicial por sectores** (Bloque E): si cada camión opera
+  en un territorio compacto, los eventos "entre camiones" bajan por construcción.
+  Hipótesis plausible, **pendiente de medir** (por ejemplo: partir los clientes en k
+  sectores, correr C&W + `repair` por sector y contar eventos con
+  `contar_deadheading`).
+- [ ] **D.3 Revisar el modelo de penalización**: hoy 5,000 por evento frente a ~3,150 km
+  de distancia total; el GA minimiza eventos, no kilómetros. Opción de modelado a
+  discutir: que el camión *atienda* los clientes que encuentra a su paso (como en la
+  operación real) en vez de penalizarlos. Es una decisión de modelo, no de código.
+- [ ] **D.4 `smart_inversion_mutation` consciente del deadheading**: sigue siendo válido,
+  pero cada evaluación de eventos cuesta llamadas a `get_path` (13.6 µs c/u); depende de
+  tener antes la capa de acceso compilada (Bloque B/C).
+- ~~`repair_chromosome` itere varias pasadas~~ **DESCARTADA por la medición**: la segunda
+  pasada ve el mismo reloj agotado y no cambia nada (13/13 muestras idempotentes).
+- [ ] Probar un orden inicial más coherente espacialmente (curva de Hilbert, ángulo polar
+  desde el garaje) antes de entrar al GA; se solapa con D.2.
+
+## Bloque E — Sectorización de la zona urbana (sugerencia del profesor, a evaluar)
+
+El profesor sugirió dividir la zona urbana en sectores más chicos para optimizar
+tiempos de cómputo y posiblemente mejorar resultados. Es una sugerencia real con
+fundamento -- reduce directamente el costo O(n²) de Clarke & Wright por sector, y
+permite correr sectores en paralelo (multiprocessing). **No está decidido cómo
+hacerlo** -- estas son las opciones a evaluar, cada una con trade-offs:
+
+| Opción | Ventaja | Riesgo / costo |
+|---|---|---|
+| **Por parroquias administrativas** (las ~15 ya identificadas: Sucre, San Blas, El Vecino, etc.) | Fácil de justificar operativamente ante la EMAC; coincide con unidades reales de planificación urbana | Parroquias muy desiguales en área/densidad de clientes -- algunos sectores podrían seguir siendo grandes, otros casi vacíos |
+| **Cuadrícula geométrica** | Simple de implementar | Puede cortar zonas densas de forma arbitraria, sin sentido operativo |
+| **Clustering balanceado** (k-means u otro, sobre los clientes ya compactados) | Sectores de tamaño/carga más parejos -- más eficiente computacionalmente | Los límites no coinciden con nada administrativo, más difícil de explicar en el reporte final |
+| **Barrido angular desde el garaje** (heurística clásica de sectorización en VRP) | Pensado específicamente para VRP, tiende a dar sectores "en cuña" naturales para rutas | Depende de la ubicación del garaje, puede no adaptarse bien a la forma real (cóncava) de Cuenca |
+| **Híbrido**: correr el GA por sector en paralelo, pero permitir que camiones sirvan zonas de borde entre sectores | Evita perder eficiencia en los límites | Mucho más complejo de implementar; prácticamente un segundo proyecto |
+
+Checklist si se decide avanzar con sectorización:
+- [ ] Elegir un método concreto (tabla de arriba) con el equipo/profesor.
+- [ ] Prototipar con 2-4 sectores sobre los 4,799 clientes ya compactados y medir:
+  tiempo de cómputo total vs. sin sectorizar, y calidad de fitness por sector vs.
+  el resultado global actual.
+- [ ] Decidir cómo se reparte la flota entre sectores (¿número fijo de camiones por
+  sector, o un pool compartido?).
+- [ ] Confirmar que el corredor Garage<->Relleno sigue siendo válido para todos los
+  sectores (ya lo es en el grafo actual, no debería cambiar).
+
+## Bloque F — Dependencia externa (no bloqueante)
+
+- [ ] Coordinar con el otro grupo la definición final del grafo vial de la zona
+  urbana. **No detiene el trabajo de optimización** -- la arquitectura ya separa
+  claramente el grafo (paso 1) del resto del pipeline, así que cualquier grafo
+  final compatible puede sustituir al actual sin rehacer nada más. Si el grafo
+  final cambia el número de clientes, hay que volver a correr pasos 3-5
+  (demanda, compactación, VRPSystem) con el nuevo archivo.
+
+---
+
+## Bloque G — Preguntas para la próxima reunión con el profesor
+
+### Sobre el alcance de C++
+- Al sugerir "pasar el proyecto a C++", ¿la idea era migrar todo, o está de
+  acuerdo con el enfoque de migrar solo el núcleo numérico del GA (Clarke &
+  Wright, fitness, operadores) y dejar el resto en Python? (Nuestra recomendación
+  actual es esto último -- confirmar si coincide con lo que el profesor tenía en
+  mente.)
+
+- Los datos que cruzarían a C++ son arreglos numéricos (matrices y vectores), y para ese
+  tipo de bucles numba suele alcanzar un rendimiento comparable al de C++ con mucho menos
+  esfuerzo y riesgo. ¿Es C++ un **requisito** del trabajo (objetivo académico) o un
+  **medio** para ganar velocidad? Si es medio, proponemos medir primero numba.
+
+### Sobre los parámetros realistas
+- ¿La cifra de **559.23 ton/día** de Pichacay es la que debemos usar como meta de
+  recolección, o hace falta una cifra más específica (por ejemplo, solo la
+  fracción de esa basura que corresponde a la zona urbana modelada, descontando
+  industrial/rural)?
+- ¿Existe variación conocida por día de la semana (fin de semana vs. entre semana)
+  que debiéramos modelar, o se asume un promedio diario constante?
+- ¿Hay datos oficiales de la EMAC sobre número de camiones recolectores,
+  capacidad real por unidad, y tripulación, o hay que estimarlos?
+
+### Sobre la sectorización
+- ¿Tiene una preferencia entre las opciones del Bloque E (parroquias
+  administrativas, clustering, barrido angular), o prefiere que el equipo decida y
+  justifique la elección?
+- ¿La sectorización es solo para optimizar tiempo de cómputo, o también espera que
+  mejore la calidad de las rutas (menos deadheading, por ejemplo)?
+
+### Sobre qué cuenta como "buen resultado"
+- ¿Qué métrica se prioriza al comparar soluciones: menor costo total, menor número
+  de camiones, menor tiempo de cómputo, o un balance? Esto afecta cómo diseñar la
+  función de fitness y cómo se reporta el resultado final.
+- ¿El resultado final debe entregarse en un formato específico que use la EMAC
+  operativamente (hojas de ruta por camión, por ejemplo), más allá de los reportes
+  de consola y mapas que ya genera el sistema?
+
+### Sobre el grafo final
+- ¿Hay una fecha estimada para que el otro grupo defina el grafo definitivo? Afecta
+  cuándo podemos correr los resultados "finales" vs. seguir iterando con el grafo
+  actual como aproximación de trabajo.
+
+### Otras dudas abiertas
+- El hallazgo de que ~99.9% del fitness actual es penalización de "deadheading"
+  (Bloque D) -- ¿el profesor quiere que se investigue/corrija como parte de este
+  trabajo, o es aceptable dejarlo como limitación conocida y enfocar el esfuerzo en
+  rendimiento (C++) y parámetros realistas?

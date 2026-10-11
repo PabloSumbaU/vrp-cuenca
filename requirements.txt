@@ -1,0 +1,23 @@
+# Analisis de Redes y Grafos
+networkx
+osmnx
+
+# Procesamiento de Datos Espaciales (GIS)
+geopandas
+shapely
+pyogrio
+
+# Procesamiento de Datos y Visualizacion
+pandas
+matplotlib
+numpy
+
+# Dependencia para visualizaciones interactivas
+folium
+
+# Calculos
+scipy
+
+# Otros
+scikit-learn
+numba

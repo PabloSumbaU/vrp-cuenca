@@ -1,0 +1,184 @@
+"""
+main.py
+========
+Orquestador principal. Ensambla los pasos 1-7, ya migrados y probados por separado
+en tests/: accesibilidad -> demanda -> compactación -> VRPSystem -> bucle genético
+-> métricas y exportación.
+
+Diferencia respecto al original (hallazgo H14 del informe): la configuración
+interactiva por consola (`input()`) se reemplazó por argumentos de línea de
+comandos, para poder automatizar corridas de prueba sin teclear valores cada vez.
+
+NOTA: no se migró la "solución inicial zonal" (comparación con 5 camiones
+aleatorios por franjas) del original -- es solo una comparación cosmética para el
+reporte, no afecta el resultado optimizado. Se puede agregar después si se necesita
+para la presentación.
+"""
+
+import argparse
+import random
+import time
+import sys
+import os
+
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+
+import osmnx as ox
+
+from src.config import CONFIG
+from src.accesibilidad import verificar_accesibilidad
+from src.pipeline_demanda import calcular_demanda
+from src.compactacion import compactar
+from src.vrp_problem import VRPSystem
+# Versión numba validada como idéntica al original (tests/test_cw_numba.py).
+# El original sigue en src/clarke_wright.py como referencia de validación.
+from src.clarke_wright_numba import generate_cw_chromosome_numba as generate_cw_chromosome
+from src.operators_genetic import (
+    repair_chromosome, evaluate_chromosome, create_individual,
+    create_nearest_neighbor_individual, greedy_subtour_crossover,
+    mutate, smart_inversion_mutation,
+)
+from src.metrics import print_detailed_solution_analysis, print_detailed_trips_table
+from src.exporters import (
+    export_routes_to_html, export_routes_to_json,
+    save_solution_to_gpkg, export_full_network,
+)
+
+
+def parse_args():
+    parser = argparse.ArgumentParser(description="Optimización de rutas VRP -- EMAC Cuenca")
+    parser.add_argument("--population", type=int, default=CONFIG['POPULATION_SIZE'])
+    parser.add_argument("--generations", type=int, default=CONFIG['GENERATIONS'])
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--skip-accesibilidad", action="store_true",
+                         help="Saltar verificación de accesibilidad (si el grafo ya fue procesado antes)")
+    parser.add_argument("--export", action="store_true",
+                         help="Generar mapas HTML y capas GIS al final (más lento, opcional)")
+    return parser.parse_args()
+
+
+def main():
+    args = parse_args()
+    random.seed(args.seed)
+    t0 = time.time()
+
+    # Cronómetro por etapa: t0 corre desde el inicio del programa, así que el tiempo
+    # 'transcurrido' del bucle incluye TODO el preprocesamiento, no solo la población.
+    t_etapa = [time.time()]
+
+    def marcar(nombre):
+        ahora = time.time()
+        print(f"  [tiempo] {nombre}: {(ahora - t_etapa[0]) / 60:.1f} min")
+        t_etapa[0] = ahora
+
+    print("=" * 70)
+    print("OPTIMIZACIÓN DE RUTAS VRP -- ZONA URBANA DE CUENCA")
+    print("=" * 70)
+
+    # Paso 3.5: accesibilidad (idempotente -- se puede saltar si ya se corrió antes)
+    if not args.skip_accesibilidad:
+        print("\n[1/5] Verificando accesibilidad...")
+        G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
+        G, excluidos = verificar_accesibilidad(G)
+        ox.save_graphml(G, CONFIG['GRAFO_ZONA_PATH'])
+
+    # Paso 3: demanda
+    marcar("accesibilidad")
+    print("\n[2/5] Calculando demanda...")
+    G, dict_demandas, stats_demanda = calcular_demanda(
+        grafo_zona_path=CONFIG['GRAFO_ZONA_PATH'],
+        polygon_path=CONFIG['POLIGONO_ZONA_PATH'],
+        total_basura_ton=CONFIG['MAX_BASURA_SUBGRAFO'],
+    )
+
+    marcar("demanda (incluye descarga de POIs)")
+    # Paso 4: compactación
+    print("\n[3/5] Compactando...")
+    clientes_finales, dict_demandas = compactar(G, dict_demandas)
+
+    marcar("compactación")
+    # Paso 5: VRPSystem
+    print("\n[4/5] Construyendo VRPSystem...")
+    garage = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'estacion')
+    relleno = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'relleno')
+    vrp = VRPSystem(G, clientes_finales, dict_demandas, garage, relleno)
+
+    marcar("VRPSystem (matriz scipy)")
+    print(f"\n[5/5] Optimizando {len(vrp.customers)} clientes "
+          f"(población={args.population}, generaciones={args.generations})...")
+
+    # Población inicial mixta -- misma proporción que el original
+    cw_count = 5
+    nn_count = int(args.population * 0.4)
+    random_count = max(0, args.population - nn_count - cw_count)
+
+    pop = []
+    print("  -> Generando semillas de élite con Clarke & Wright...")
+    pop.append(generate_cw_chromosome(vrp, CONFIG['MAX_CAPACITY'], randomness=0.0))
+    for _ in range(cw_count - 1):
+        pop.append(generate_cw_chromosome(vrp, CONFIG['MAX_CAPACITY'], randomness=0.15))
+    for _ in range(nn_count):
+        pop.append(create_nearest_neighbor_individual(vrp, randomness=0.2))
+    for _ in range(random_count):
+        pop.append(create_individual(vrp.customers))
+
+    marcar("población inicial")
+    # Bucle evolutivo -- mismos parámetros estructurales que el original
+    # (elitismo top 10, torneo entre top 30, cruce + mutación 50/50)
+    best_fitness = float('inf')
+    best_sol = []
+
+    for gen in range(args.generations):
+        scored = []
+        for ind in pop:
+            repaired = repair_chromosome(ind, vrp)
+            fitness, routes = evaluate_chromosome(repaired, vrp)
+            scored.append((fitness, repaired, routes))
+            if fitness < best_fitness:
+                best_fitness = fitness
+                best_sol = routes
+
+        scored.sort(key=lambda x: x[0])
+        elite = [s[1] for s in scored[:10]]
+        new_pop = elite[:]
+
+        while len(new_pop) < args.population:
+            p1 = random.choice(scored[:30])[1]
+            p2 = random.choice(scored[:30])[1]
+            child = greedy_subtour_crossover(vrp, p1, p2, k_neighbors=30)
+            child = mutate(vrp, child) if random.random() < 0.5 else smart_inversion_mutation(vrp, child)
+            new_pop.append(child)
+        pop = new_pop
+
+        if gen % 10 == 0 or gen == args.generations - 1:
+            elapsed_min = (time.time() - t0) / 60
+            print(f"  Gen {gen:4d} | Fitness: {best_fitness:,.2f} | "
+                  f"Camiones: {len(best_sol)} | Transcurrido: {elapsed_min:.1f} min")
+
+    # Reportes finales
+    print("\n" + "=" * 60)
+    print(f"RESULTADOS FINALES (Fitness: {best_fitness:,.2f})")
+    print("=" * 60)
+    print_detailed_solution_analysis(vrp, best_sol, title="SOLUCIÓN OPTIMIZADA FINAL")
+    print_detailed_trips_table(vrp, best_sol)
+
+    # Exportación -- opcional, se omite por defecto porque es costosa
+    if args.export:
+        print("\nExportando mapas y capas GIS...")
+        try:
+            export_routes_to_html(vrp, best_sol, filename="rutas_optimizadas.html")
+            export_routes_to_json(vrp, best_sol, filename="rutas_optimizadas.json")
+            save_solution_to_gpkg(vrp, best_sol, layer_name="rutas_optimizadas", export_trajectory=True)
+            export_full_network(vrp, filename="solucion_gis.gpkg")
+        except Exception as e:
+            print(f"[ERROR] Exportación: {e}")
+            import traceback
+            traceback.print_exc()
+
+    tiempo_total_min = (time.time() - t0) / 60
+    print(f"\nPROCESO FINALIZADO en {tiempo_total_min:.1f} minutos "
+          f"({tiempo_total_min/60:.2f} horas).")
+
+
+if __name__ == "__main__":
+    main()
