@@ -10,6 +10,86 @@ proyecto piloto a la zona urbana completa) está en `ESTADO_DEL_PROYECTO.md`.
 
 ---
 
+## Prioridades revisadas (octubre 2026)
+
+Tras corregir el límite urbano y leer el código completo, el orden de trabajo cambia.
+Las mediciones de rendimiento (Bloques B y C) se hicieron sobre una instancia que ya
+no es la actual (polígono anterior, 60 t, demanda con el defecto H18) y sobre una
+función de fitness que probablemente va a cambiar (Bloque D). Optimizar la velocidad
+de ese código antes de corregir el modelo sería congelar sus defectos.
+
+| Orden | Qué | Por qué primero |
+|---|---|---|
+| 1 | **Bloque H — Demanda** (H18 y reparto) | Hoy hay un cliente con demanda negativa y el 81% de la basura en 22 nodos: cualquier resultado del GA sobre estos datos no es interpretable. |
+| 2 | **Bloque D — Modelo y fitness** | El fitness es ~99.8% penalización; el GA no está minimizando distancia. |
+| 3 | **Bloque E — Sectorización** | Probable forma realista de operación y, a la vez, la mayor reducción de tiempo de cómputo. |
+| 4 | **Bloque A — Parámetros** | En paralelo, según los datos que se consigan. |
+| 5 | **Bloques B y C — Rendimiento** | **En pausa** hasta tener el modelo definido. Se vuelve a perfilar sobre la instancia final. |
+
+---
+
+## Bloque H — Demanda: hallazgos sobre el reparto heredado (NUEVO)
+
+**Medido** (límite oficial, 10,586 clientes, meta 60 t; ver `docs/GUIA_DEL_CODIGO.md`,
+sección 6, puntos 7 y 8):
+
+- **H18 — Un cliente queda con demanda NEGATIVA (CONFIRMADO).** Demanda mínima
+  **−1,711.79 kg**. Causa: el reparto proporcional da ~0.31 kg a un nodo de peso
+  1.0, pero el piso `max(..., 1.0)` (`pipeline_demanda.py:158`) lo sube a 1 kg. Con
+  **9,293 de 10,586 clientes (88%) en ese piso**, la suma excede la meta en varias
+  toneladas, y todo el exceso se resta al nodo de mayor demanda (`:160-161`), que
+  termina negativo. El total impreso cuadra exacto, por eso no se notaba. En el GA,
+  una demanda negativa le "devuelve" capacidad al camión y da un tiempo de servicio
+  negativo. Lógica heredada del original (`# igual que el original`, `:154`).
+- **Concentración en mercados.** Con los conteos de la corrida, 22 nodos de
+  `marketplace` reciben ~81% de los pesos (~48.6 t de 60 t; demanda máxima 4,601 kg).
+  Todo lo residencial recibe ~5%. Causa: el peso base 1.0 es **por nodo** y no por
+  hogar o habitante, y todo `marketplace` cuenta como "mercado grande".
+- Categorías que casi no se activan: `universidad` y `hogar_urbano` (no se descargan
+  esas etiquetas de OSM); `mercado_pequeno` nunca.
+
+**Opciones** (a decidir; la primera es la que se propone):
+- [ ] **H.1 Demanda residencial por población**: población por sector censal del
+  INEC (censo 2022) × generación per cápita (kg/hab/día, de fuente citable), repartida
+  entre los nodos de cada sector. Los POIs quedan solo como demanda **adicional** de
+  comercios, con pesos en kg/día por establecimiento, no relativos al "hogar".
+- [ ] **H.2 Arreglo mínimo** (si no hay tiempo para H.1): quitar el piso de 1 kg o
+  re-normalizar después de aplicarlo, y validar que ninguna demanda sea ≤ 0. No
+  corrige la concentración en mercados.
+- [ ] **H.3 Validación obligatoria** en `pipeline_demanda.py`, sea cual sea el modelo:
+  abortar si alguna demanda ≤ 0, e imprimir la proporción por categoría (residencial
+  vs. comercial) para que una concentración anómala sea visible.
+- [ ] **H.4 Diferenciar mercados**: separar los mercados municipales grandes (lista
+  conocida) de ferias o mercados de barrio, o tomar su tamaño del área del polígono
+  en OSM.
+
+---
+
+## Hallazgos adicionales de la lectura del código (NUEVO, sin medir)
+
+Detalle y líneas en `docs/GUIA_DEL_CODIGO.md`, sección 6.
+
+- [ ] **H19 — Los camiones intermedios no suman el regreso relleno→garaje** en
+  `evaluate_chromosome` (solo el último lo suma). Subestima ~17.8 km por camión extra
+  en el kilometraje. No afecta la factibilidad (el chequeo de tiempo sí lo incluye).
+  Arreglo de una línea; cambia el fitness, así que va junto con las decisiones del
+  Bloque D.
+- [ ] **H20 — Clarke & Wright pierde su estructura de rutas**: construye rutas solo
+  por capacidad, las concatena y `evaluate` las re-parte a su manera. Las semillas
+  "de élite" no conservan las rutas que C&W diseñó. Se resuelve naturalmente con una
+  representación con *split* (D.5).
+- [ ] **Compactación lenta sin necesidad**: Dijkstra completo por cada par de clientes
+  en la misma calle para preguntar si están a ≤80 m. Con un Dijkstra acotado a 80 m el
+  resultado es idéntico y mucho más rápido. Cambio seguro: validar que da el mismo
+  número de clientes (4,511).
+- [ ] **Posible destino no-cliente en el colapso de callejones**: comprobar con los
+  datos si algún representante de compactación es un nodo `transito`, el garaje o el
+  relleno.
+- [x] **`accesibilidad.py` fuera del flujo por defecto**: redundante con el recorte
+  (0 excluidos de 10,586). Queda como `main.py --check-accesibilidad`.
+
+---
+
 ## Bloque A — Parámetros realistas (bajo riesgo, alto impacto, hacer primero)
 
 Esto no requiere optimizar nada de código -- es cambiar configuración, y afecta
@@ -180,6 +260,20 @@ exportadores) se queda en Python.
   pasada ve el mismo reloj agotado y no cambia nada (13/13 muestras idempotentes).
 - [ ] Probar un orden inicial más coherente espacialmente (curva de Hilbert, ángulo polar
   desde el garaje) antes de entrar al GA; se solapa con D.2.
+- [ ] **D.5 Representación "tour gigante + split" (propuesta, NUEVO)**. El cromosoma
+  sigue siendo una permutación de todos los clientes (cruce y mutaciones actuales
+  sirven), pero se decodifica con el procedimiento *split* (Prins, 2004, *A simple
+  and effective evolutionary algorithm for the vehicle routing problem*, Computers &
+  Operations Research): programación dinámica que corta la permutación de forma
+  **óptima** en viajes que respetan capacidad, jornada y viajes al relleno. Elimina
+  la necesidad de `repair` (y con ella H17), resuelve H20 y deja un fitness de km
+  reales sin penalizaciones artificiales. Combinable con D.3 ("atender al pasar").
+  Prototipar en un sector chico (p. ej. una parroquia) y comparar contra el GA actual
+  con las mismas semillas y métricas (km reales, camiones, tiempo).
+- [ ] **D.6 Modelo de servicio por calles (a evaluar)**. La recolección real sirve
+  calles completas (ambos lados), lo que en la literatura es un problema de ruteo
+  por arcos (CARP). El enfoque por nodos con "atender al pasar" (D.3) es una
+  aproximación razonable; documentar la decisión y su justificación en el informe.
 
 ## Bloque E — Sectorización de la zona urbana (sugerencia del profesor, a evaluar)
 
@@ -191,7 +285,7 @@ hacerlo** -- estas son las opciones a evaluar, cada una con trade-offs:
 
 | Opción | Ventaja | Riesgo / costo |
 |---|---|---|
-| **Por parroquias administrativas** (las ~15 ya identificadas: Sucre, San Blas, El Vecino, etc.) | Fácil de justificar operativamente ante la EMAC; coincide con unidades reales de planificación urbana | Parroquias muy desiguales en área/densidad de clientes -- algunos sectores podrían seguir siendo grandes, otros casi vacíos |
+| **Por parroquias administrativas** (15, ya asignadas a cada nodo por `recorte.py` con `campo_parroquia`) | Fácil de justificar operativamente ante la EMAC; coincide con unidades reales de planificación urbana | **Medido: muy desiguales** -- de 2,042 clientes (Yanuncay) a 53 (Gil Ramírez Dávalos), antes de compactar. El centro tiene pocos nodos pero probablemente mucha demanda. Probablemente haya que partir las grandes y unir las chicas |
 | **Cuadrícula geométrica** | Simple de implementar | Puede cortar zonas densas de forma arbitraria, sin sentido operativo |
 | **Clustering balanceado** (k-means u otro, sobre los clientes ya compactados) | Sectores de tamaño/carga más parejos -- más eficiente computacionalmente | Los límites no coinciden con nada administrativo, más difícil de explicar en el reporte final |
 | **Barrido angular desde el garaje** (heurística clásica de sectorización en VRP) | Pensado específicamente para VRP, tiende a dar sectores "en cuña" naturales para rutas | Depende de la ubicación del garaje, puede no adaptarse bien a la forma real (cóncava) de Cuenca |
@@ -199,7 +293,10 @@ hacerlo** -- estas son las opciones a evaluar, cada una con trade-offs:
 
 Checklist si se decide avanzar con sectorización:
 - [ ] Elegir un método concreto (tabla de arriba) con el equipo/profesor.
-- [ ] Prototipar con 2-4 sectores sobre los 4,799 clientes ya compactados y medir:
+- [ ] Averiguar si la EMAC publica sus macro-rutas, sectores o frecuencias de
+  recolección (días y turnos por zona). Si existen, son la sectorización más
+  realista y la más fácil de justificar.
+- [ ] Prototipar con 2-4 sectores sobre los 4,511 clientes ya compactados y medir:
   tiempo de cómputo total vs. sin sectorizar, y calidad de fitness por sector vs.
   el resultado global actual.
 - [ ] Decidir cómo se reparte la flota entre sectores (¿número fijo de camiones por
@@ -219,6 +316,29 @@ Checklist si se decide avanzar con sectorización:
 ---
 
 ## Bloque G — Preguntas para la próxima reunión con el profesor
+
+### Agenda priorizada (reunión de octubre 2026)
+
+Las preguntas detalladas de más abajo siguen vigentes; estas son las que deciden el
+rumbo y conviene hacer primero.
+
+1. **Libertad de diseño**: ¿conservamos el algoritmo del grupo anterior y lo
+   mejoramos, o podemos rediseñar partes (representación, función de aptitud) si
+   encontramos fallas de fondo? *Decide D.5 y D.3.*
+2. **Escenario**: ¿modelamos un día típico de toda la ciudad, o la operación por
+   sectores y días de recolección como la EMAC? *Decide si E es obligatorio.*
+3. **Demanda**: ¿podemos estimar la basura domiciliaria con población del censo y
+   generación per cápita, en lugar del reparto heredado? ¿Usamos las 559 t/día de
+   Pichacay o solo la fracción urbana? *Decide H.1.*
+4. **Métrica principal**: menos km, menos camiones, menor costo o menor tiempo de
+   cómputo.
+5. **Grafo común**: ¿cuándo se define el grafo que usarán todos los grupos?
+6. **C++**: ¿requisito del curso o medio para ganar velocidad?
+
+Avances para presentar: límite urbano oficial (15 parroquias, 10,586 → 4,511
+clientes); H17 (la reparación solo actúa en el primer ~11% de cada solución); el
+fitness es ~99.8% penalización; H18 (demanda negativa y 81% de la basura en 22
+mercados).
 
 ### Sobre el alcance de C++
 - Al sugerir "pasar el proyecto a C++", ¿la idea era migrar todo, o está de

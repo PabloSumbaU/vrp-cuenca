@@ -292,4 +292,6 @@ se ha medido todavía.
    (`pipeline_demanda.py:158`). La suma excede la meta en varias toneladas, y la
    diferencia se resta entera al nodo de mayor demanda (`:160-161`). Por eso el
    total impreso cuadra exacto, pero ese nodo podría quedar con demanda muy baja o
-   incluso **negativa**. Pendiente de verificar con los datos.
+   incluso **negativa**. **Confirmado** con el límite oficial: demanda mínima
+   −1,711.79 kg, y 9,293 de 10,586 clientes (88%) en el piso de 1 kg. Registrado
+   como H18 en `TODO_MEJORAS.md`.
