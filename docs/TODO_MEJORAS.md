@@ -28,6 +28,44 @@ de ese código antes de corregir el modelo sería congelar sus defectos.
 
 ---
 
+## Decisiones de la reunión con el profesor (12 de octubre de 2026)
+
+- **Grafo común**: `grafo_urbano_cuenca.graphml` (límite oficial) fue aceptado como
+  el grafo de todos los grupos. Descripción: `docs/GRAFO_URBANO_CUENCA.md`.
+- **Libertad de diseño**: se puede modificar y rediseñar el algoritmo heredado.
+  Habilita D.3, D.5 y H.1.
+- **Flota**: máximo **28 camiones**. Pasa a ser una restricción dura: hoy
+  `evaluate_chromosome` abre camiones sin límite.
+- **Objetivo**: priorizar el **costo**, con cobertura de **toda** la zona urbana, y
+  por ende las **emisiones**. También importan número de camiones y km.
+  Consecuencia: la función de aptitud debe medirse en dinero (combustible +
+  tripulación por camión usado + mantenimiento), no en km con penalizaciones
+  arbitrarias. Las emisiones son proporcionales al diésel consumido (factor de
+  emisión de CO₂ por litro, de fuente citable, p. ej. IPCC).
+- **Demanda**: estimar por **población**, solo de la parte urbana (H.1).
+- **Sectorización**: por parroquias es aceptable (probablemente hay datos de
+  población por parroquia), pero hay que **balancearla**, porque las parroquias son
+  muy desiguales. El balance debe ser por **carga** (toneladas, tiempo de trabajo),
+  no por número de nodos.
+- **Escenario** (un día completo vs. operación por sectores y días): queda a
+  criterio del equipo; se pueden evaluar alternativas.
+- **C++**: objetivo a ~2 meses como medio para ganar velocidad. Se justificará con
+  mediciones qué partes lo necesitan y cuáles no.
+
+### Cronograma
+
+| Fecha | Entregable |
+|---|---|
+| **19 oct** | Observar los resultados de la ejecución del programa y **documentar** los errores y problemas de implementación que lo hacen ineficiente. |
+| **26 oct** | **Corregir** esos errores e ineficiencias, y documentar el algoritmo corregido de forma que cualquier programador pueda implementarlo en Python. |
+| ~dic | Aceleración (numba/C++) donde las mediciones lo justifiquen. |
+
+Para el 19: los hallazgos H1-H20 ya están documentados; falta una **corrida base**
+del programa heredado sobre el grafo común (con su desglose de aptitud) para
+respaldarlos con resultados, y consolidar todo en un solo informe.
+
+---
+
 ## Bloque H — Demanda: hallazgos sobre el reparto heredado (NUEVO)
 
 **Medido** (límite oficial, 10,586 clientes, meta 60 t; ver `docs/GUIA_DEL_CODIGO.md`,

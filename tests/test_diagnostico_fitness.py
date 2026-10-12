@@ -15,7 +15,9 @@ from src.config import CONFIG
 from src.pipeline_demanda import calcular_demanda
 from src.compactacion import compactar
 from src.vrp_problem import VRPSystem
-from src.clarke_wright import generate_cw_chromosome
+# Versión numba: idéntica al original con randomness=0.0 (tests/test_cw_numba.py),
+# pero segundos en vez de ~5 min con miles de clientes.
+from src.clarke_wright_numba import generate_cw_chromosome_numba as generate_cw_chromosome
 from src.operators_genetic import repair_chromosome
 
 
