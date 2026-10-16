@@ -1,7 +1,4 @@
-# Grafo vial de la zona urbana de Cuenca — `grafo_urbano_cuenca.graphml`
-
-Grafo común acordado para todos los grupos del proyecto de optimización de rutas
-de recolección. Este documento describe qué contiene, cómo se generó y cómo usarlo.
+# Grafo vial de la zona urbana de Cuenca
 
 ## 1. Archivos
 
@@ -13,31 +10,11 @@ de recolección. Este documento describe qué contiene, cómo se generó y cómo
 
 ## 2. Fuentes
 
-- **Red vial**: OpenStreetMap, descargada con OSMnx por el grupo anterior del
-  proyecto (`cuenca_graph.graphml`: 18,875 nodos y 41,624 aristas, toda la ciudad).
+- **Red vial**: OpenStreetMap (`cuenca_graph.graphml`: 18,875 nodos y 41,624 aristas, toda la ciudad).
 - **Límite urbano**: capa oficial `ide:limites_parroquias_urbanas` del GeoServer
-  del GAD Municipal de Cuenca (`https://ide.cuenca.gob.ec/geoserver/ide/wfs`),
-  descargada en octubre de 2026. Es el mismo límite que muestra el visor de mapas
-  de la Alcaldía.
+  del GAD Municipal de Cuenca (`https://ide.cuenca.gob.ec/geoserver/ide/wfs`)
 
-## 3. Cómo se generó
-
-Script: `src/recorte.py`.
-
-1. Se unen los 15 polígonos de parroquias urbanas en uno solo y se amplía **10 m**,
-   para no perder las calles que corren justo sobre el límite.
-2. Se toman los nodos de la red vial que caen dentro de ese polígono.
-3. Se agrega el **corredor Garaje↔Relleno**: los nodos del camino más corto, de ida
-   y de vuelta, entre el garaje y el relleno sanitario de Pichacay, que está fuera
-   de la zona urbana.
-4. Se conserva solo la **componente fuertemente conexa** que contiene al garaje y
-   al relleno. Es decir: desde cualquier nodo del grafo se puede llegar a cualquier
-   otro, y volver, respetando el sentido de las calles. Se descartaron 58 nodos que
-   quedaban aislados tras el corte.
-5. Cada nodo se etiqueta con su rol y, si es un punto de recolección, con su
-   parroquia.
-
-## 4. Estructura
+## 3. Estructura
 
 - **Tipo**: grafo **dirigido** (`networkx.MultiDiGraph`). Las calles de sentido
   único tienen una sola arista; las de doble sentido, una en cada dirección.
@@ -47,15 +24,15 @@ Script: `src/recorte.py`.
 - **Aristas**: `length` (longitud en **metros**), además de los atributos estándar
   de OSMnx (`name`, `oneway`, `highway`, etc.).
 
-### Atributos de nodo agregados
+### 4. Atributos de nodo agregados
 
 | Atributo | Valores | Significado |
 |---|---|---|
 | `tipo_nodo` | `cliente` | Dentro del límite urbano: **punto candidato de recolección** |
-| | `transito` | Fuera del límite, solo parte del corredor al relleno: el camión **pasa pero no recoge** |
+| | `transito` | Fuera del límite, solo parte del corredor al relleno |
 | | `estacion` | El garaje (1 nodo) |
 | | `relleno` | Relleno sanitario de Pichacay (1 nodo) |
-| `parroquia` | Nombre en mayúsculas (p. ej. `YANUNCAY`) | Parroquia urbana del nodo. Solo en nodos `cliente`; vacío en los demás |
+| `parroquia` | Nombres (p. ej. `YANUNCAY`) | Parroquia urbana del nodo. Solo en nodos `cliente`; vacío en los demás |
 
 ## 5. Cifras
 
@@ -65,7 +42,7 @@ Script: `src/recorte.py`.
 | `cliente` | 10,586 |
 | `transito` | 64 |
 | `estacion` / `relleno` | 1 / 1 |
-| Aristas | ⟨completar⟩ |
+| Aristas | 23048 |
 | Área del límite urbano (con margen de 10 m) | 72.6 km² |
 | Distancia más corta Garaje → Relleno | 17.84 km |
 
@@ -89,12 +66,9 @@ Script: `src/recorte.py`.
 | Hermano Miguel | 677 | Gil Ramírez Dávalos | 53 |
 | Monay | 663 | | |
 
-Ojo: es un conteo de **nodos** (intersecciones y puntos de la red), no de viviendas
-ni de habitantes. Las parroquias del centro tienen pocos nodos pero mucha actividad.
-
 ## 6. Qué NO incluye (lo decide cada grupo)
 
-- **Demanda de basura**: los nodos no traen kg/día. Cada grupo define su modelo.
+- **Demanda de basura**: los nodos no traen kg/día
 - **Compactación o agrupación** de nodos cercanos.
 - **Parámetros operativos**: flota, capacidad, velocidades, jornada.
 
@@ -112,24 +86,7 @@ garaje   = next(n for n, d in G.nodes(data=True) if d.get("tipo_nodo") == "estac
 relleno  = next(n for n, d in G.nodes(data=True) if d.get("tipo_nodo") == "relleno")
 ```
 
-Con `networkx` puro también se puede (`nx.read_graphml`), pero los atributos
-numéricos se leen como texto; OSMnx los convierte al tipo correcto.
-
-## 8. Verificación (para confirmar que todos usan la misma versión)
-
-```python
-import osmnx as ox, networkx as nx
-from collections import Counter
-
-G = ox.load_graphml("data/grafo_urbano_cuenca.graphml")
-print(G.number_of_nodes(), G.number_of_edges())            # 10652  ⟨aristas⟩
-print(Counter(d.get("tipo_nodo") for _, d in G.nodes(data=True)))
-print(nx.is_strongly_connected(G))                         # True
-```
-
-Huella SHA-256 del archivo: `⟨completar⟩`
-
-## 9. Limitaciones conocidas
+## 8. Limitaciones
 
 - La red es la de OpenStreetMap: puede faltar alguna calle o tener errores de
   sentido de circulación.
