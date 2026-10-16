@@ -66,6 +66,20 @@ respaldarlos con resultados, y consolidar todo en un solo informe.
 
 ---
 
+### Hallazgos H21–H28 (corrida base del 15 oct, ver `informes/informe2_observaciones.tex`)
+
+- **H21** Límite de flota (28) no implementado: `evaluate` abre camiones sin tope.
+- **H22** La aptitud no mide el objetivo: 99.86 % penalización; en 100 generaciones
+  la aptitud bajó 9 % y la distancia SUBIÓ 8.5 % (3,247 → 3,524 km); aceptó un
+  camión extra para evitar 4 eventos.
+- **H23** Demanda concentrada: 81 % en 22 mercados (antes, "concentración" del Bloque H).
+- **H24** Élite 10 y padres del top 30 fijos (con pob. 20 no hay presión selectiva);
+  `MUTATION_PROBABILITY` no se usa en ninguna parte.
+- **H25** Compactación: 22.8 de 43.5 min (52 %).
+- **H26** repair+evaluate dominan la generación (6.8 s/gen con pob. 20); élites re-evaluadas.
+- **H27** Población inicial: 8.8 min, casi todo vecino más cercano en Python.
+- **H28** El reporte final falla al redirigir la salida en Windows (cp1252); usar `python -X utf8`.
+
 ## Bloque H — Demanda: hallazgos sobre el reparto heredado (NUEVO)
 
 **Medido** (límite oficial, 10,586 clientes, meta 60 t; ver `docs/GUIA_DEL_CODIGO.md`,
