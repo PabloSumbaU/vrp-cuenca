@@ -53,9 +53,10 @@
 }
 
 \newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\causa}{\par\smallskip\noindent\textbf{Causa.}~}
 \newcommand{\evid}{\par\smallskip\noindent\textbf{Evidencia.}~}
 \newcommand{\efecto}{\par\smallskip\noindent\textbf{Efecto.}~}
-\newcommand{\causa}{\par\smallskip\noindent\textbf{Causa.}~}
+\newcommand{\estado}{\par\smallskip\noindent\textbf{Estado.}~}
 \newcommand{\anterior}{$^{\dagger}$}
 
 % ---------------------------------------------------------------------------
@@ -65,26 +66,25 @@
   {\LARGE\bfseries Observación de la Ejecución y Diagnóstico de Errores}\\[6pt]
   {\large Sistema de Optimización de Rutas de Recolección de Desechos Sólidos}\\[2pt]
   {\large Algoritmo Genético + Red Vial (VRP) -- EMAC, Cuenca}\\[10pt]
-  {\normalsize Informe de avance 2}\\[4pt]
   {\normalsize 19 de octubre de 2026}
 \end{center}
 
 \begin{abstract}
 \noindent
-Este informe documenta la ejecución del sistema heredado de optimización de
-rutas sobre el grafo vial común de la zona urbana de Cuenca (10,586 puntos de
-recolección, 4,511 tras compactar), y los errores y problemas de implementación
-que se observaron. Los resultados muestran que el programa no optimiza lo que
-debería: el 99.9\,\% del valor de la función de aptitud corresponde a
-penalizaciones, y en 100 generaciones el algoritmo redujo esas penalizaciones en
-un 9\,\% mientras la distancia recorrida \emph{aumentó} un 8.5\,\%. Se
-identificaron además errores que producen resultados incorrectos (una demanda de
-basura negativa, una reparación de soluciones que solo actúa sobre el primer
-$\sim$11\,\% de cada cromosoma, un límite de flota no implementado) e
-ineficiencias que concentran el tiempo de ejecución (la compactación de nodos
-consume el 52\,\% del tiempo total). Cada hallazgo se presenta con su evidencia,
-su causa en el código y su efecto, y se cierra con una priorización de las
-correcciones para la siguiente entrega.
+Este informe documenta los errores y problemas de implementación del sistema
+heredado de optimización de rutas de recolección, a partir de la lectura de su
+código y de su ejecución sobre el grafo vial común de la zona urbana de Cuenca
+(10,586 puntos de recolección, 4,511 tras compactar). Los resultados muestran que
+el programa no optimiza lo que debería: el 99.9\,\% del valor de la función de
+aptitud corresponde a penalizaciones, y en 100 generaciones el algoritmo redujo
+esas penalizaciones en un 9\,\% mientras la distancia recorrida \emph{aumentó} un
+8.5\,\%. Se identificaron 13 hallazgos, agrupados en errores que producen
+resultados incorrectos (entre ellos, una demanda de basura negativa y una
+reparación de soluciones que solo actúa sobre el primer $\sim$11\,\% de cada
+cromosoma), errores de modelo, ineficiencias (la compactación de nodos consume el
+52\,\% del tiempo de ejecución) y problemas de diseño y robustez. Cada hallazgo
+se presenta con su causa en el código, su evidencia y su efecto, y el informe
+cierra con una priorización de las correcciones.
 \end{abstract}
 
 \tableofcontents
@@ -93,9 +93,16 @@ correcciones para la siguiente entrega.
 % ===========================================================================
 \section{Introducción y alcance}
 
-El \emph{Informe de avance 1} presentó una revisión estática del código heredado
-(hallazgos H1--H16), es decir, una lectura del código sin ejecutarlo a la escala
-de toda la zona urbana. Este segundo informe responde a la actividad:
+El sistema resuelve un problema de ruteo de vehículos (VRP) aplicado a la
+recolección de residuos sólidos: dado un conjunto de puntos donde se genera
+basura (\emph{clientes}), un garaje de donde salen los camiones y el relleno
+sanitario de Pichacay, busca las rutas de la flota que minimicen el recorrido,
+respetando la capacidad de carga de los camiones, la jornada laboral máxima y el
+sentido de circulación de las calles. Para ello combina la heurística de Clarke
+\& Wright con un algoritmo genético.
+
+El sistema fue desarrollado por un grupo de trabajo anterior sobre una zona
+reducida de la ciudad. Este informe responde a la actividad:
 
 \begin{quote}
 \emph{Observar los resultados de la ejecución del programa y determinar errores y
@@ -103,46 +110,76 @@ problemas de implementación que lo hacen ineficiente. Documentar dichas
 observaciones.}
 \end{quote}
 
-Para ello se ejecutó el programa completo sobre el grafo vial común acordado para
-todos los grupos, se instrumentó la función de aptitud para descomponer su valor,
-y se midieron los tiempos de cada etapa. Los hallazgos nuevos se numeran a
-partir de H17, continuando la numeración del informe anterior. La sección~\ref{sec:estado}
-resume el estado de los hallazgos H1--H16.
-
 Las correcciones no forman parte de este informe: se proponen y priorizan en la
-sección~\ref{sec:priorizacion} y se implementarán en la siguiente entrega.
+sección~\ref{sec:priorizacion}.
+
+\subsection{Funcionamiento del sistema}
+
+\begin{enumerate}
+  \item \textbf{Preparación del grafo.} Se toma la red vial de OpenStreetMap y se
+        etiquetan sus nodos como clientes, garaje o relleno.
+  \item \textbf{Demanda.} Se reparte una meta total de basura diaria entre los
+        clientes, según los establecimientos (restaurantes, mercados, escuelas,
+        etc.) que hay cerca de cada uno.
+  \item \textbf{Compactación.} Se fusionan clientes muy próximos en una misma
+        calle y los callejones sin salida, para reducir el tamaño del problema.
+  \item \textbf{Matriz de distancias.} Se calculan los caminos mínimos entre
+        todos los puntos de interés.
+  \item \textbf{Algoritmo genético.} Cada solución (\emph{cromosoma}) es una lista
+        con todos los clientes en un orden. La \emph{evaluación} la recorre
+        simulando camiones: cuando uno se llena va al relleno, y cuando agota su
+        jornada se abre otro. Antes de evaluar, una \emph{reparación} reordena el
+        cromosoma para recoger a los clientes por los que el camión pasa de
+        camino a otro. En cada generación se conservan los mejores y se crean
+        nuevas soluciones por cruce y mutación.
+  \item \textbf{Reportes.} Se imprimen métricas de kilometraje, combustible y
+        costos, y se exportan mapas.
+\end{enumerate}
 
 % ===========================================================================
 \section{Metodología}
 
-\subsection{Versión ejecutada}
+\subsection{Dos fuentes de evidencia}
 
-Se ejecutó la versión migrada del sistema, que reorganiza el código heredado en
-módulos con funciones reutilizables. La migración introdujo cambios
-\textbf{estructurales} que no modifican la lógica del algoritmo:
+Los hallazgos provienen de dos fuentes, y cada uno indica de cuál:
 
 \begin{itemize}
-  \item Recorte del grafo con el límite urbano oficial (\code{recorte.py}), un
-        paso que no existía en el código entregado (H1).
-  \item Matriz de distancias con \code{scipy.sparse.csgraph.dijkstra} en lugar
-        de diccionarios de Python (H7). Calcula los mismos caminos mínimos.
-  \item Clarke \& Wright compilado con \code{numba} (H9). Se validó que produce
-        un cromosoma \textbf{idéntico} al original (con \code{randomness=0}) en
-        instancias de 300 y 1,000 clientes, con capacidad limitante y con la
-        capacidad real.
-  \item Argumentos de línea de comandos en lugar de la consola interactiva (H14).
+  \item \textbf{Lectura del código}: revisión línea por línea del código
+        heredado, con referencias \code{archivo:línea}.
+  \item \textbf{Ejecución}: medición de tiempos y resultados del programa sobre la
+        zona urbana completa.
 \end{itemize}
 
-Las funciones de reparación, evaluación, cruce y mutación, el reparto de demanda,
-la compactación y el bucle evolutivo conservan la lógica del código heredado.
-Por lo tanto, \textbf{los errores de comportamiento que se reportan aquí son del
-algoritmo heredado}, no de la migración.
+\subsection{Versión ejecutada}
+
+El programa heredado no podía ejecutarse sobre toda la zona urbana tal como fue
+entregado: no incluía el paso que recorta la zona de trabajo (H11) y su matriz de
+distancias no cabía en la memoria de un equipo de escritorio a esta escala (H7).
+Por eso se ejecutó una versión de trabajo que corrige \textbf{solo} esos
+bloqueos y la forma de invocar el programa:
+
+\begin{itemize}
+  \item Recorte del grafo con el límite urbano oficial (H11).
+  \item Matriz de distancias con \code{scipy} en lugar de diccionarios de Python
+        (H7). Calcula los mismos caminos mínimos.
+  \item Clarke \& Wright compilado con \code{numba} (H9). Se validó que produce
+        un cromosoma \textbf{idéntico} al original (con \code{randomness=0}) en
+        instancias de 300 y 1,000 clientes.
+  \item Funciones con parámetros y argumentos de línea de comandos en lugar de
+        ejecución al importar y consola interactiva (H12).
+\end{itemize}
+
+La reparación, la evaluación, el cruce, la mutación, el reparto de demanda, la
+compactación y el bucle evolutivo conservan la lógica del código heredado. Por lo
+tanto, \textbf{los errores de comportamiento observados son del algoritmo
+heredado}, no de la versión de trabajo. Cada hallazgo indica su estado en esa
+versión: \emph{corregido}, \emph{parcial} o \emph{pendiente}.
 
 \subsection{Instancia y parámetros}
 
 \begin{table}[H]
 \centering
-\caption{Instancia y parámetros de la ejecución base.}
+\caption{Instancia y parámetros de la ejecución.}
 \label{tab:instancia}
 \begin{tabular}{@{}ll@{}}
 \toprule
@@ -153,7 +190,7 @@ Nodos del grafo & 10,652 \\
 Puntos de recolección (sin compactar) & 10,586 \\
 Clientes tras compactación & 4,511 \\
 Distancia garaje $\rightarrow$ relleno (Pichacay) & 17.84 km \\
-Meta de basura diaria & 60 t (valor heredado, ver H4) \\
+Meta de basura diaria & 60 t (valor heredado, ver H2) \\
 Capacidad por camión & 12 t \\
 Jornada máxima & 8 h \\
 Población / generaciones / semilla & 20 / 100 / 42 \\
@@ -165,7 +202,7 @@ Población inicial & 5 Clarke \& Wright, 8 vecino más cercano, 7 al azar \\
 Se usaron 100 generaciones y no las 2,500 del proyecto original porque el
 objetivo era observar el comportamiento del programa, no obtener la mejor
 solución posible; con los parámetros originales la corrida tomaría del orden de
-14 a 16 horas (H26).
+14 a 16 horas (H8).
 
 \subsection{Instrumentación}
 
@@ -195,11 +232,11 @@ sido visitado. Se usaron dos fuentes:
 \end{enumerate}
 
 \paragraph{Tiempos.} El orquestador (\code{main.py}) imprime el tiempo de cada
-etapa. Algunas mediciones de detalle provienen de perfilados hechos con la
-instancia anterior (polígono de OpenStreetMap, 4,799 clientes compactados); se
-marcan con \anterior. Como esa instancia tenía un 6\,\% más de clientes, sirven
-para identificar la causa de cada problema pero no para comparar tiempos
-absolutos.
+etapa. Algunas mediciones de detalle provienen de perfilados hechos con una
+instancia previa de la zona urbana (polígono de OpenStreetMap, 4,799 clientes
+compactados); se marcan con \anterior. Como esa instancia tenía un 6\,\% más de
+clientes, sirven para identificar la causa de cada problema, no para comparar
+tiempos absolutos.
 
 \subsection{Limitaciones}
 \begin{itemize}
@@ -217,7 +254,7 @@ absolutos.
 
 \begin{table}[H]
 \centering
-\caption{Tiempo de cada etapa de la ejecución base.}
+\caption{Tiempo de cada etapa de la ejecución.}
 \label{tab:tiempos}
 \begin{tabular}{@{}lrr@{}}
 \toprule
@@ -236,7 +273,7 @@ Total & 43.5 & 100.0 \\
 
 Cada generación tomó en promedio 6.8 segundos. La etapa más lenta no es la
 optimización sino la \emph{preparación de datos}: la compactación de nodos
-(H25).
+(H10).
 
 \subsection{Composición de la función de aptitud}
 
@@ -335,22 +372,54 @@ figura~\ref{fig:evolucion}:
 Tras la generación 99, el programa imprimió el encabezado del reporte final y
 terminó sin mostrar ninguna métrica de la solución (kilometraje por camión,
 combustible, costos). Al guardar la salida en un archivo, se perdió el resultado
-de 43.5 minutos de ejecución. La causa se analiza en H28.
+de 43.5 minutos de ejecución. La causa se analiza en H13.
 
 % ===========================================================================
 \section{Hallazgos}
 
-Los hallazgos se agrupan por tipo. El color del recuadro indica la categoría:
+\subsection{Resumen}
+
+El color de cada recuadro indica su categoría:
 \textcolor{critico}{\textbf{rojo}}, errores que producen resultados incorrectos;
 \textcolor{modelo}{\textbf{naranja}}, errores de modelo (el programa optimiza
 algo distinto de lo que debería); \textcolor{eficiencia}{\textbf{azul}},
 ineficiencias de implementación; \textcolor{robustez}{\textbf{gris}}, problemas
-de robustez.
+de diseño y robustez.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Resumen de hallazgos.}
+\label{tab:resumen}
+\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}Xll@{}}
+\toprule
+ID & Hallazgo & Evidencia & Estado \\
+\midrule
+\multicolumn{4}{@{}l}{\textcolor{critico}{\textbf{Errores que producen resultados incorrectos}}} \\
+H1 & La reparación de cromosomas solo actúa sobre el primer turno & Ejecución\anterior & Pendiente \\
+H2 & El modelo de demanda no representa la generación real y produce valores negativos & Ejecución & Pendiente \\
+H3 & La simulación de la flota no limita los camiones ni cuenta su regreso & Código & Pendiente \\
+\multicolumn{4}{@{}l}{\textcolor{modelo}{\textbf{Errores de modelo}}} \\
+H4 & La función de aptitud no mide el objetivo del problema & Ejecución & Pendiente \\
+H5 & La población inicial pierde la calidad de sus heurísticas & Código & Pendiente \\
+H6 & Parámetros del algoritmo fijos en el código o sin efecto & Código & Pendiente \\
+\multicolumn{4}{@{}l}{\textcolor{eficiencia}{\textbf{Ineficiencias de implementación}}} \\
+H7 & Almacenamiento y consulta de distancias y caminos & Código y ejecución\anterior & Parcial \\
+H8 & Cada generación repite trabajo y consulta caminos uno por uno & Ejecución & Pendiente \\
+H9 & La población inicial se construye con algoritmos cuadráticos en Python & Ejecución & Parcial \\
+H10 & Preparación de datos con cálculos redundantes & Ejecución & Parcial \\
+\multicolumn{4}{@{}l}{\textcolor{robustez}{\textbf{Diseño y robustez}}} \\
+H11 & El recorte de la zona de trabajo no existe en el código y era frágil & Código & Corregido \\
+H12 & La estructura del código impide probarlo y mantenerlo coherente & Código & Parcial \\
+H13 & Fallos silenciosos y pérdida de resultados & Ejecución & Parcial \\
+\bottomrule
+\end{tabularx}
+\end{table}
 
 % ---------------------------------------------------------------------------
 \subsection{Errores que producen resultados incorrectos}
 
-\begin{hallazgo}{critico}{H17 -- La reparación de cromosomas solo actúa sobre el primer turno}
+\begin{hallazgo}{critico}{H1 -- La reparación de cromosomas solo actúa sobre el primer turno}
 \causa
 \code{repair\_chromosome} (\code{operators\_genetic.py:13}) simula el recorrido
 del cromosoma completo con un único reloj \code{current\_time}, que empieza en 0
@@ -358,7 +427,9 @@ del cromosoma completo con un único reloj \code{current\_time}, que empieza en 
 reinicia la carga (\code{:99--101}). Un cromosoma completo equivale a varias
 jornadas de 8 horas, pero la condición de inserción (\code{:75}) compara ese reloj
 acumulado contra una sola jornada. En cuanto el reloj supera las 8 horas, la
-reparación deja de insertar clientes para el resto del cromosoma.
+reparación deja de insertar clientes para el resto del cromosoma. La evaluación,
+en cambio, sí reinicia el reloj por camión: las dos funciones simulan la operación
+de forma distinta (ver H12).
 
 \evid
 Medido\anterior{} con una réplica instrumentada de la función, verificada
@@ -373,67 +444,89 @@ camión por separado (reloj en 0), los eventos bajan un 34\,\%.
 La reparación, que es el único operador que ataca directamente el deadheading,
 trabaja sobre el $\sim$11\,\% inicial de cada solución. Explica cerca de un
 tercio de los eventos de deadheading.
+
+\estado Pendiente.
 \end{hallazgo}
 
-\begin{hallazgo}{critico}{H18 -- Un punto de recolección tiene demanda de basura negativa}
-\causa
-\code{calcular\_demanda} (\code{pipeline\_demanda.py:155--161}) reparte la meta
-total en proporción a los pesos de cada nodo y aplica un mínimo de 1 kg por nodo
-(\code{max(..., 1.0)}). Como la mayoría de nodos recibiría menos de 1 kg, ese
-mínimo eleva la suma por encima de la meta, y el código resta \textbf{todo} el
-exceso a un único nodo: el de mayor demanda.
+\begin{hallazgo}{critico}{H2 -- El modelo de demanda no representa la generación real y produce valores negativos}
+El reparto de basura (\code{pipeline\_demanda.py}) tiene tres problemas
+encadenados.
 
-\evid
-Sobre la instancia actual: demanda mínima de \textbf{$-$1,711.79 kg};
-\textbf{9,293 de 10,586 nodos (88\,\%)} quedan exactamente en el mínimo de 1 kg.
-El total impreso coincide exactamente con la meta (60,000 kg), por lo que el
-error no es visible en la salida normal del programa.
+\medskip\noindent\textbf{(a) La meta total es un valor arbitrario.} La cantidad
+de basura diaria que se reparte (\code{MAX\_BASURA\_SUBGRAFO}) se escribía por
+consola eligiendo un escenario, y hoy está fijada en 60 t. No proviene de un dato
+medido de la ciudad.
+
+\medskip\noindent\textbf{(b) El reparto concentra la basura en 22 puntos.} Cada
+nodo empieza con peso 1.0, \textbf{independientemente de cuántas personas vivan
+cerca}, y cada establecimiento descargado de OpenStreetMap le suma un peso según
+su tipo (\code{:23--27}). Un mercado suma 7,208.96, y todo
+\code{amenity=marketplace} se clasifica como mercado grande, sin importar su
+tamaño. Las categorías \code{universidad} y \code{hogar\_urbano} casi nunca se
+asignan porque esas etiquetas no se descargan (\code{:29--34}), y
+\code{mercado\_pequeno} no se asigna nunca. Con los conteos de la ejecución
+(5,934 establecimientos asignados), la suma de pesos es de $\sim$195,600, de los
+cuales los 22 mercados aportan $\sim$158,600: el \textbf{81\,\%} de la basura
+($\sim$48.6 t de 60 t, unas 2.2 t por mercado). Toda la zona residencial recibe
+cerca del 5\,\%. Las demandas máximas medidas (2,280 a 2,305 kg en varios nodos)
+son coherentes con ese cálculo.
+
+\medskip\noindent\textbf{(c) Un punto queda con demanda negativa.} Tras el
+reparto proporcional se aplica un mínimo de 1 kg por nodo (\code{max(..., 1.0)},
+\code{:158}). Como la mayoría de nodos recibiría menos de 1 kg, ese mínimo eleva
+la suma por encima de la meta, y el código resta \textbf{todo} el exceso a un
+único nodo: el de mayor demanda (\code{:160--161}). Medido: demanda mínima de
+\textbf{$-$1,711.79 kg}, y \textbf{9,293 de 10,586 nodos (88\,\%)} exactamente en
+el mínimo de 1 kg. El total impreso coincide exactamente con la meta (60,000 kg),
+por lo que el error no es visible en la salida normal.
 
 \efecto
-Una demanda negativa le \emph{devuelve} capacidad al camión que visita ese punto
-y produce un tiempo de servicio negativo ($10\,\text{s} + 0.122 \times
-(-1711.79) \approx -199$ s). No se verificó si el valor negativo sobrevive a la
-compactación, que suma la demanda de los nodos fusionados; en cualquier caso, el
-reparto previo a la compactación es incorrecto.
+El patrón espacial de la demanda no representa la generación real de residuos,
+que en una ciudad es mayoritariamente domiciliaria, y las rutas optimizadas sobre
+ella no son interpretables. Además, una demanda negativa le \emph{devuelve}
+capacidad al camión que visita ese punto y produce un tiempo de servicio negativo
+($10\,\text{s} + 0.122 \times (-1711.79) \approx -199$ s). No se verificó si el
+valor negativo sobrevive a la compactación, que suma la demanda de los nodos
+fusionados.
+
+\estado Pendiente.
 \end{hallazgo}
 
-\begin{hallazgo}{critico}{H19 -- No se contabiliza el regreso al garaje de los camiones intermedios}
+\begin{hallazgo}{critico}{H3 -- La simulación de la flota no limita los camiones ni cuenta su regreso}
 \causa
-Cuando un camión no puede atender al siguiente cliente, \code{evaluate\_chromosome}
-lo envía al relleno y abre un camión nuevo (\code{operators\_genetic.py:208--225}).
-Al cerrar el camión suma la distancia hasta el relleno (\code{:209--210}), pero no
-la del relleno de vuelta al garaje. Solo el último camión suma ese tramo
-(\code{:230--231}).
+Cuando un camión ya no puede atender al siguiente cliente por falta de tiempo,
+\code{evaluate\_chromosome} lo envía al relleno y abre un camión nuevo
+(\code{operators\_genetic.py:208--225}). Esa lógica tiene dos fallas:
+\begin{itemize}[leftmargin=*]
+  \item \textbf{No hay límite de camiones.} Se abren tantos como haga falta; la
+        única restricción es una penalización de 2,000 por camión, menor que la
+        de un solo evento de deadheading (5,000). La flota disponible es de
+        \textbf{28 camiones}.
+  \item \textbf{No se cuenta el regreso al garaje.} Al cerrar un camión se suma
+        la distancia hasta el relleno (\code{:209--210}), pero no la del relleno
+        de vuelta al garaje. Solo el último camión suma ese tramo
+        (\code{:230--231}).
+\end{itemize}
 
 \efecto
-Cada camión, salvo el último, recorre del orden de 18 km que no se contabilizan.
-Con 17 camiones son unos 290 km, cerca del 8\,\% de la distancia de la mejor
-solución (estimación). La restricción de tiempo sí incluye ese regreso
-(\code{:165--169}), por lo que no se generan rutas imposibles: el error está en
-la distancia reportada y optimizada, no en la factibilidad.
-\end{hallazgo}
+Con la meta heredada de 60 t la solución usa 16--17 camiones, pero esa meta es
+muy inferior a la real (H2); con una demanda realista, el programa puede devolver
+soluciones con más camiones de los que existen sin señalarlo como infactible.
+Además, cada camión salvo el último recorre del orden de 18 km que no se
+contabilizan: con 17 camiones son unos 290 km, cerca del 8\,\% de la distancia
+de la mejor solución (estimación). La restricción de tiempo sí incluye el regreso
+(\code{:165--169}), así que no se generan rutas imposibles: el error está en la
+distancia reportada y optimizada, no en la factibilidad. Queda por definir si el
+límite de 28 se aplica por día o por turno, porque un mismo vehículo podría cubrir
+más de un turno.
 
-\begin{hallazgo}{critico}{H21 -- El límite de flota no está implementado}
-\causa
-\code{evaluate\_chromosome} abre un camión nuevo cada vez que el actual agota su
-jornada (\code{operators\_genetic.py:208--225}), sin ningún límite. La única
-restricción es una penalización de 2,000 por camión, menor que la de un solo
-evento de deadheading (5,000).
-
-\efecto
-La flota disponible es de \textbf{28 camiones} (dato del docente). Con la meta
-heredada de 60 t la solución usa 16--17 camiones, pero la meta es un valor
-provisional muy inferior a la real (H4); con una demanda realista, el programa
-puede devolver soluciones con más camiones de los que existen sin señalarlo como
-infactible. Además, la tabla~\ref{tab:evolucion} muestra que el algoritmo agrega
-camiones para reducir penalizaciones. Queda por definir si el límite se aplica
-por día o por turno, porque un mismo vehículo podría cubrir más de un turno.
+\estado Pendiente.
 \end{hallazgo}
 
 % ---------------------------------------------------------------------------
 \subsection{Errores de modelo}
 
-\begin{hallazgo}{modelo}{H22 -- La función de aptitud no mide el objetivo del problema}
+\begin{hallazgo}{modelo}{H4 -- La función de aptitud no mide el objetivo del problema}
 \causa
 La aptitud (ecuación~\ref{eq:fitness}) suma kilómetros con penalizaciones fijas
 de 5,000 por evento de deadheading y 2,000 por camión adicional. Esas magnitudes
@@ -459,184 +552,258 @@ están en \code{config.py}, pero solo se usan en los reportes.
 Además, el deadheading se penaliza como si fuera un error, cuando en la operación
 real un camión recoge la basura de los puntos por los que pasa. El modelo trata
 como castigo lo que en la realidad es una oportunidad de servicio.
+
+\estado Pendiente.
 \end{hallazgo}
 
-\begin{hallazgo}{modelo}{H23 -- El reparto de demanda concentra la basura en 22 puntos}
-\causa
-Cada nodo empieza con peso 1.0, \textbf{independientemente de cuántas personas
-vivan cerca}, y cada establecimiento descargado de OpenStreetMap le suma un peso
-según su tipo (\code{pipeline\_demanda.py:23--27}). Un mercado suma 7,208.96;
-todo \code{amenity=marketplace} se clasifica como mercado grande, sin importar su
-tamaño. Además, las categorías \code{universidad} y \code{hogar\_urbano} casi
-nunca se asignan porque esas etiquetas no se descargan (\code{:29--34}), y
-\code{mercado\_pequeno} no se asigna nunca.
+\begin{hallazgo}{modelo}{H5 -- La población inicial pierde la calidad de sus heurísticas}
+La población inicial combina soluciones de Clarke \& Wright, de vecino más
+cercano y al azar, con la idea de que las primeras dos aporten buen punto de
+partida. Ninguna de las dos conserva esa ventaja:
 
-\evid
-Con los conteos de la ejecución (5,934 establecimientos asignados), la suma de
-pesos es de $\sim$195,600, de los cuales los 22 mercados aportan $\sim$158,600:
-el \textbf{81\,\%} de la basura ($\sim$48.6 t de 60 t, unas 2.2 t por mercado).
-El resto de la ciudad, residencial, recibe cerca del 5\,\%. Las demandas máximas
-medidas (2,280 a 2,305 kg en varios nodos) son coherentes con ese cálculo.
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Clarke \& Wright pierde sus rutas.}
+        \code{generate\_cw\_chromosome} construye rutas respetando solo la
+        capacidad (\code{clarke\_wright.py:77}) y las concatena en una sola lista
+        (\code{:84--87}). Después, \code{evaluate\_chromosome} vuelve a partir esa
+        lista en camiones según sus propios criterios de capacidad y tiempo: los
+        cortes entre camiones caen en otros puntos, y las rutas que la heurística
+        diseñó no son las que se evalúan.
+  \item \textbf{El vecino más cercano es casi aleatorio.}
+        \code{create\_nearest\_neighbor\_individual}
+        (\code{operators\_genetic.py:255}) se usa con \code{randomness=0.2}: en
+        cada paso elige al azar entre el 20\,\% de los clientes no visitados más
+        cercanos. Al inicio son cientos de opciones, de modo que el recorrido se
+        parece más a uno aleatorio que a uno de vecino más cercano.
+\end{itemize}
 
 \efecto
-El patrón espacial de la demanda no representa la generación real de residuos,
-que en una ciudad es mayoritariamente domiciliaria. Las rutas optimizadas sobre
-esta demanda no son interpretables. Se suma a H4: la meta total también es un
-valor provisional.
+Las ``semillas de élite'' aportan menos de lo que justificaba incluirlas, y el
+40\,\% de la población (vecino más cercano) cuesta mucho tiempo de cálculo
+(H9) para un beneficio dudoso.
+
+\estado Pendiente.
 \end{hallazgo}
 
-\begin{hallazgo}{modelo}{H20 -- Las rutas de Clarke \& Wright se pierden al evaluarlas}
+\begin{hallazgo}{modelo}{H6 -- Parámetros del algoritmo fijos en el código o sin efecto}
 \causa
-\code{generate\_cw\_chromosome} construye rutas respetando solo la capacidad
-(\code{clarke\_wright.py:77}), las concatena en una sola lista
-(\code{:84--87}), y \code{evaluate\_chromosome} vuelve a partir esa lista en
-camiones según sus propios criterios de capacidad y tiempo.
+Varios valores que determinan el comportamiento del algoritmo están escritos
+directamente en el código, en lugar de estar en \code{config.py} con el resto de
+parámetros:
+\begin{itemize}[leftmargin=*]
+  \item En \code{operators\_genetic.py}: el umbral de 0.25 km que decide si el
+        camión va a velocidad de recolección o de traslado, el coeficiente de
+        0.122 s/kg del tiempo de servicio, y las penalizaciones de 5,000 y 2,000.
+  \item En el bucle evolutivo: los 10 mejores pasan intactos
+        (\code{main.py:145}), los padres se eligen al azar entre los 30 mejores
+        (\code{:149--150}), y cada hijo recibe siempre una mutación
+        (\code{:152}). El parámetro \code{MUTATION\_PROBABILITY} de
+        \code{config.py} no se usa en ninguna parte del código.
+\end{itemize}
 
 \efecto
-Las rutas que la heurística diseñó no son las que se evalúan: los cortes entre
-camiones caen en otros puntos. Las ``semillas de élite'' de la población inicial
-pierden parte de la calidad que justificaba incluirlas.
-\end{hallazgo}
+Con una población de 20, el ``top 30'' es la población completa: la selección de
+padres es uniforme y no ejerce presión selectiva, y la élite ocupa el 50\,\% de
+la población. El comportamiento del algoritmo cambia cualitativamente según el
+tamaño de población elegido, un parámetro configurable no tiene efecto, y los
+valores de negocio no se pueden calibrar ni rastrear desde un solo lugar.
 
-\begin{hallazgo}{modelo}{H24 -- Los parámetros de selección no dependen del tamaño de la población}
-\causa
-El bucle evolutivo usa valores fijos: los 10 mejores pasan intactos
-(\code{main.py:145}) y los padres se eligen al azar entre los 30 mejores
-(\code{:149--150}). Cada hijo recibe siempre una mutación (\code{:152}); el
-parámetro \code{MUTATION\_PROBABILITY} de \code{config.py} no se usa en ninguna
-parte del código.
-
-\efecto
-Con una población de 20, el ``top 30'' es la población completa, de modo que la
-selección de padres es uniforme y no ejerce presión selectiva; y la élite ocupa
-el 50\,\% de la población. Lo que se describe como torneo es en realidad una
-selección por truncamiento. El comportamiento del algoritmo cambia
-cualitativamente según el tamaño de población elegido, y un parámetro
-configurable no tiene efecto.
+\estado Pendiente.
 \end{hallazgo}
 
 % ---------------------------------------------------------------------------
 \subsection{Ineficiencias de implementación}
 
-\begin{hallazgo}{eficiencia}{H25 -- La compactación consume más de la mitad del tiempo de ejecución}
-\evid
-22.8 de 43.5 minutos (52\,\%, tabla~\ref{tab:tiempos}): más que las 100
-generaciones del algoritmo genético juntas.
-
+\begin{hallazgo}{eficiencia}{H7 -- Almacenamiento y consulta de distancias y caminos}
 \causa
-\code{identificar\_lados\_calle} (\code{compactacion.py:114}) compara todos los
-pares de clientes que comparten nombre de calle y, para cada par, ejecuta dos
-búsquedas de Dijkstra completas (\code{:149--150}, \code{:106}) para preguntar
-solamente si la distancia es de 80 m o menos. El número de pares crece con el
-cuadrado de los clientes de cada calle, y en avenidas largas las búsquedas
-entre puntos lejanos exploran gran parte de la red. La caché de distancias es
-segura para hilos, pero se usa de forma secuencial. Esta causa se deduce de la
-lectura del código; no se ha perfilado la función por separado.
+El algoritmo consulta constantemente la distancia y el camino físico entre dos
+puntos. El código heredado los precalculaba con una búsqueda de Dijkstra por cada
+punto de interés y guardaba \textbf{cada par} en dos diccionarios de Python: uno
+con la distancia y otro con la lista completa de nodos del camino.
+
+\evid
+Con 4,513 puntos de interés son unos 20 millones de pares, cada uno con su propia
+lista de nodos. Suponiendo caminos de unos 50 nodos en promedio, eso requiere del
+orden de 10 a 20 GB de memoria (estimación aritmética; no se ejecutó a esta
+escala). La versión de trabajo usa \code{scipy}: guarda solo una matriz de
+distancias y una de predecesores, de 4,513 $\times$ 10,652 elementos ($\sim$0.6
+GB), y la construye en 0.2 minutos. El costo se trasladó a la consulta: para
+devolver un camino, \code{get\_path} lo reconstruye en Python recorriendo los
+predecesores nodo por nodo, a 13.6 \textmu s por camino frente a 5.0 \textmu s de
+una consulta de distancia\anterior.
 
 \efecto
-Una sola búsqueda por cliente limitada a 80 m daría exactamente el mismo
-resultado con mucho menos cómputo. La corrección es verificable: debe producir
-los mismos 4,511 clientes.
+Sin el cambio, el programa no puede ejecutarse sobre la zona urbana completa.
+Con el cambio, las consultas de caminos son una parte importante del costo de cada
+generación (H8).
+
+\estado Parcial: memoria corregida; costo de consulta de caminos pendiente.
 \end{hallazgo}
 
-\begin{hallazgo}{eficiencia}{H26 -- La reparación y la evaluación dominan cada generación}
+\begin{hallazgo}{eficiencia}{H8 -- Cada generación repite trabajo y consulta caminos uno por uno}
 \evid
-Cada generación tomó 6.8 s con población 20. El perfilado por
-operador\anterior{} mostró que \code{repair\_chromosome} (0.182 s por llamada) y
-\code{evaluate\_chromosome} (0.154 s) suman el 91\,\% del tiempo de una
-generación con población 20 y el 86\,\% con población 60. Con los parámetros del
-proyecto original (población 60, 2,500 generaciones), la corrida tomaría del orden
-de 14 a 16 horas.
+Cada generación tomó 6.8 s con población 20. Por operador\anterior:
+\code{repair\_chromosome} tarda 0.182 s por llamada y \code{evaluate\_chromosome}
+0.154 s, y juntas suman el 91\,\% del tiempo de una generación con población 20
+(86\,\% con población 60). El cruce y las mutaciones suman el resto (9--14\,\%).
+Con los parámetros del proyecto original (población 60, 2,500 generaciones), una
+corrida tomaría del orden de 14 a 16 horas.
 
 \causa
 \begin{itemize}[leftmargin=*]
-  \item Cerca del 85\,\% del tiempo de ambas funciones son consultas a la matriz
-        de distancias\anterior. La migración a \code{scipy} resolvió el problema
-        de memoria (H7), pero \code{get\_path} ahora reconstruye cada camino en
-        Python recorriendo la matriz de predecesores (13.6 \textmu s por camino,
-        frente a 5.0 \textmu s de una consulta de distancia).
+  \item Cerca del 85\,\% del tiempo de la reparación y la evaluación son
+        consultas individuales a la matriz de distancias y caminos (H7), hechas
+        en Python una por una\anterior.
   \item Los 10 individuos de élite se reparan y evalúan otra vez en cada
         generación, aunque se comprobó que la reparación es idempotente (13 de 13
         muestras dan el mismo resultado). Con población 20, la mitad del trabajo
         de cada generación se repite sin cambiar nada.
+  \item El cruce (\code{greedy\_subtour\_crossover}) y la mutación
+        (\code{mutate}) calculan y ordenan, en cada llamada, la distancia a
+        \emph{todos} los clientes, solo para quedarse con los 15 o 30 más
+        cercanos. Esas listas de vecinos no cambian entre generaciones y podrían
+        calcularse una sola vez.
 \end{itemize}
-\end{hallazgo}
-
-\begin{hallazgo}{eficiencia}{H27 -- La población inicial se construye con un algoritmo cuadrático en Python}
-\evid
-8.8 minutos (20\,\% del total). Los 5 individuos de Clarke \& Wright tardan unos
-segundos cada uno con la versión compilada; el resto del tiempo corresponde a
-los 8 individuos de vecino más cercano ($\sim$0.9 min cada uno\anterior).
-
-\causa
-\code{create\_nearest\_neighbor\_individual} (\code{operators\_genetic.py:255})
-calcula y ordena en cada paso las distancias a todos los clientes no visitados:
-$O(n^2 \log n)$ en Python puro. Con población 60 serían 24 individuos, unos
-21 minutos.
 
 \efecto
-Además del costo, la calidad es dudosa: con \code{randomness=0.2} el algoritmo
-elige al azar entre el 20\,\% de los clientes no visitados más cercanos, que al
-inicio son cientos. El resultado se parece más a un recorrido aleatorio que a un
-vecino más cercano.
+El tiempo de cómputo impide iterar: no se pueden probar variantes del modelo si
+cada corrida completa toma más de medio día.
+
+\estado Pendiente.
+\end{hallazgo}
+
+\begin{hallazgo}{eficiencia}{H9 -- La población inicial se construye con algoritmos cuadráticos en Python}
+\evid
+La población inicial tomó 8.8 minutos (20\,\% del total).
+
+\causa
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Clarke \& Wright}: \code{calculate\_savings} recorre todos los
+        pares de clientes (unos 10 millones con 4,511 clientes), con seis
+        consultas de distancia por par, y luego ordena la lista. El original tardó
+        13.7 s con 1,000 clientes; al crecer con el cuadrado de $n$, se estima
+        unos 4.6 minutos por llamada con 4,511 clientes, y se llama 5 veces. La
+        versión compilada tarda 4.7 s\anterior{} con resultado idéntico.
+  \item \textbf{Vecino más cercano}: \code{create\_nearest\_neighbor\_individual}
+        calcula y ordena en cada paso las distancias a todos los clientes no
+        visitados: $O(n^2 \log n)$ en Python puro, unos 0.9 minutos por
+        individuo\anterior. Con población 20 son 8 individuos ($\sim$7 min, casi
+        todo el tiempo de esta etapa); con población 60 serían 24 ($\sim$21 min).
+\end{itemize}
+
+\estado Parcial: Clarke \& Wright corregido; vecino más cercano pendiente.
+\end{hallazgo}
+
+\begin{hallazgo}{eficiencia}{H10 -- Preparación de datos con cálculos redundantes}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Compactación} (medido). Tomó 22.8 de 43.5 minutos (52\,\%): más
+        que las 100 generaciones del algoritmo genético juntas.
+        \code{identificar\_lados\_calle} (\code{compactacion.py:114}) compara
+        todos los pares de clientes que comparten nombre de calle y, para cada
+        par, ejecuta dos búsquedas de Dijkstra completas (\code{:106},
+        \code{:149--150}) solo para saber si la distancia es de 80 m o menos. El
+        número de pares crece con el cuadrado de los clientes de cada calle, y en
+        avenidas largas las búsquedas entre puntos lejanos exploran gran parte de
+        la red. Una sola búsqueda por cliente limitada a 80 m daría exactamente
+        el mismo resultado. (La causa se deduce del código; la función no se ha
+        perfilado por separado.)
+  \item \textbf{Verificación de accesibilidad} (código). El original comprobaba,
+        en un bucle secuencial, que cada cliente tuviera ruta de ida y vuelta,
+        con 4 búsquedas por cliente, mientras importaba herramientas de
+        paralelismo que nunca usaba e imprimía ``Workers: 4''. Con el recorte de
+        H11 el paso es redundante: 0 clientes excluidos de 10,586.
+  \item \textbf{Exportación de mapas} (código). El grafo completo se reproyecta
+        dos veces en una misma ejecución, una en cada función que genera un mapa.
+        No se midió, porque la exportación no se ejecutó.
+\end{itemize}
+
+\estado Parcial: accesibilidad retirada del flujo; compactación y exportación
+pendientes.
 \end{hallazgo}
 
 % ---------------------------------------------------------------------------
-\subsection{Robustez}
+\subsection{Diseño y robustez}
 
-\begin{hallazgo}{robustez}{H28 -- El reporte final falla al guardar la salida en un archivo}
+\begin{hallazgo}{robustez}{H11 -- El recorte de la zona de trabajo no existe en el código y era frágil}
 \causa
-\code{print\_detailed\_solution\_analysis} (\code{metrics.py:557}) imprime
-caracteres que no existen en la codificación por defecto de la consola de
-Windows (cp1252): líneas de recuadro (U+2500) y flechas (U+2192). Cuando la salida se redirige a un
-archivo, Python usa esa codificación y lanza \code{UnicodeEncodeError}. La
-salida observada se interrumpe exactamente en esa línea, inmediatamente después
-del título del reporte. Los caracteres acentuados que sí se imprimieron aparecen
-alterados (\code{OPTIMIZACIËN}), lo que confirma la diferencia de codificación.
+El programa principal leía un grafo ya recortado y etiquetado
+(\code{grafo\_limpio.graphml}), pero el código que lo generó no forma parte de
+lo entregado. El único script relacionado, \code{exportar\_area\_delimitada.py},
+no se llama desde el programa principal, trabaja sobre otro archivo, y delimita
+la zona por coincidencia de texto con los nombres de 7 calles límite. Ese método
+falla ante variaciones de nomenclatura, calles con el mismo nombre en distintas
+zonas o aristas sin nombre.
 
 \efecto
-Una ejecución larga termina sin reporte, justo cuando se necesita guardar la
-salida (servidores, ejecuciones programadas, registros). Combinado con la
-ausencia de puntos de control (H15), se pierde todo el resultado: en esta
-ejecución, 43.5 minutos.
+No era posible reproducir la zona de trabajo ni extenderla a toda la ciudad.
+
+\estado Corregido. El recorte usa la capa oficial de parroquias urbanas del GAD
+Municipal y conserva solo la parte de la red en la que desde cualquier nodo se
+puede llegar a cualquier otro y volver, respetando el sentido de las calles: se
+descartaron 58 nodos aislados y ningún cliente queda inaccesible. El resultado es
+el grafo común de todos los grupos.
 \end{hallazgo}
 
-% ===========================================================================
-\section{Estado de los hallazgos del Informe 1}
-\label{sec:estado}
+\begin{hallazgo}{robustez}{H12 -- La estructura del código impide probarlo y mantenerlo coherente}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{Ejecución al importar.} \code{pipeline\_compactación.py} no
+        definía funciones: todo el preprocesamiento corría al importarlo. No
+        podía ejecutarse dos veces ni probarse por partes.
+  \item \textbf{Configuración por consola.} Cada ejecución pedía parámetros con
+        \code{input()}, lo que impide ejecuciones automáticas o barridos de
+        parámetros.
+  \item \textbf{Simulación duplicada.} La simulación física de un camión
+        (velocidades, tiempos de servicio, viajes al relleno) está implementada
+        por separado en la reparación, en la evaluación y en cuatro funciones de
+        \code{metrics.py} ($\sim$700 líneas que solo imprimen y no devuelven
+        datos). Las copias ya divergen: la diferencia en el manejo del reloj es
+        la causa de H1. Los reportes pueden no coincidir con lo que el algoritmo
+        optimizó.
+  \item \textbf{Código muerto.} \code{animate\_routes} y
+        \code{create\_forced\_random\_solution} no se usan en ninguna parte.
+  \item \textbf{Sin pruebas.} No había ningún archivo de pruebas.
+\end{itemize}
 
-\begin{table}[H]
-\centering
-\small
-\caption{Estado de los hallazgos de la revisión estática.}
-\label{tab:estado}
-\begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}p{4.2cm}l>{\raggedright\arraybackslash}X@{}}
-\toprule
-ID & Hallazgo & Estado & Nota \\
-\midrule
-H1  & Recorte fuera del flujo & Resuelto & \code{recorte.py} reconstruido con el límite urbano oficial. \\
-H2  & Delimitación por nombre de calle & Resuelto & Límite tomado de la capa oficial de parroquias urbanas. \\
-H3  & Ejecución al importar & Resuelto & Funciones con parámetros explícitos. \\
-H4  & Meta de basura arbitraria & Pendiente & Se estimará por población urbana (ver H23). \\
-H5  & Paralelismo no usado & Retirado & Se paralelizó con hilos, pero sin efecto real (cálculo en Python); además el paso es redundante tras el recorte (0 excluidos) y salió del flujo por defecto. \\
-H6  & Descarga de POIs sin caché & Matizado & OSMnx guarda una caché local por defecto: la descarga solo ocurre la primera vez (0.1 min). \\
-N1  & Excepciones genéricas & Pendiente & Siguen en \code{pipeline\_demanda.py:111} y \code{:146}. \\
-H7  & Matriz de distancias en diccionarios & Resuelto & \code{scipy}. Efecto colateral: \code{get\_path} más costoso (H26). \\
-H8  & Conectividad no bloqueante & Resuelto & Ahora aborta con un error claro. \\
-H9  & Ahorros de Clarke \& Wright $O(n^2)$ & Resuelto & \code{numba}: 4.7 s por llamada\anterior, resultado idéntico. \\
-H10 & Lógica duplicada (reparación/evaluación) & Pendiente & Se confirma: H17 es una divergencia entre ambas. \\
-H11 & Constantes dispersas & Pendiente & \\
-M1  & Ordenamientos en mutación y cruce & Pendiente & 9--14\,\% de cada generación\anterior. \\
-H12 & Duplicación en \code{metrics.py} & Pendiente & \\
-H13 & Reproyección repetida & Pendiente & No medido: no se ejecutó la exportación. \\
-N2  & Código muerto & Resuelto & Funciones sin uso no migradas. \\
-H14 & Configuración por consola & Resuelto & Argumentos de línea de comandos. \\
-H15 & Sin puntos de control & Pendiente & Consecuencia observada en H28. \\
-N3  & Semillas no unificadas & Pendiente & \code{pipeline\_demanda.py:90} (40) y \code{main.py:63} (42). \\
-H16 & Sin pruebas automatizadas & Parcial & Scripts de validación en \code{tests/}, aún sin ejecución automática. \\
-\bottomrule
-\end{tabularx}
-\end{table}
+\estado Parcial: ejecución al importar, consola y código muerto corregidos; hay
+scripts de validación en \code{tests/}, aún sin ejecución automática. La
+simulación duplicada está pendiente.
+\end{hallazgo}
+
+\begin{hallazgo}{robustez}{H13 -- Fallos silenciosos y pérdida de resultados}
+\begin{itemize}[leftmargin=*]
+  \item \textbf{El reporte final falla al guardar la salida} (ejecución).
+        \code{print\_detailed\_solution\_analysis} (\code{metrics.py:557})
+        imprime caracteres que no existen en la codificación por defecto de la
+        consola de Windows (cp1252): líneas de recuadro (U+2500) y flechas
+        (U+2192). Al redirigir la salida a un archivo, Python lanza
+        \code{UnicodeEncodeError}. La salida observada se interrumpe exactamente
+        en esa línea, y los acentos que sí se imprimieron aparecen alterados
+        (\code{OPTIMIZACIËN}), lo que confirma la diferencia de codificación.
+  \item \textbf{Sin puntos de control.} El bucle evolutivo no guarda la mejor
+        solución durante la ejecución. Junto con el punto anterior, en esta
+        ejecución se perdieron 43.5 minutos de resultados.
+  \item \textbf{Errores que no detienen el programa.} Si no hay camino entre el
+        garaje y el relleno, el original solo imprimía un mensaje y continuaba.
+        Si falla la descarga de establecimientos, un \code{except Exception}
+        genérico (\code{pipeline\_demanda.py:111}) deja todos los nodos con el
+        mismo peso, con solo una advertencia; otro bloque igual descarta en
+        silencio los establecimientos que fallan al procesarse (\code{:146}).
+  \item \textbf{Semillas separadas.} El reparto de demanda fija su propia
+        semilla (40, \code{pipeline\_demanda.py:90}) y el algoritmo otra (42,
+        \code{main.py:63}). La reproducibilidad depende del orden de ejecución.
+  \item \textbf{Dependencia de la red.} Los establecimientos se descargan de
+        OpenStreetMap. OSMnx guarda una caché local, de modo que solo se
+        descargan la primera vez (0.1 min en esta ejecución), pero la caché no
+        está versionada con el proyecto.
+\end{itemize}
+
+\efecto
+Una ejecución puede terminar sin resultados, o con resultados incorrectos sin
+ninguna señal de error.
+
+\estado Parcial: la falta de conexión garaje--relleno ahora detiene el programa;
+el resto está pendiente.
+\end{hallazgo}
 
 % ===========================================================================
 \section{Priorización de las correcciones}
@@ -651,17 +818,17 @@ sería optimizar la velocidad de un cálculo que va a cambiar.
 \small
 \caption{Correcciones propuestas para la siguiente entrega.}
 \label{tab:priorizacion}
-\begin{tabularx}{\textwidth}{@{}c>{\raggedright\arraybackslash}p{2.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.2cm}@{}}
+\begin{tabularx}{\textwidth}{@{}c>{\raggedright\arraybackslash}p{1.6cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{4.3cm}@{}}
 \toprule
 \# & Hallazgos & Corrección propuesta & Criterio de validación \\
 \midrule
-1 & H18, H23, H4 & Demanda residencial a partir de la población urbana (censo) y la generación per cápita; establecimientos como demanda adicional en kg/día. & Ninguna demanda $\leq 0$; total coherente con la fuente; proporción residencial/comercial reportada. \\
-2 & H22, H21, H19 & Aptitud en unidades de costo (combustible, tripulación por camión, mantenimiento) con emisiones derivadas del consumo; flota limitada a 28; regreso al garaje contabilizado. & La aptitud coincide con el costo calculado de forma independiente en los reportes. \\
-3 & H17, H20 & Representación de ``recorrido gigante + partición óptima'' (\emph{split}, Prins 2004), que decide los cortes entre camiones de forma óptima y elimina la reparación. & Mismo costo que la evaluación directa de las rutas; comparación con el algoritmo actual con las mismas semillas. \\
-4 & H24 & Élite y selección proporcionales a la población; usar la probabilidad de mutación configurada. & Parámetros efectivos impresos al iniciar. \\
-5 & H25 & Búsqueda por cliente limitada a 80 m. & Mismos 4,511 clientes compactados. \\
-6 & H26, H27 & Caché de la aptitud de la élite; vecino más cercano vectorizado; luego compilación de los operadores. & Resultados idénticos con la misma semilla; tiempo por generación medido. \\
-7 & H28, H15 & Salida en UTF-8 y guardado periódico de la mejor solución. & Corrida redirigida a archivo termina con reporte completo. \\
+1 & H2 & Demanda residencial a partir de la población urbana (censo) y la generación per cápita; establecimientos como demanda adicional en kg/día. & Ninguna demanda $\leq 0$; total coherente con la fuente; proporción residencial/comercial reportada. \\
+2 & H4, H3 & Aptitud en unidades de costo (combustible, tripulación por camión, mantenimiento) con emisiones derivadas del consumo; flota limitada a 28; regreso al garaje contabilizado. & La aptitud coincide con el costo calculado de forma independiente en los reportes. \\
+3 & H1, H5, H12 & Representación de ``recorrido gigante + partición óptima'' (\emph{split}, Prins 2004), que decide los cortes entre camiones de forma óptima y elimina la reparación; una sola simulación de camión compartida por la evaluación y los reportes. & Mismo costo que la evaluación directa de las rutas; comparación con el algoritmo actual con las mismas semillas. \\
+4 & H6 & Parámetros en \code{config.py}; élite y selección proporcionales a la población; usar la probabilidad de mutación configurada. & Parámetros efectivos impresos al iniciar. \\
+5 & H10 & Búsqueda por cliente limitada a 80 m en la compactación. & Mismos 4,511 clientes compactados. \\
+6 & H7, H8, H9 & Listas de vecinos calculadas una vez; aptitud de la élite en caché; vecino más cercano vectorizado; luego compilación de los operadores. & Resultados idénticos con la misma semilla; tiempo por generación medido. \\
+7 & H13 & Salida en UTF-8, guardado periódico de la mejor solución, errores explícitos y una sola semilla. & Corrida redirigida a archivo termina con reporte completo. \\
 \bottomrule
 \end{tabularx}
 \end{table}
@@ -684,13 +851,13 @@ python tests\test_diagnostico_fitness.py
 python main.py --population 20 --generations 100
 \end{verbatim}
 
-Para guardar la salida en un archivo en Windows hay que forzar UTF-8 (ver H28):
+Para guardar la salida en un archivo en Windows hay que forzar UTF-8 (ver H13):
 \begin{verbatim}
 python -X utf8 main.py --population 20 --generations 100 > salida.txt
 \end{verbatim}
 
 \noindent
-\anterior{} Medición realizada con la instancia anterior (polígono de
-OpenStreetMap, 4,799 clientes compactados).
+\anterior{} Medición realizada con una instancia previa de la zona urbana
+(polígono de OpenStreetMap, 4,799 clientes compactados).
 
 \end{document}

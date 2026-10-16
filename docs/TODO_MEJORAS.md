@@ -66,7 +66,28 @@ respaldarlos con resultados, y consolidar todo en un solo informe.
 
 ---
 
-### Hallazgos H21–H28 (corrida base del 15 oct, ver `informes/informe2_observaciones.tex`)
+### Numeración del informe entregado (19 oct)
+
+El informe `informes/informe2_observaciones.tex` consolida los 28 hallazgos internos
+(H1–H28, N1–N3, M1) en 13, numerados de nuevo. Equivalencias:
+
+| Informe | Hallazgos internos |
+|---|---|
+| H1 Reparación solo en el primer turno | H17 |
+| H2 Modelo de demanda | H4, H18, H23 |
+| H3 Flota sin límite ni regreso | H19, H21 |
+| H4 Aptitud no mide el objetivo | H22 |
+| H5 Población inicial pierde calidad | H20 (+ aleatoriedad del vecino más cercano) |
+| H6 Parámetros fijos o sin efecto | H11, H24 |
+| H7 Distancias y caminos | H7 (+ costo de `get_path`) |
+| H8 Costo por generación | H26, M1 |
+| H9 Población inicial cuadrática | H9, H27 |
+| H10 Preparación de datos redundante | H5, H13, H25 |
+| H11 Recorte de zona | H1, H2 |
+| H12 Estructura del código | H3, H10, H12, H14, H16, N2 |
+| H13 Fallos silenciosos | H6, H8, H15, H28, N1, N3 |
+
+### Hallazgos H21–H28 (corrida base del 15 oct, numeración interna)
 
 - **H21** Límite de flota (28) no implementado: `evaluate` abre camiones sin tope.
 - **H22** La aptitud no mide el objetivo: 99.86 % penalización; en 100 generaciones
