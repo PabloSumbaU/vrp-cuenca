@@ -28,8 +28,23 @@ parten el cromosoma en camiones de la misma forma.
 
 **Resultado en el grafo sintético** (Clarke & Wright): eventos de deadheading
 4,766 con la reparación heredada frente a **163 con la corregida (−97 %)**. Con
-una solución aleatoria: 41,188 frente a 469 (−99 %). Pendiente medirlo en el grafo
-común.
+una solución aleatoria: 41,188 frente a 469 (−99 %).
+
+**Resultado en el grafo común** (`tests/test_reparacion_grafo_real.py`, 16 oct):
+
+| Solución | Reparación | Eventos | km | Camiones | Tiempo (s) |
+|---|---|---|---|---|---|
+| Clarke & Wright | ninguna | 5,946 | 4,163.3 | 19 | — |
+| Clarke & Wright | heredada | 4,932 | 4,227.6 | 19 | 0.17 |
+| Clarke & Wright | **corregida** | **341** | **3,586.9** | **17** | 0.12 |
+| Aleatoria | ninguna | 87,525 | 32,079.4 | 104 | — |
+| Aleatoria | heredada | 64,153 | 30,382.2 | 99 | 1.13 |
+| Aleatoria | **corregida** | **345** | **10,810.2** | **39** | 0.19 |
+
+Con Clarke & Wright, la reparación corregida reduce los eventos un 93 % frente a
+la heredada, y además baja los km un 15 % y usa 2 camiones menos. Es también más
+rápida. Que con la reparación heredada los km *suban* respecto a no reparar
+(4,163 → 4,228) es coherente con H1: reordena solo el principio del cromosoma.
 
 ## H3 — Regreso al garaje y límite de flota
 

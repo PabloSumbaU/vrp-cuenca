@@ -1,5 +1,10 @@
 # Guía del código — cómo funciona el proyecto por dentro
 
+> **Versión descrita: commit `0da275f` (programa heredado migrado, antes de las
+> correcciones del punto 3).** Las secciones 3.3 (demanda), 3.4 (compactación),
+> 4.4 (reparación) y 4.5 (evaluación) cambiaron; ver `docs/13`, `docs/14`,
+> `docs/15` y `docs/CORRECCIONES_PUNTO3.md`. Actualización completa pendiente.
+
 Esta guía explica qué hace cada pieza del código y cómo se conectan, con
 referencias a las líneas reales (`archivo.py:línea`). Está pensada para leerse
 con el código abierto al lado.
