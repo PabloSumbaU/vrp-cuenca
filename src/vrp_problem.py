@@ -49,11 +49,21 @@ class VRPSystem:
         self._idx_to_node = all_nodes
 
         n = len(all_nodes)
-        rows, cols, weights = [], [], []
+        # Aristas paralelas (u->v más de una vez, frecuente en grafos de OSM): se
+        # conserva la MÁS CORTA. csr_matrix SUMA las entradas duplicadas, así que
+        # pasarlas tal cual daría una longitud igual a la suma de las paralelas.
+        mas_corta = {}
         for u, v, data in G.edges(data=True):
-            rows.append(self._node_to_idx[u])
-            cols.append(self._node_to_idx[v])
-            weights.append(data.get('length', 1.0))
+            k = (self._node_to_idx[u], self._node_to_idx[v])
+            L = data.get('length', 1.0)
+            if k not in mas_corta or L < mas_corta[k]:
+                mas_corta[k] = L
+        self.n_aristas_paralelas = G.number_of_edges() - len(mas_corta)
+        if self.n_aristas_paralelas:
+            print(f"  Aristas paralelas reducidas a la más corta: {self.n_aristas_paralelas}")
+        rows = [k[0] for k in mas_corta]
+        cols = [k[1] for k in mas_corta]
+        weights = list(mas_corta.values())
         adj = csr_matrix((weights, (rows, cols)), shape=(n, n))
 
         interest_idx = [self._node_to_idx[nd] for nd in self.nodes_of_interest]

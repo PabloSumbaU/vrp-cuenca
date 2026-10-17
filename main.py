@@ -28,7 +28,8 @@ import osmnx as ox
 from src.config import CONFIG
 from src.accesibilidad import verificar_accesibilidad
 from src.pipeline_demanda import calcular_demanda
-from src.compactacion import compactar
+from src.demanda import calcular_demanda_poblacion
+from src.compactacion import compactar, dividir_demandas_grandes
 from src.vrp_problem import VRPSystem
 # Versión numba validada como idéntica al original (tests/test_cw_numba.py).
 # El original sigue en src/clarke_wright.py como referencia de validación.
@@ -53,6 +54,11 @@ def parse_args():
     parser.add_argument("--check-accesibilidad", action="store_true",
                          help="Verificar accesibilidad de clientes (opcional: recorte.py ya garantiza "
                               "ida y vuelta al conservar solo la componente fuertemente conexa)")
+    parser.add_argument("--demanda", choices=["poblacion", "heredada"], default="poblacion",
+                         help="'poblacion': modelo por población (docs/13). 'heredada': reparto "
+                              "del programa anterior, con su compactación, para comparar")
+    parser.add_argument("--dias-acumulados", type=float, default=1.0,
+                         help="Días de generación que se recogen en una visita (solo modelo por población)")
     parser.add_argument("--export", action="store_true",
                          help="Generar mapas HTML y capas GIS al final (más lento, opcional)")
     return parser.parse_args()
@@ -88,16 +94,30 @@ def main():
     # Paso 3: demanda
     marcar("accesibilidad")
     print("\n[2/5] Calculando demanda...")
-    G, dict_demandas, stats_demanda = calcular_demanda(
-        grafo_zona_path=CONFIG['GRAFO_ZONA_PATH'],
-        polygon_path=CONFIG['POLIGONO_ZONA_PATH'],
-        total_basura_ton=CONFIG['MAX_BASURA_SUBGRAFO'],
-    )
+    if args.demanda == "heredada":
+        G, dict_demandas, stats_demanda = calcular_demanda(
+            grafo_zona_path=CONFIG['GRAFO_ZONA_PATH'],
+            polygon_path=CONFIG['POLIGONO_ZONA_PATH'],
+            total_basura_ton=CONFIG['MAX_BASURA_SUBGRAFO'],
+        )
+    else:
+        import geopandas as gpd
+        G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
+        limite = gpd.read_file(CONFIG['POLIGONO_ZONA_PATH'])
+        dict_demandas, stats_demanda = calcular_demanda_poblacion(
+            G, limite, dias_acumulados=args.dias_acumulados)
 
     marcar("demanda (incluye descarga de POIs)")
     # Paso 4: compactación
     print("\n[3/5] Compactando...")
-    clientes_finales, dict_demandas = compactar(G, dict_demandas)
+    if args.demanda == "heredada":
+        # Reproduce la compactación del programa anterior (v2).
+        clientes_finales, dict_demandas = compactar(G, dict_demandas,
+                                                    exigir_destino_cliente=False)
+    else:
+        clientes_finales, dict_demandas = compactar(G, dict_demandas)
+        clientes_finales, dict_demandas = dividir_demandas_grandes(
+            G, clientes_finales, dict_demandas, CONFIG['MAX_CAPACITY'] * 1000)
 
     marcar("compactación")
     # Paso 5: VRPSystem

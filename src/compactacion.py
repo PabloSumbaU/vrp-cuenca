@@ -1,42 +1,53 @@
 """
-src/compactacion.py  (v2 -- migración fiel del original)
-===========================================================
-CORRECCIÓN IMPORTANTE: la primera versión de este archivo fue una reconstrucción
-"a ciegas" basada solo en la descripción de explicacion_codigo.md, porque se asumió
-por error que no se tenía el código original de la Celda 2.5. Sí se tenía -- estaba
-en pipeline_compactación.py, archivo que ya se había compartido al inicio de la
-conversación. Esta versión es una migración fiel de ese código real, adaptada solo
-en forma (funciones reutilizables) pero NO en lógica.
+src/compactacion.py  (v3)
+==========================
+Compactación de puntos de recolección: varios puntos que el camión atiende en una
+misma parada se agrupan en un solo cliente, cuya demanda es la suma del grupo.
 
-Dos diferencias clave que explican por qué la primera versión fallaba (ver
-docs/04_accesibilidad_compactacion.md para el detalle):
-  1. identificar_callejones usa el grafo DIRIGIDO (predecessors/successors), no
-     "grado 1" sobre el grafo no dirigido -- es más estricto.
-  2. identificar_lados_calle SÍ filtra por nombre de calle (atributo 'name' de OSM).
-     Esto es lo que faltaba en la primera versión y causaba que se fusionaran nodos
-     de calles distintas que solo estaban geográficamente cerca.
+Reglas (heredadas del proyecto anterior):
+  1. Callejones sin salida: un punto al que se entra y del que se sale por el mismo
+     vecino (o un nodo fuente/sumidero) se atiende desde la primera intersección
+     real; los recolectores caminan el tramo.
+  2. Misma calle: dos puntos con el mismo nombre de calle (atributo 'name' de OSM)
+     y a <= 80 m por la red EN AMBOS SENTIDOS se atienden en una sola parada.
+
+Cambios respecto a la v2 (migración fiel del código heredado). Detalle y
+justificación: docs/14_compactacion_v3.md.
+  a. Velocidad (hallazgo H10): la v2 calculaba un Dijkstra completo por cada par de
+     puntos de la misma calle para preguntar solo si la distancia era <= 80 m. La v3
+     hace UNA búsqueda por punto acotada a 80 m. El resultado es idéntico.
+  b. Destino válido: en la v2, el destino de un callejón podía ser un nodo que no es
+     punto de recolección (tránsito, garaje, relleno), y su demanda se trasladaba a
+     ese nodo. La v3 deja ese callejón como su propio punto
+     (exigir_destino_cliente=True; con False se reproduce la v2).
+  c. La regla 2 se puede restringir a calles de un solo sentido
+     (solo_un_sentido=True). Por defecto se conserva el comportamiento de la v2:
+     calles de cualquier sentido.
+  d. Demandas mayores a la capacidad del camión: dividir_demandas_grandes() parte
+     un punto en varios clientes virtuales en el mismo lugar (entrega dividida).
+  e. validar_cobertura(): comprueba que cada punto original esté cubierto.
 """
 
-import threading
+import math
 from collections import defaultdict
 
 import networkx as nx
 
 
 # -----------------------------------------------------------------------
-# Colapso de callejones sin salida
+# Regla 1: callejones sin salida
 # -----------------------------------------------------------------------
-def identificar_callejones(G, clientes, depositos, vertederos):
-    """
-    Un cliente es candidato a colapsar si:
-      - tiene exactamente 1 predecesor y 1 sucesor, y son el MISMO nodo (entras y
-        sales por el mismo vecino -- callejón real), o
-      - no tiene predecesores y tiene 1 sucesor (nodo fuente, típico de sentido único), o
-      - tiene 1 predecesor y no tiene sucesores (nodo sumidero).
-    Las cadenas de candidatos se siguen hasta llegar a un nodo que NO sea candidato
-    (una intersección real), que es el destino final.
+def identificar_callejones(G, clientes, depositos, vertederos,
+                           exigir_destino_cliente=True):
+    """{punto: destino} para los puntos que se atienden desde otro nodo.
+
+    Un punto es candidato si tiene exactamente 1 predecesor y 1 sucesor y son el
+    mismo nodo, o si es fuente (0 predecesores, 1 sucesor) o sumidero (1
+    predecesor, 0 sucesores). Las cadenas se siguen hasta la primera intersección
+    real.
     """
     no_fijos = set(depositos) | set(vertederos)
+    set_clientes = set(clientes)
     padre_directo = {}
     for c in clientes:
         if c in no_fijos:
@@ -51,82 +62,59 @@ def identificar_callejones(G, clientes, depositos, vertederos):
             padre_directo[c] = next(iter(pred))
 
     mapa_final = {}
+    descartados = 0
     for hoja in padre_directo:
         actual = padre_directo[hoja]
         visitados = {hoja}
         while actual in padre_directo and actual not in visitados:
             visitados.add(actual)
             actual = padre_directo[actual]
+        if exigir_destino_cliente and actual not in set_clientes:
+            descartados += 1
+            continue
         mapa_final[hoja] = actual
-    return mapa_final
+    return mapa_final, descartados
 
 
 # -----------------------------------------------------------------------
-# Fusión lateral (misma calle, <80 m en ambos sentidos)
+# Regla 2: misma calle, <= umbral en ambos sentidos
 # -----------------------------------------------------------------------
-def _nombres_calles_oneway(G, nodo):
-    """Nombres de calle de todas las aristas (entrantes y salientes) incidentes al nodo."""
-    nombres_oneway = set()
-    nombres_doble = set()
+def _es_un_sentido(data):
+    oneway = data.get("oneway", False)
+    if isinstance(oneway, str):
+        return oneway.lower() in ("true", "yes", "1")
+    return bool(oneway)
 
-    for _, _, data in list(G.edges(nodo, data=True)) + list(G.in_edges(nodo, data=True)):
-        oneway = data.get("oneway", False)
-        if isinstance(oneway, str):
-            oneway = oneway.lower() in ("true", "yes", "1")
-        else:
-            oneway = bool(oneway)
 
+def nombres_calles(G, nodo, solo_un_sentido=False):
+    """Nombres de las calles (aristas entrantes y salientes) que llegan al nodo."""
+    nombres = set()
+    for _, _, data in list(G.out_edges(nodo, data=True)) + list(G.in_edges(nodo, data=True)):
+        if solo_un_sentido and not _es_un_sentido(data):
+            continue
         name = data.get("name")
         if name is None:
             continue
-        names_set = set(str(x) for x in name) if isinstance(name, list) else {str(name)}
-
-        if oneway:
-            nombres_oneway.update(names_set)
-        else:
-            nombres_doble.update(names_set)
-
-    return nombres_oneway | nombres_doble
+        nombres.update(str(x) for x in name) if isinstance(name, list) else nombres.add(str(name))
+    return nombres
 
 
-class MatrizDistancias:
-    """Caché de distancias de red (Dijkstra) entre pares de nodos, thread-safe."""
-
-    def __init__(self, G):
-        self.G = G
-        self.cache = {}
-        self._lock = threading.Lock()
-
-    def get_distance(self, a, b):
-        key = (a, b)
-        with self._lock:
-            if key in self.cache:
-                return self.cache[key]
-        try:
-            d = nx.shortest_path_length(self.G, a, b, weight='length')
-        except (nx.NetworkXNoPath, nx.NodeNotFound):
-            d = float('inf')
-        with self._lock:
-            self.cache[key] = d
-        return d
-
-
-def identificar_lados_calle(G, clientes, matriz, umbral_metros=80, excluir=None):
-    """
-    Agrupa clientes que comparten nombre de calle Y están a <=umbral_metros en AMBOS
-    sentidos (la red es dirigida, así que get_distance(a,b) puede diferir de
-    get_distance(b,a) por calles de sentido único).
-    """
+def identificar_lados_calle(G, clientes, umbral_metros=80, excluir=None,
+                            solo_un_sentido=False):
+    """{miembro: representante} por unión de conjuntos (union-find)."""
     excluir = set(excluir or [])
     cli_set = [c for c in clientes if c not in excluir]
 
-    cli_a_calles = {c: (_nombres_calles_oneway(G, c) if c in G.nodes else set())
-                     for c in cli_set}
-
     calle_a_cli = defaultdict(list)
-    for c, nombres in cli_a_calles.items():
-        for n in nombres:
+    for c in cli_set:
+        for n in nombres_calles(G, c, solo_un_sentido):
             calle_a_cli[n].append(c)
+
+    # Una búsqueda por punto, acotada al umbral: {punto: nodos a <= umbral}.
+    candidatos = {c for m in calle_a_cli.values() if len(m) >= 2 for c in m}
+    alcance = {c: nx.single_source_dijkstra_path_length(
+                   G, c, cutoff=umbral_metros, weight='length')
+               for c in candidatos}
 
     parent = {c: c for c in cli_set}
 
@@ -139,6 +127,7 @@ def identificar_lados_calle(G, clientes, matriz, umbral_metros=80, excluir=None)
     def union(a, b):
         ra, rb = find(a), find(b)
         if ra != rb:
+            # Mismo criterio de representante que la v2 (el de mayor ID).
             parent[(ra if ra < rb else rb)] = (rb if ra < rb else ra)
 
     for _, miembros in calle_a_cli.items():
@@ -146,83 +135,138 @@ def identificar_lados_calle(G, clientes, matriz, umbral_metros=80, excluir=None)
             continue
         for i, a in enumerate(miembros):
             for b in miembros[i + 1:]:
-                if (matriz.get_distance(a, b) <= umbral_metros and
-                        matriz.get_distance(b, a) <= umbral_metros):
+                if b in alcance[a] and a in alcance[b]:
                     union(a, b)
 
     return {c: find(c) for c in cli_set if find(c) != c}
 
 
 # -----------------------------------------------------------------------
-# Orquestador (equivalente a compactar_clientes_operativos del original)
+# Orquestador
 # -----------------------------------------------------------------------
-def compactar(G, dict_demandas, umbral_lateral_m=80.0, verbose=True):
-    """
-    Misma firma que la v1 (para no romper nada aguas abajo), pero con la lógica real
-    del original por dentro.
-    """
+def compactar(G, dict_demandas, umbral_lateral_m=80.0, exigir_destino_cliente=True,
+              solo_un_sentido=False, devolver_mapa=False, verbose=True):
+    """Devuelve (clientes_finales, dict_demandas_compactado[, mapa_original_a_punto])."""
     garage = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'estacion')
     relleno = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'relleno')
     clientes_orig = [n for n, d in G.nodes(data=True)
-                      if d.get('tipo_nodo') == 'cliente' and n in dict_demandas]
+                     if d.get('tipo_nodo') == 'cliente' and n in dict_demandas]
 
-    callejones = identificar_callejones(G, clientes_orig, [garage], [relleno])
+    callejones, descartados = identificar_callejones(
+        G, clientes_orig, [garage], [relleno], exigir_destino_cliente)
     if verbose:
-        print(f"  Callejones detectados: {len(callejones)}")
+        print(f"  Callejones detectados: {len(callejones)}"
+              + (f" (descartados por destino no-cliente: {descartados})"
+                 if exigir_destino_cliente else ""))
 
-    matriz = MatrizDistancias(G)
-    lados = identificar_lados_calle(G, clientes_orig, matriz,
-                                     umbral_metros=umbral_lateral_m,
-                                     excluir=set(callejones.keys()))
+    lados = identificar_lados_calle(G, clientes_orig, umbral_metros=umbral_lateral_m,
+                                    excluir=set(callejones.keys()),
+                                    solo_un_sentido=solo_un_sentido)
     if verbose:
-        print(f"  Compactaciones laterales: {len(lados)}")
+        print(f"  Compactaciones laterales: {len(lados)}"
+              + (" (solo calles de un sentido)" if solo_un_sentido else ""))
 
     mapa_c2p = {}
     for c in clientes_orig:
-        if c in callejones:
-            dest = callejones[c]
-            while dest in callejones:
-                dest = callejones[dest]
-            while dest in lados:
-                dest = lados[dest]
-        elif c in lados:
-            dest = lados[c]
-            while dest in callejones:
-                dest = callejones[dest]
-            while dest in lados:
-                dest = lados[dest]
-        else:
-            dest = c
+        dest = c
+        visto = set()
+        while (dest in callejones or dest in lados) and dest not in visto:
+            visto.add(dest)
+            dest = callejones[dest] if dest in callejones else lados[dest]
         mapa_c2p[c] = dest
 
     mapa_p2c = defaultdict(list)
     for c, p in mapa_c2p.items():
         mapa_p2c[p].append(c)
 
-    dict_demandas_compactado = {
-        p: round(sum(dict_demandas.get(c, 0) for c in miembros), 2)
-        for p, miembros in mapa_p2c.items()
-    }
+    dict_compactado = {p: round(sum(dict_demandas.get(c, 0) for c in miembros), 3)
+                       for p, miembros in mapa_p2c.items()}
 
     if verbose:
-        n_o, n_c = len(clientes_orig), len(dict_demandas_compactado)
+        n_o, n_c = len(clientes_orig), len(dict_compactado)
         print(f"  Compactación: {n_o} -> {n_c} (-{n_o - n_c}, {(n_o - n_c) / n_o * 100:.1f}%)")
 
-    clientes_finales = list(dict_demandas_compactado.keys())
-    return clientes_finales, dict_demandas_compactado
+    clientes_finales = list(dict_compactado.keys())
+    if devolver_mapa:
+        return clientes_finales, dict_compactado, mapa_c2p
+    return clientes_finales, dict_compactado
+
+
+# -----------------------------------------------------------------------
+# Entrega dividida para demandas mayores a la capacidad
+# -----------------------------------------------------------------------
+def dividir_demandas_grandes(G, clientes, dict_demandas, capacidad_kg,
+                             fraccion_max=1.0, verbose=True):
+    """Parte cada punto con demanda > fraccion_max * capacidad en k clientes virtuales.
+
+    Cada cliente virtual es un nodo nuevo en el MISMO lugar, unido al nodo real por
+    dos aristas de longitud 0. El resto del sistema (matriz de distancias, caminos,
+    evaluación) lo trata como cualquier otro cliente, sin cambios. Un nodo virtual
+    nunca aparece como nodo intermedio de un camino mínimo: su único vecino es el
+    nodo real, y un camino mínimo no repite nodos.
+
+    Debe llamarse DESPUÉS de compactar: un nodo virtual cumple la regla de callejón
+    y la compactación lo volvería a fusionar.
+    """
+    limite = capacidad_kg * fraccion_max
+    clientes_out, demandas_out = [], {}
+    n_div = 0
+    for n in clientes:
+        d = dict_demandas[n]
+        k = max(1, math.ceil(d / limite - 1e-9))
+        if k == 1:
+            clientes_out.append(n)
+            demandas_out[n] = d
+            continue
+        n_div += 1
+        parte = d / k
+        clientes_out.append(n)
+        demandas_out[n] = parte
+        datos = G.nodes[n]
+        for i in range(1, k):
+            v = f"{n}_v{i}"
+            G.add_node(v, x=datos['x'], y=datos['y'], tipo_nodo='cliente',
+                       parroquia=datos.get('parroquia', ''), virtual_de=n)
+            G.add_edge(n, v, length=0.0)
+            G.add_edge(v, n, length=0.0)
+            clientes_out.append(v)
+            demandas_out[v] = parte
+    if verbose and n_div:
+        print(f"  Entrega dividida: {n_div} puntos superan {limite / 1000:.1f} t "
+              f"-> {len(clientes_out) - len(clientes)} clientes virtuales agregados")
+    return clientes_out, demandas_out
+
+
+def validar_cobertura(rutas, mapa_original_a_punto, G=None):
+    """True si todo punto original queda cubierto por algún cliente visitado.
+
+    Un cliente virtual cuenta como visita a su nodo real (atributo 'virtual_de').
+    Devuelve (completa, faltantes).
+    """
+    visitados = set()
+    for r in rutas:
+        for n in r:
+            visitados.add(n)
+            if G is not None and n in G.nodes and G.nodes[n].get('virtual_de') is not None:
+                visitados.add(G.nodes[n]['virtual_de'])
+    faltantes = [c for c, p in mapa_original_a_punto.items() if p not in visitados]
+    return len(faltantes) == 0, faltantes
 
 
 if __name__ == "__main__":
     import sys
+    import time
     sys.path.append(".")
     import osmnx as ox
     from src.config import CONFIG
-    from src.pipeline_demanda import calcular_demanda
 
-    G, dict_demandas, stats = calcular_demanda(
-        grafo_zona_path=CONFIG['GRAFO_ZONA_PATH'],
-        polygon_path=CONFIG['POLIGONO_ZONA_PATH'],
-        total_basura_ton=CONFIG['MAX_BASURA_SUBGRAFO'],
-    )
-    clientes_finales, dict_demandas = compactar(G, dict_demandas)
-    print(f"\nTotal basura conservada tras compactar: {sum(dict_demandas.values()):.2f} kg")
+    G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
+    clientes = [n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'cliente']
+    demanda_unitaria = {c: 1.0 for c in clientes}
+    for etiqueta, kw in [("v2 (heredada)", dict(exigir_destino_cliente=False)),
+                         ("v3 (por defecto)", dict()),
+                         ("v3, solo calles de un sentido", dict(solo_un_sentido=True))]:
+        print(f"\n--- {etiqueta} ---")
+        t = time.time()
+        cf, _ = compactar(G, demanda_unitaria, **kw)
+        print(f"  Tiempo: {time.time() - t:.1f} s")
