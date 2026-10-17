@@ -29,7 +29,7 @@ from src.config import CONFIG
 from src.accesibilidad import verificar_accesibilidad
 from src.pipeline_demanda import calcular_demanda
 from src.demanda import calcular_demanda_poblacion
-from src.compactacion import compactar, dividir_demandas_grandes
+from src.compactacion import compactar, dividir_demandas_grandes, validar_cobertura
 from src.vrp_problem import VRPSystem
 # Versión numba validada como idéntica al original (tests/test_cw_numba.py).
 # El original sigue en src/clarke_wright.py como referencia de validación.
@@ -64,9 +64,32 @@ def parse_args():
     return parser.parse_args()
 
 
+def guardar_checkpoint(ruta, gen, fitness, rutas, args):
+    """Guarda la mejor solución hasta el momento (corrección H13: sin puntos de control)."""
+    import json
+    os.makedirs(os.path.dirname(ruta), exist_ok=True)
+    tmp = ruta + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({'generacion': gen, 'fitness': fitness, 'camiones': len(rutas),
+                   'semilla': args.seed, 'poblacion': args.population,
+                   'demanda': args.demanda, 'rutas': [[str(n) for n in r] for r in rutas]},
+                  f, ensure_ascii=False)
+    os.replace(tmp, ruta)
+
+
 def main():
+    # Corrección H13: la consola de Windows usa cp1252 al redirigir la salida a un
+    # archivo, y el reporte final fallaba con UnicodeEncodeError.
+    for flujo in (sys.stdout, sys.stderr):
+        try:
+            flujo.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+
     args = parse_args()
     random.seed(args.seed)
+    import numpy as np
+    np.random.seed(args.seed)    # corrección H13: una sola semilla para todo el programa
     t0 = time.time()
 
     # Cronómetro por etapa: t0 corre desde el inicio del programa, así que el tiempo
@@ -112,10 +135,11 @@ def main():
     print("\n[3/5] Compactando...")
     if args.demanda == "heredada":
         # Reproduce la compactación del programa anterior (v2).
-        clientes_finales, dict_demandas = compactar(G, dict_demandas,
-                                                    exigir_destino_cliente=False)
+        clientes_finales, dict_demandas, mapa_compactacion = compactar(
+            G, dict_demandas, exigir_destino_cliente=False, devolver_mapa=True)
     else:
-        clientes_finales, dict_demandas = compactar(G, dict_demandas)
+        clientes_finales, dict_demandas, mapa_compactacion = compactar(
+            G, dict_demandas, devolver_mapa=True)
         clientes_finales, dict_demandas = dividir_demandas_grandes(
             G, clientes_finales, dict_demandas, CONFIG['MAX_CAPACITY'] * 1000)
 
@@ -130,26 +154,36 @@ def main():
     print(f"\n[5/5] Optimizando {len(vrp.customers)} clientes "
           f"(población={args.population}, generaciones={args.generations})...")
 
-    # Población inicial mixta -- misma proporción que el original
-    cw_count = 5
-    nn_count = int(args.population * 0.4)
+    # Población inicial mixta (proporciones heredadas, ahora en config.py)
+    cw_count = min(CONFIG['CW_INDIVIDUALS'], args.population)
+    nn_count = int(args.population * CONFIG['NN_FRACTION'])
     random_count = max(0, args.population - nn_count - cw_count)
+    # Corrección H6: élite y grupo de padres proporcionales a la población. Con
+    # población 60 reproducen los valores fijos heredados (10 y 30).
+    n_elite = max(1, round(CONFIG['ELITE_FRACTION'] * args.population))
+    n_padres = max(2, round(CONFIG['PARENT_POOL_FRACTION'] * args.population))
+    print(f"  Parámetros: élite {n_elite}, padres entre los {n_padres} mejores, "
+          f"probabilidad de mutación {CONFIG['MUTATION_PROBABILITY']}, "
+          f"población inicial {cw_count} C&W + {nn_count} vecino más cercano + "
+          f"{random_count} al azar, flota máxima {CONFIG['MAX_TRUCKS']}, "
+          f"capacidad {CONFIG['MAX_CAPACITY']} t")
 
     pop = []
     print("  -> Generando semillas de élite con Clarke & Wright...")
-    pop.append(generate_cw_chromosome(vrp, CONFIG['MAX_CAPACITY'], randomness=0.0))
+    if cw_count:
+        pop.append(generate_cw_chromosome(vrp, CONFIG['MAX_CAPACITY'], randomness=0.0))
     for _ in range(cw_count - 1):
-        pop.append(generate_cw_chromosome(vrp, CONFIG['MAX_CAPACITY'], randomness=0.15))
+        pop.append(generate_cw_chromosome(vrp, CONFIG['MAX_CAPACITY'],
+                                          randomness=CONFIG['CW_RANDOMNESS']))
     for _ in range(nn_count):
-        pop.append(create_nearest_neighbor_individual(vrp, randomness=0.2))
+        pop.append(create_nearest_neighbor_individual(vrp, randomness=CONFIG['NN_RANDOMNESS']))
     for _ in range(random_count):
         pop.append(create_individual(vrp.customers))
 
     marcar("población inicial")
-    # Bucle evolutivo -- mismos parámetros estructurales que el original
-    # (elitismo top 10, torneo entre top 30, cruce + mutación 50/50)
     best_fitness = float('inf')
     best_sol = []
+    ruta_checkpoint = os.path.join("resultados", f"mejor_solucion_seed{args.seed}.json")
 
     for gen in range(args.generations):
         scored = []
@@ -162,16 +196,22 @@ def main():
                 best_sol = routes
 
         scored.sort(key=lambda x: x[0])
-        elite = [s[1] for s in scored[:10]]
+        elite = [s[1] for s in scored[:n_elite]]
         new_pop = elite[:]
 
         while len(new_pop) < args.population:
-            p1 = random.choice(scored[:30])[1]
-            p2 = random.choice(scored[:30])[1]
-            child = greedy_subtour_crossover(vrp, p1, p2, k_neighbors=30)
-            child = mutate(vrp, child) if random.random() < 0.5 else smart_inversion_mutation(vrp, child)
+            p1 = random.choice(scored[:n_padres])[1]
+            p2 = random.choice(scored[:n_padres])[1]
+            child = greedy_subtour_crossover(vrp, p1, p2,
+                                             k_neighbors=CONFIG['CROSSOVER_K_NEIGHBORS'])
+            if random.random() < CONFIG['MUTATION_PROBABILITY']:
+                child = (mutate(vrp, child) if random.random() < 0.5
+                         else smart_inversion_mutation(vrp, child))
             new_pop.append(child)
         pop = new_pop
+
+        if (gen + 1) % CONFIG['CHECKPOINT_EVERY'] == 0 or gen == args.generations - 1:
+            guardar_checkpoint(ruta_checkpoint, gen, best_fitness, best_sol, args)
 
         if gen % 10 == 0 or gen == args.generations - 1:
             elapsed_min = (time.time() - t0) / 60
@@ -182,6 +222,12 @@ def main():
     print("\n" + "=" * 60)
     print(f"RESULTADOS FINALES (Fitness: {best_fitness:,.2f})")
     print("=" * 60)
+    completa, faltantes = validar_cobertura(best_sol, mapa_compactacion, G)
+    print(f"  Cobertura: {'COMPLETA' if completa else f'FALTAN {len(faltantes)} puntos'} "
+          f"({len(mapa_compactacion)} puntos originales) | camiones: {len(best_sol)} "
+          f"de {CONFIG['MAX_TRUCKS']} disponibles"
+          + (" -- EXCEDE LA FLOTA" if len(best_sol) > CONFIG['MAX_TRUCKS'] else ""))
+    print(f"  Mejor solución guardada en {ruta_checkpoint}")
     print_detailed_solution_analysis(vrp, best_sol, title="SOLUCIÓN OPTIMIZADA FINAL")
     print_detailed_trips_table(vrp, best_sol)
 

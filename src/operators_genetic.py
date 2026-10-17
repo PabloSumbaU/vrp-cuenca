@@ -10,10 +10,11 @@ import random
 from src.config import CONFIG
 
 
-def repair_chromosome(chromosome, system):
+def repair_chromosome_heredado(chromosome, system):
     """
-    Reparación al Vuelo (Heurística de Inserción Dinámica). Ver docstring original
-    para el detalle -- lógica sin cambios.
+    Reparación del código heredado, SIN CAMBIOS. Se conserva solo para comparar
+    (tests). Tiene el defecto H1: el reloj no se reinicia por camión, así que deja
+    de insertar clientes en cuanto el reloj acumulado supera una jornada.
     """
     pending = list(chromosome)
     repaired = []
@@ -105,6 +106,96 @@ def repair_chromosome(chromosome, system):
     return repaired
 
 
+def _velocidad(origen, dist_km, garage, landfill):
+    """Velocidad del tramo hacia un cliente, con la misma regla que la evaluación."""
+    if origen == garage or origen == landfill:
+        return CONFIG['SPEED_EMPTY_TO_ZONE']
+    return (CONFIG['SPEED_COLLECTING'] if dist_km <= CONFIG['COLLECTING_THRESHOLD_KM']
+            else CONFIG['SPEED_FULL_TO_LANDFILL'])
+
+
+def _servicio_h(demanda_t):
+    return (CONFIG['STOP_TIME_SEC'] + CONFIG['SERVICE_SEC_PER_KG'] * demanda_t * 1000.0) / 3600.0
+
+
+def repair_chromosome(chromosome, system):
+    """
+    Reparación corregida (hallazgo H1): misma idea que la heredada -- si el camino
+    hacia el siguiente cliente pasa por clientes todavía no visitados, se los recoge
+    al pasar --, pero simulando CADA CAMIÓN con su propio reloj y su propia carga.
+
+    Para cada cliente del cromosoma decide, con las MISMAS reglas que
+    evaluate_chromosome, si el camión actual puede atenderlo, si antes debe ir al
+    relleno a descargar, o si hace falta un camión nuevo que sale del garaje. Recién
+    entonces recorre el camino desde ese punto de partida e inserta los clientes
+    intermedios que caben en la carga y en la jornada de ESE camión.
+    """
+    pending = list(chromosome)
+    repaired = []
+    unvisited_set = set(pending)
+
+    garage, landfill = system.garage, system.landfill
+    get_dist_km, get_path = system.get_dist_km, system.get_path
+    nodes_data = system.city_graph.nodes
+    cap, shift = CONFIG['MAX_CAPACITY'], CONFIG['MAX_SHIFT_TIME']
+    v_full = CONFIG['SPEED_FULL_TO_LANDFILL']
+    v_empty = CONFIG['SPEED_EMPTY_TO_ZONE']
+    t_dump_garage = get_dist_km(landfill, garage) / CONFIG['SPEED_RETURN_EMPTY']
+
+    current_node, current_load, current_time = garage, 0.0, 0.0
+
+    for customer in pending:
+        if customer not in unvisited_set:
+            continue
+        d_c = nodes_data[customer].get('demand', 1.0)
+
+        # 1. ¿Desde dónde sale el camión hacia este cliente? (reglas de la evaluación)
+        dist = get_dist_km(current_node, customer)
+        t_to = dist / _velocidad(current_node, dist, garage, landfill)
+        t_c_dump = get_dist_km(customer, landfill) / v_full
+        cabe = (current_load + d_c <= cap and
+                current_time + t_to + _servicio_h(d_c) + t_c_dump + t_dump_garage <= shift)
+        if not cabe:
+            t_at_dump = current_time + get_dist_km(current_node, landfill) / v_full
+            t_dump_c = get_dist_km(landfill, customer) / v_empty
+            descarga_intermedia = (current_load + d_c > cap and d_c <= cap and
+                                   t_at_dump + t_dump_c + _servicio_h(d_c) + t_c_dump
+                                   + t_dump_garage <= shift)
+            if descarga_intermedia:
+                current_node, current_load, current_time = landfill, 0.0, t_at_dump
+            else:
+                current_node, current_load, current_time = garage, 0.0, 0.0
+
+        # 2. Recoger al pasar los clientes pendientes del camino, si caben en ESTE camión.
+        path = get_path(current_node, customer)
+        for b in path[1:-1]:
+            if b not in unvisited_set:
+                continue
+            d_b = nodes_data[b].get('demand', 1.0)
+            if current_load + d_b > cap:
+                continue
+            dist_b = get_dist_km(current_node, b)
+            t_b = dist_b / _velocidad(current_node, dist_b, garage, landfill)
+            if (current_time + t_b + _servicio_h(d_b) + get_dist_km(b, landfill) / v_full
+                    + t_dump_garage) > shift:
+                continue
+            repaired.append(b)
+            unvisited_set.discard(b)
+            current_load += d_b
+            current_time += t_b + _servicio_h(d_b)
+            current_node = b
+
+        # 3. Atender al cliente.
+        dist = get_dist_km(current_node, customer)
+        repaired.append(customer)
+        unvisited_set.discard(customer)
+        current_time += dist / _velocidad(current_node, dist, garage, landfill) + _servicio_h(d_c)
+        current_load += d_c
+        current_node = customer
+
+    return repaired
+
+
 def evaluate_chromosome(chromosome, system):
     """
     Función de Evaluación del Cromosoma (Fitness / Aptitud). Lógica sin cambios.
@@ -125,7 +216,10 @@ def evaluate_chromosome(chromosome, system):
     current_node = garage
     unvisited = set(chromosome)
 
-    TRUCK_PENALTY = 2000.0
+    TRUCK_PENALTY = CONFIG['PENALTY_TRUCK']
+    DEADHEADING_PENALTY = CONFIG['PENALTY_DEADHEADING']
+    umbral_rec = CONFIG['COLLECTING_THRESHOLD_KM']
+    seg_por_kg = CONFIG['SERVICE_SEC_PER_KG']
 
     max_capacity = CONFIG['MAX_CAPACITY']
     max_shift_time = CONFIG['MAX_SHIFT_TIME']
@@ -144,7 +238,7 @@ def evaluate_chromosome(chromosome, system):
         if path:
             for intermediate_node in path[1:-1]:
                 if intermediate_node in unvisited:
-                    deadheading_penalty += 5000.0
+                    deadheading_penalty += DEADHEADING_PENALTY
 
         dist_to_cust = get_dist_km(current_node, customer)
         total_distance += deadheading_penalty
@@ -152,12 +246,12 @@ def evaluate_chromosome(chromosome, system):
         if current_node == garage or current_node == landfill:
             speed_to_customer = speed_empty_to_zone
         else:
-            speed_to_customer = speed_collecting if dist_to_cust <= 0.25 else speed_full_to_landfill
+            speed_to_customer = speed_collecting if dist_to_cust <= umbral_rec else speed_full_to_landfill
 
         time_to_cust = dist_to_cust / speed_to_customer
 
         node_demand_kg = node_demand * 1000.0
-        service_time = (stop_time_sec + 0.122 * node_demand_kg) / 3600.0
+        service_time = (stop_time_sec + seg_por_kg * node_demand_kg) / 3600.0
 
         dist_cust_to_dump = get_dist_km(customer, landfill)
         time_cust_to_dump = dist_cust_to_dump / speed_full_to_landfill
@@ -208,6 +302,9 @@ def evaluate_chromosome(chromosome, system):
             else:
                 dist_to_dump = get_dist_km(current_node, landfill)
                 total_distance += dist_to_dump
+                # Corrección H3: el camión que se cierra también vuelve al garaje
+                # (antes solo lo contaba el último camión).
+                total_distance += get_dist_km(landfill, garage)
 
                 routes.append(current_route)
                 total_distance += TRUCK_PENALTY
@@ -219,7 +316,7 @@ def evaluate_chromosome(chromosome, system):
                 total_distance += dist_start
 
                 node_demand_kg = node_demand * 1000.0
-                service_time_new = (stop_time_sec + 0.122 * node_demand_kg) / 3600.0
+                service_time_new = (stop_time_sec + seg_por_kg * node_demand_kg) / 3600.0
                 current_time = (dist_start / speed_empty_to_zone + service_time_new)
 
                 current_node = customer
@@ -230,6 +327,12 @@ def evaluate_chromosome(chromosome, system):
         dist_return = get_dist_km(landfill, garage)
         total_distance += dist_return
         routes.append(current_route)
+
+    # Corrección H3: la flota es limitada. Cada camión por encima de MAX_TRUCKS se
+    # penaliza con un valor que domina cualquier otro término de la aptitud.
+    exceso = len(routes) - CONFIG['MAX_TRUCKS']
+    if exceso > 0:
+        total_distance += CONFIG['PENALTY_FLEET_EXCESS'] * exceso
 
     visited = set()
     for route in routes:
