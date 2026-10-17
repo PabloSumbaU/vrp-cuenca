@@ -72,6 +72,13 @@ Cada establecimiento de OpenStreetMap se clasifica por tipo y se asigna al
 - **Etiquetas añadidas**: `university`, `college`, `guest_house`. El código
   heredado clasificaba universidades, pero nunca las descargaba.
 
+**Descarga.** La unión de las 15 parroquias tiene 10,676 vértices, y Overpass
+rechaza la consulta (HTTP 413). Se consulta con el límite ampliado 100 m y
+simplificado (209 vértices), y luego se conservan solo los establecimientos cuyo
+centroide cae dentro del límite real (+10 m, el mismo margen del recorte). El
+resultado no depende de la simplificación. El código heredado consultaba con un
+margen de ~220 m y asignaba también los establecimientos de fuera de la zona.
+
 **Contraste con la EMAC.** La EMAC recolecta en promedio **475 t/día** en todo el
 cantón. La parte rural se estima en 234,566 hab × 0.403 kg/hab/día = 94.5 t/día,
 así que la parte urbana sería **~380.5 t/día**, de las cuales 208.2 son

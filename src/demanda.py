@@ -118,10 +118,29 @@ def clasificar_poi(row, area_m2):
     return None
 
 
-def descargar_pois(poligono_wgs84):
-    """Establecimientos de OSM dentro del límite (usa la caché local de OSMnx)."""
+def descargar_pois(limite_gdf):
+    """Establecimientos de OSM dentro del límite urbano (usa la caché local de OSMnx).
+
+    La consulta a Overpass lleva las coordenadas del polígono en el texto. La unión
+    de las 15 parroquias oficiales tiene demasiados vértices y el servidor la
+    rechaza (HTTP 413). Por eso se consulta con una versión ampliada 100 m y
+    simplificada (unas decenas de vértices), y DESPUÉS se conservan solo los
+    establecimientos cuyo centroide cae dentro del límite real (+10 m, el mismo
+    margen del recorte). Así el resultado no depende de la simplificación.
+    """
     import osmnx as ox
-    return ox.features_from_polygon(poligono_wgs84, P.TAGS_POI)
+    lim_m = gpd.GeoSeries([_union(limite_gdf.to_crs(CRS_METRICO).geometry)], crs=CRS_METRICO)
+    consulta = lim_m.buffer(100).simplify(50).to_crs("EPSG:4326").iloc[0]
+    pois = ox.features_from_polygon(consulta, P.TAGS_POI)
+    if len(pois) == 0:
+        return pois
+    dentro = lim_m.buffer(10).iloc[0]
+    centroides = pois.to_crs(CRS_METRICO).geometry.centroid
+    return pois[centroides.within(dentro).values]
+
+
+def _union(geoseries):
+    return geoseries.union_all() if hasattr(geoseries, "union_all") else geoseries.unary_union
 
 
 # ---------------------------------------------------------------------------
@@ -169,10 +188,7 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
         raise RuntimeError("El total no domiciliario resultó negativo: revisar fuentes.")
 
     if pois is None:
-        poligono = limite_gdf.to_crs("EPSG:4326").geometry.union_all() \
-            if hasattr(limite_gdf.geometry, "union_all") else \
-            limite_gdf.to_crs("EPSG:4326").geometry.unary_union
-        pois = descargar_pois(poligono)
+        pois = descargar_pois(limite_gdf)
 
     no_dom = defaultdict(float)        # se acumula entre días de recolección
     no_dom_diaria = defaultdict(float) # grandes generadores: servicio diario
