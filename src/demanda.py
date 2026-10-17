@@ -35,7 +35,13 @@ y se valida antes de devolverlas.
 """
 
 import math
+import os
+import sys
 from collections import defaultdict
+
+if __name__ == "__main__":
+    # Permite correr "python src\demanda.py" desde la raíz del proyecto.
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import numpy as np
 import pandas as pd
@@ -273,8 +279,6 @@ def imprimir_resumen(s):
 
 
 if __name__ == "__main__":
-    import sys
-    sys.path.append(".")
     import osmnx as ox
     from src.config import CONFIG
 

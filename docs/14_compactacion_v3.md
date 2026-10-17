@@ -18,8 +18,10 @@ antes. Las reglas de compactación no cambian. Con
   elige con el mismo criterio que la v2.
 - **Validación**: en el grafo sintético de prueba, los grupos coinciden con los de
   un cálculo independiente con Dijkstra completo por par (1,610 pares).
-  **Pendiente con el grafo real**: `python src\compactacion.py` debe dar 4,511
-  puntos en la variante v2 e informar el tiempo.
+  **En el grafo real** (`python src\compactacion.py`, 16 oct): **10,586 → 4,511
+  puntos**, igual que la v2 original, con los mismos 2,254 callejones y 3,821
+  fusiones laterales, en **0.7 segundos** frente a **22.8 minutos** (unas 2,000
+  veces más rápido).
 
 ## 2. Destino de un callejón que no es punto de recolección (nuevo)
 
@@ -33,6 +35,10 @@ antes. Las reglas de compactación no cambian. Con
   informa cuántos casos hubo.
 - **Validación**: caso construido en la prueba (un callejón colgado de un nodo de
   tránsito): la v2 lo fusiona en el tránsito y la v3 lo conserva.
+- **En el grafo real: 0 casos.** El defecto existe en el código pero no afecta al
+  grafo común, porque el recorte deja muy pocos nodos de tránsito (64) y todos
+  forman parte del corredor al relleno. La corrección se mantiene porque protege
+  ante otro grafo o zona.
 
 ## 3. Regla "misma calle": de cualquier sentido o solo de un sentido
 
@@ -44,8 +50,12 @@ antes. Las reglas de compactación no cambian. Con
   sentido, volver de b a a obliga a rodear la manzana, que casi siempre supera los
   80 m, así que la regla restringida casi nunca fusiona nada. En el grafo de prueba,
   la variante "solo un sentido" deja 4,829 puntos frente a 3,219.
-- **Decisión**: se conserva el comportamiento de la v2 (cualquier calle), y la
-  variante queda disponible (`solo_un_sentido=True`) para medirla en el grafo real.
+- **En el grafo real**: la variante "solo un sentido" hace 716 fusiones laterales
+  en lugar de 3,821 y deja **7,616 puntos en lugar de 4,511** (+69 %).
+- **Decisión**: se conserva el comportamiento de la v2 (cualquier calle). La
+  variante queda disponible (`solo_un_sentido=True`); con ella el problema crece
+  un 69 % sin una justificación operativa clara, porque en calles de un sentido la
+  condición de ida y vuelta casi nunca se cumple.
 
 ## 4. Entrega dividida para demandas mayores a la capacidad (nuevo hallazgo)
 
