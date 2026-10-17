@@ -1,5 +1,42 @@
 # Estado del Proyecto — Optimización de Rutas VRP, Zona Urbana de Cuenca
 
+## Estado al 16 de octubre de 2026 (para retomar)
+
+**Entrega del 19 de octubre** (enunciado del ingeniero): puntos 1, 2 y 3.
+1. Funcionamiento paso a paso de Clarke & Wright y del algoritmo genético
+   (nuestro grupo solo trabaja el genético; Tabú lo trabaja otro grupo).
+2. Observar la ejecución y documentar errores: `informes/informe2_observaciones.tex`
+   (13 hallazgos H1–H13). Listo, falta revisión del equipo.
+3. Corregir y documentar el algoritmo corregido "de forma que cualquier
+   programador pueda implementarlo en Python".
+
+Se harán 4 documentos: uno por punto y uno integrado. **Aún no redactados** (el
+equipo quiere revisarlos con calma).
+
+**Código del punto 3: fase 1 terminada y validada en el grafo común.** Índice de
+correcciones con evidencia: `docs/CORRECCIONES_PUNTO3.md`. Detalle:
+`docs/13_demanda_poblacion.md`, `docs/14_compactacion_v3.md`,
+`docs/15_correcciones_ga_fase1.md`. Pruebas sin conexión:
+`tests/test_demanda_compactacion_v3.py` (24) y `tests/test_correcciones_ga.py` (10).
+Versión anterior a las correcciones: commit `0da275f`.
+
+**Material para los documentos**:
+- Punto 1: `docs/GUIA_DEL_CODIGO.md` (describe `0da275f`; actualizar 3.3, 3.4, 4.4, 4.5).
+- Punto 3: falta el pseudocódigo del algoritmo corregido completo.
+
+**Decisiones abiertas**: tasa de los mercados (supuesto más sensible, 25 % de la
+demanda); capacidad real del camión (12 t heredado; 7.6–11.5 t estimado);
+28 camiones por día o por turno; escenario (un día de toda la ciudad o por
+frecuencias L-M-V / M-J-S con días acumulados); propuesta de demanda y compactación
+comunes a todos los grupos (presentar en la próxima reunión).
+
+**Fase 2** (antes del punto 4, 25 nov): aptitud en costo y emisiones (H4, la más
+importante: la corrida corregida agregó 8 camiones y ~2,660 km para quitar ~160
+eventos), representación con partición óptima (*split*), simulación única (H12),
+rendimiento (H7–H9).
+
+---
+
 *Última actualización: síntesis de la sesión de migración y primeras pruebas a escala real.*
 
 ---
