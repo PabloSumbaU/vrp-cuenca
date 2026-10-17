@@ -101,7 +101,43 @@ visita recoge **2 días** de basura (miércoles, viernes, jueves, sábado) o **3
   comerciales, industrias y centros educativos todos los días, con un servicio
   aparte y contenedores en sus predios. Su demanda se suma una sola vez.
 
-## 3. Validaciones (el programa se detiene si fallan)
+## 3. Resultado con el grafo común (16 oct)
+
+`python src\demanda.py`, 10,586 puntos, un día de generación:
+
+| Componente | t/día | % |
+|---|---|---|
+| Domiciliaria | 208.2 | 65 |
+| Mercados grandes (9) | 64.9 | 20.4 |
+| Mercados pequeños (13) | 14.9 | 4.7 |
+| Restaurantes (1,552) | 13.2 | 4.1 |
+| Escuelas (205) | 7.6 | 2.4 |
+| Universidades (37) | 4.1 | 1.3 |
+| Comercio (3,717) | 3.7 | 1.2 |
+| Hoteles (246) y bares (80) | 1.7 | 0.5 |
+| **Total modelado** | **318.4** | 100 |
+| Recolección EMAC urbana estimada | 380.5 | |
+| No modelado (barrido, industria, otros) | 62.1 | 16 % de lo recolectado |
+
+- Población por parroquia: de 67,915 (Yanuncay) a 4,501 (El Sagrario).
+- Demanda por punto: mínimo 0.14 kg (tramos de calle muy cortos), máximo
+  8,421.5 kg (un punto con un mercado grande). Ningún punto supera la capacidad
+  con un día de generación; tras compactar o con días acumulados puede ocurrir,
+  y lo resuelve la entrega dividida.
+- **Comparación con el reparto heredado**: los mercados pasan del 81 % al 25 % de la
+  basura, y lo domiciliario del ~5 % al 65 %. La demanda mínima pasa de
+  −1,711.79 kg a 0.14 kg.
+
+**Supuesto más sensible: la tasa de los mercados.** Los 9 mercados grandes suman
+65 t/día con la tasa heredada de 7.2 t por mercado. Como referencia, la EMAC llevó
+a compostaje 5,800 t en 2020 de residuos orgánicos de mercados, parques y grandes
+generadores juntos, unas 16 t/día (Rendición de Cuentas 2020). Es solo la fracción
+orgánica que se compostó, no todo lo que generan los mercados, pero sugiere que la
+tasa heredada podría sobrestimar. Conviene confirmarla con la EMAC. Las 37
+universidades también parecen muchas (en OSM, varias facultades de un mismo campus
+pueden estar etiquetadas por separado), aunque su efecto es pequeño (1.3 %).
+
+## 4. Validaciones (el programa se detiene si fallan)
 
 - Todo cliente tiene parroquia y longitud de calle > 0.
 - **Ninguna demanda ≤ 0** (imposible por construcción, pero se comprueba).
@@ -116,18 +152,18 @@ de esta parte verifican la población × GPC por parroquia, la suma de tasas, la
 clasificación de mercados, el descarte de establecimientos sin tipo, la longitud de
 calle, los días acumulados y el modo residual.
 
-## 4. Mercados y capacidad del camión
+## 5. Mercados y capacidad del camión
 
 Los mercados se mantienen: son generadores reales y grandes. Un mercado grande
 (7.2 t/día), o un punto compactado que reúna varios establecimientos, puede
 acercarse o superar la capacidad de un camión. El código heredado no lo manejaba
 (ver `docs/14_compactacion_v3.md`, sección "Entrega dividida").
 
-## 5. Supuestos abiertos
+## 6. Supuestos abiertos
 
 | Supuesto | Valor actual | Cómo cerrarlo |
 |---|---|---|
-| Tasas por establecimiento | Heredadas, sin fuente | Fuente del grupo anterior o estudio de caracterización |
+| Tasas por establecimiento (sobre todo mercados: 25 % del total) | Heredadas, sin fuente | Fuente del grupo anterior, estudio de caracterización o dato de la EMAC |
 | Umbral mercado grande/pequeño | 2,000 m² | Revisar los mercados municipales en el mapa |
 | GPC urbana | 0.576 (EMAC 2019-2022) | Confirmar si es urbana o cantonal |
 | Capacidad del camión | 12 t | Ver doc 14 |
@@ -138,6 +174,7 @@ acercarse o superar la capacidad de un camión. El código heredado no lo maneja
 - Universidad del Azuay, *Cuenca Cómo Vamos 2025 – Eje 1 Demografía*: 60.64 % urbano;
   densidad por parroquia urbana (Dirección de Planificación Territorial, 2024).
 - EMAC EP, *Plan Estratégico 2024-2053*: generación per cápita 0.576 kg/hab/día.
+- EMAC EP, Rendición de Cuentas 2020: 5,800.40 t compostadas (mercados, parques, grandes generadores).
 - EMAC EP, página del servicio de recolección: 475 t/día, frecuencias, flota y
   servicio a grandes generadores.
 - Fiallo, R. (2020). Generación per cápita y composición de residuos en Cuenca.

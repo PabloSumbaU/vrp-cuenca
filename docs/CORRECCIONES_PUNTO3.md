@@ -6,7 +6,7 @@ Estado: **hecho** (código + prueba), **por validar en el grafo real**, o **pend
 
 | # | Hallazgo | Corrección | Archivo | Validación | Estado |
 |---|---|---|---|---|---|
-| C1 | H2 (a, b, c) | Demanda por población: censo 2022 × GPC 0.576, repartida por parroquia (densidad × área) y por longitud de calle; establecimientos con tasas por tipo; mercados grandes y pequeños por área; sin mínimo de 1 kg; validaciones que detienen el programa. Detalle: `docs/13`. | `src/demanda.py`, `src/parametros_demanda.py` | `tests/test_demanda_compactacion_v3.py` (10 pruebas) | Hecho; por validar en el grafo real |
+| C1 | H2 (a, b, c) | Demanda por población: censo 2022 × GPC 0.576, repartida por parroquia (densidad × área) y por longitud de calle; establecimientos con tasas por tipo; mercados grandes y pequeños por área; sin mínimo de 1 kg; validaciones que detienen el programa. Detalle: `docs/13`. | `src/demanda.py`, `src/parametros_demanda.py` | 10 pruebas; grafo real: 318.4 t/día (65 % domiciliaria), mercados 25 % (antes 81 %), mínimo 0.14 kg (antes −1,711.79) | Hecho y validado |
 | C2 | — (nuevo) | Grandes generadores (mercados, centros educativos) con servicio diario: no se multiplican por los días acumulados. | `src/demanda.py` | Prueba de días acumulados | Hecho |
 | C3 | H10 | Compactación con búsqueda acotada a 80 m: mismo resultado, mucho menos cómputo. | `src/compactacion.py` | Grupos idénticos a Dijkstra completo por par (prueba); grafo real: 4,511 puntos, igual que antes, en 0.7 s frente a 22.8 min | Hecho y validado |
 | C4 | — (nuevo) | El destino de un callejón debe ser un punto de recolección; si no, el callejón queda como su propio punto. | `src/compactacion.py` | Caso construido en la prueba; grafo real: 0 casos | Hecho (preventiva) |
