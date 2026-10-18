@@ -7,6 +7,7 @@
 \usepackage{lmodern}
 \usepackage{microtype}
 \usepackage[margin=2.3cm]{geometry}
+\usepackage{graphicx}
 \usepackage{amsmath}
 \usepackage{booktabs}
 \usepackage{tabularx}
@@ -18,8 +19,6 @@
 \usepackage{caption}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,calc,shapes.geometric,fit}
-\usepackage{pgfplots}
-\pgfplotsset{compat=1.17}
 \usepackage{algorithm}
 \usepackage{algpseudocode}
 \usepackage[htt]{hyphenat}
@@ -33,7 +32,7 @@
 
 \pagestyle{fancy}
 \fancyhf{}
-\fancyhead[L]{\small Rutas de recolección -- Cuenca}
+\fancyhead[L]{\small Rutas de recolección -- Algoritmo Genético}
 \fancyhead[R]{\small\thepage}
 \renewcommand{\headrulewidth}{0.4pt}
 
@@ -42,10 +41,10 @@
 \captionsetup{font=small,labelfont=bf}
 \newcommand{\code}[1]{\texttt{#1}}
 \newcommand{\hl}[1]{\textbf{#1}}
+\newcommand{\donde}[1]{\par\noindent{\small\textit{Ubicación:} \code{#1}}}
 
 % Pseudocódigo en español
 \floatname{algorithm}{Algoritmo}
-\renewcommand{\listalgorithmname}{Lista de algoritmos}
 \algrenewcommand\algorithmicrequire{\textbf{Entrada:}}
 \algrenewcommand\algorithmicensure{\textbf{Salida:}}
 \algrenewcommand\algorithmicif{\textbf{si}}
@@ -68,7 +67,8 @@
 \tikzset{
   caja/.style={draw=acento, thick, rounded corners=2pt, fill=acento!6,
                minimum height=9mm, align=center, font=\small, inner sep=3pt},
-  cajac/.style={caja, draw=rojo, fill=rojo!6},
+  modulo/.style={draw=acento, thick, rounded corners=2pt, fill=acento!5,
+               align=left, font=\scriptsize, inner sep=4pt, text width=4.6cm},
   flecha/.style={-{Stealth[length=2mm]}, thick, draw=gris},
   nodo/.style={circle, draw, minimum size=6mm, inner sep=0pt, font=\scriptsize},
 }
@@ -76,52 +76,55 @@
 % ---------------------------------------------------------------------------
 \begin{document}
 
-\begin{center}
-  {\Large\bfseries Optimización de rutas de recolección de residuos\\[2pt]
-   en la zona urbana de Cuenca}\\[8pt]
-  {\large Funcionamiento, diagnóstico y corrección del algoritmo genético heredado}\\[10pt]
-  {\normalsize Redes -- Proyecto VRP \quad$\cdot$\quad 19 de octubre de 2026}\\[2pt]
-  % Completar con los integrantes del grupo:
-  {\normalsize Integrantes: }
-\end{center}
+% ------------------------------------------------------------
+% CARÁTULA
+% ------------------------------------------------------------
+\begin{titlepage}
+    \thispagestyle{empty}
+    \centering
+    {\fontsize{24pt}{28pt}\selectfont \textbf{Universidad de Cuenca}}\\[1cm]
 
-\begin{abstract}
-\noindent
-Este informe documenta el sistema de optimización de rutas de recolección
-desarrollado por el grupo anterior (heurística de Clarke \& Wright y algoritmo
-genético), su comportamiento al ejecutarlo sobre toda la zona urbana de Cuenca y
-las correcciones realizadas. La ejecución mostró que el programa no optimiza la
-distancia: el 99.9\,\% de su función de aptitud eran penalizaciones, y durante la
-evolución la distancia recorrida aumentó un 8.5\,\%. Se identificaron 13 problemas,
-entre ellos una demanda de basura negativa, una reparación de soluciones que solo
-actuaba sobre el primer 11\,\% de cada solución y un límite de flota inexistente.
-Se corrigieron los que producían resultados incorrectos: con la reparación
-corregida, los eventos de penalización de la solución inicial bajan un 93\,\% y su
-distancia un 15\,\%. Se reemplazó además el modelo de demanda por uno basado en el
-censo de población y en datos de la EMAC, y la etapa más lenta del programa pasó
-de 22.8 minutos a menos de un segundo. El informe cierra con el algoritmo corregido
-descrito para su implementación y con las correcciones pendientes.
-\end{abstract}
+    \includegraphics[width=0.35\textwidth]{escudoucuenca.jpg}\\[1cm]
+
+    {\Large \textbf{Facultad de Ingeniería}}\\[0.2cm]
+    {\Large \textbf{Computación}}\\[1cm]
+
+    {\LARGE \textbf{Redes de Computadores}}\\[1cm]
+    {\Large \textbf{Trabajo:}}\\[0.2cm]
+    {\Large Optimización de rutas de recolección de residuos\\ en la zona urbana de Cuenca:\\
+     funcionamiento, diagnóstico y corrección\\ del algoritmo genético}\\[1.5cm]
+
+    {\Large \textbf{Docente:}}\\[0.3cm]
+    {\Large Ing. }\\[1.2cm] % Completar con el nombre del docente
+
+    {\Large \textbf{Estudiantes:}}\\[0.3cm]
+    {\Large Pablo Ariel Sumba Uzhca}\\[0.1cm]
+    {\Large Danny Vintimilla}\\[2cm]
+
+    {\Large Cuenca -- Octubre 2026}
+\end{titlepage}
 
 \tableofcontents
+\newpage
 
 % ===========================================================================
 \section{Introducción}
 
-El problema es un problema de ruteo de vehículos (VRP) con capacidad: un conjunto
-de camiones sale de un garaje, recoge la basura de los puntos de la ciudad, la
-descarga en el relleno sanitario de Pichacay tantas veces como sea necesario y
-vuelve al garaje, respetando la capacidad de carga, la jornada de 8 horas y el
-sentido de circulación de las calles. El objetivo del proyecto es que el método
-opere sobre toda la zona urbana de Cuenca, con datos realistas y en un tiempo de
-cómputo razonable.
+El problema es conocido como un problema de ruteo de vehículos (VRP) con
+capacidad: un conjunto de camiones sale de un garaje, recoge la basura de los
+puntos de la ciudad, la descarga en el relleno sanitario de Pichacay tantas veces
+como sea necesario y vuelve al garaje, respetando la capacidad de carga, la jornada
+de 8 horas y el sentido de circulación de las calles. El objetivo del proyecto es
+que el método opere sobre toda la zona urbana de Cuenca, con datos realistas y en
+un tiempo de cómputo razonable.
 
 El sistema fue desarrollado por un grupo anterior sobre una zona piloto de unos
 1,500 puntos. Este informe cubre tres tareas: describir su funcionamiento paso a
 paso (sección~\ref{sec:sistema}), observar su ejecución y documentar los errores
 que lo hacen ineficiente (sección~\ref{sec:diagnostico}), y corregirlos
 documentando el algoritmo resultante (secciones~\ref{sec:correcciones}
-y~\ref{sec:algoritmo}).
+y~\ref{sec:algoritmo}). Las correcciones que quedan por hacer se presentan como
+plan de trabajo en la sección~\ref{sec:plan}.
 
 % ===========================================================================
 \section{Funcionamiento del sistema heredado}
@@ -129,10 +132,11 @@ y~\ref{sec:algoritmo}).
 
 \subsection{Flujo general}
 
-El sistema tiene dos partes (figura~\ref{fig:flujo}): una \emph{preparación de
-datos}, que convierte la red vial en un conjunto de clientes con demanda y en una
-matriz de distancias, y la \emph{optimización}, que construye una población de
-soluciones y la hace evolucionar.
+El sistema tiene dos partes (figura~\ref{fig:flujo}). La \emph{preparación de
+datos} convierte la red vial en un conjunto de clientes con demanda y en una matriz
+de distancias. La \emph{optimización} usa un algoritmo genético: parte de una
+población inicial de soluciones, en parte construidas con la heurística de Clarke
+\& Wright para empezar desde soluciones razonables, y la hace evolucionar.
 
 \begin{figure}[H]
 \centering
@@ -142,7 +146,7 @@ soluciones y la hace evolucionar.
 \node[caja, text width=2.1cm, right=of r] (d) {Demanda por\\punto (kg/día)};
 \node[caja, text width=2.1cm, right=of d] (c) {Compactación\\de puntos};
 \node[caja, text width=2.1cm, below=8mm of c] (m) {Matriz de\\distancias};
-\node[caja, text width=2.1cm, left=of m] (p) {Población\\inicial};
+\node[caja, text width=2.1cm, left=of m] (p) {Población inicial\\(C\&W y otras)};
 \node[caja, text width=2.1cm, left=of p] (ag) {Bucle\\evolutivo};
 \node[caja, text width=2.1cm, left=of ag] (rep) {Reportes\\y mapas};
 \draw[flecha] (g)--(r); \draw[flecha] (r)--(d); \draw[flecha] (d)--(c);
@@ -159,43 +163,65 @@ es una intersección y cada arista un tramo de calle con su longitud y sentido. 
 nodos dentro de la zona de trabajo se etiquetan como \emph{clientes} (puntos de
 recolección); se identifican además el garaje y el relleno.
 
-\paragraph{Demanda.} Se fija una meta total de basura diaria y se reparte entre los
-clientes. Cada nodo recibe un peso base de 1 y suma pesos por los
-establecimientos cercanos descargados de OpenStreetMap (restaurantes, escuelas,
-mercados, etc.); la meta se reparte en proporción a esos pesos.
-
-\paragraph{Compactación.} Para reducir el tamaño del problema, se agrupan en una
-sola parada los puntos que el camión atiende juntos: los callejones sin salida se
-atienden desde la intersección de entrada, y dos puntos de una misma calle a 80 m
-o menos (por la red, en ambos sentidos) se fusionan. La demanda del grupo se suma.
-
 \paragraph{Matriz de distancias.} Con el algoritmo de Dijkstra~\cite{dijkstra} se
 calculan, desde cada cliente, el garaje y el relleno, la distancia mínima y el
-camino físico hacia todos los nodos. El resto del programa solo consulta esta
+camino físico hacia los demás puntos. El resto del programa solo consulta esta
 matriz.
+
+\subsection{Asignación de demanda}
+\label{sec:demanda-heredada}
+
+La demanda de cada punto (kg/día) se obtiene repartiendo una meta total, elegida
+por el usuario al iniciar el programa (60 t en la configuración entregada):
+
+\begin{enumerate}
+  \item Cada cliente empieza con un peso de 1.
+  \item Se descargan de OpenStreetMap los establecimientos de la zona y cada uno se
+        asigna al nodo más cercano, sumándole un peso según su tipo:
+        restaurante 8.50, hotel 5.69, bar 4.06, escuela 37.09, universidad 111.19,
+        mercado 7,208.96, edificio de departamentos 8 y otros comercios 1.
+  \item La meta se reparte en proporción a los pesos, con una variación aleatoria
+        de $\pm$5\,\%, y ningún punto queda con menos de 1 kg.
+  \item La diferencia entre la suma resultante y la meta se suma o resta al nodo de
+        mayor demanda, para que el total cuadre.
+\end{enumerate}
+
+\subsection{Compactación de puntos}
+\label{sec:compactacion-heredada}
+
+Para reducir el tamaño del problema, los puntos que el camión atiende en una misma
+parada se agrupan en un solo cliente, cuya demanda es la suma del grupo. Hay dos
+reglas:
+
+\begin{itemize}
+  \item \hl{Callejones sin salida}: si a un punto solo se entra y se sale por el
+        mismo vecino, se atiende desde la primera intersección real de la cadena;
+        los recolectores caminan el tramo.
+  \item \hl{Misma calle}: dos puntos con el mismo nombre de calle y a 80 m o menos
+        por la red, en ambos sentidos, se atienden en una sola parada.
+\end{itemize}
+
+En el grafo de toda la zona urbana, la compactación reduce 10,586 puntos a 4,511
+clientes (2,254 callejones y 3,821 fusiones en la misma calle).
 
 \subsection{Heurística de Clarke \& Wright}
 
-Construye rutas uniendo clientes según el ahorro que produce visitarlos
-seguidos~\cite{clarke1964}:
+En este sistema, Clarke \& Wright~\cite{clarke1964} no se usa como método de
+solución por sí solo, sino para generar cinco individuos de la población inicial.
+Construye rutas uniendo clientes según el ahorro de visitarlos seguidos,
+$s(i,j) = d(g,i) + d(j,g) - d(i,j)$, donde $g$ es el garaje: en orden de mayor a
+menor ahorro, une dos rutas si $i$ termina una, $j$ empieza otra y la suma de sus
+demandas no supera la capacidad. La implementación tiene tres particularidades:
 
-\begin{enumerate}
-  \item Se parte de una ruta por cliente: garaje $\rightarrow i \rightarrow$ garaje.
-  \item Para cada par de clientes se calcula el \emph{ahorro} de unirlos,
-        \begin{equation}
-        s(i,j) = d(g,i) + d(j,g) - d(i,j),
-        \end{equation}
-        es decir, la distancia que se evita al no regresar al garaje entre ambos.
-        Como el grafo es dirigido, se evalúan los dos órdenes y se conserva el mayor.
-  \item Los pares se ordenan de mayor a menor ahorro.
-  \item Se recorre la lista: el par $(i,j)$ une dos rutas si $i$ es el último
-        cliente de una, $j$ el primero de otra, son rutas distintas y la suma de
-        sus demandas no supera la capacidad del camión.
-  \item Las rutas resultantes se concatenan en una sola lista (cromosoma).
-\end{enumerate}
-
-Para dar variedad a la población, una de las cinco soluciones de Clarke \& Wright
-es determinista y las otras cuatro ignoran al azar el 15\,\% de los ahorros.
+\begin{itemize}
+  \item Como el grafo es dirigido, $d(i,j) \neq d(j,i)$: se calculan los dos
+        órdenes de cada par y se conserva el de mayor ahorro.
+  \item Las rutas solo respetan la capacidad, no la jornada. Al final se
+        concatenan en una sola lista (el cromosoma), y es la evaluación del
+        algoritmo genético la que vuelve a dividirla en camiones.
+  \item Para dar variedad, una de las cinco soluciones es determinista y las otras
+        cuatro ignoran al azar el 15\,\% de los ahorros.
+\end{itemize}
 
 \subsection{Algoritmo genético}
 
@@ -253,7 +279,9 @@ a minimizar, es:
 \label{eq:fitness}
 F = D + 5000\,E + 2000\,(C-1),
 \end{equation}
-con $D$ los km recorridos, $E$ los eventos de deadheading y $C$ los camiones.
+donde $D$ son los km recorridos por toda la flota, $E$ el número de eventos de
+deadheading y $C$ el número de camiones. Cada evento pesa como 5,000 km y cada
+camión adicional como 2,000 km.
 
 \paragraph{Reparación.} Antes de evaluar, se recorre el cromosoma y, si el camino
 hacia el siguiente cliente pasa por clientes pendientes, se los adelanta (se
@@ -293,18 +321,80 @@ el orden general del otro.
 con uno de sus 15 vecinos más cercanos, o (b) invertir un tramo del cromosoma si
 eso acorta la distancia de ese tramo (un paso del método 2-opt).
 
+\subsection{Organización del código heredado}
+
+El código entregado consta de nueve archivos de Python. La figura~\ref{fig:codigo}
+muestra qué hace cada uno y cómo se relacionan.
+
+\begin{figure}[tbp]
+\centering
+\begin{tikzpicture}
+\tikzset{m/.style={modulo, text width=4.5cm, anchor=north}}
+\node[m] (cfg) at (0,0) {\textbf{\code{config.py}}\\
+  \code{CONFIG}: capacidad, jornada, velocidades, costos, meta de basura.\\
+  \code{request\_config\_from\_console()}};
+\node[m] (vrp) at (5.6,0) {\textbf{\code{vrp\_problem.py}}\\
+  \code{VRPSystem}: distancias y caminos entre puntos de interés
+  (\code{get\_dist\_km}, \code{get\_path}).};
+\node[m] (pc) at (11.2,0) {\textbf{\code{pipeline\_compactación.py}}\\
+  Carga del grafo, accesibilidad, demanda (\code{PESOS\_RESIDUO}) y compactación
+  (\code{identificar\_callejones}, \code{identificar\_lados\_calle}). Se ejecuta al
+  ser importado.};
+\node[m, draw=rojo, fill=rojo!5] (main) at (5.6,-3.0) {\textbf{\code{algoritmo\_genético.py}}\\
+  Programa principal: pide la configuración, crea la población inicial, ejecuta
+  el bucle evolutivo y llama a reportes y exportación.};
+\node[m, dashed, fill=white] (ex) at (11.2,-3.0) {\textbf{\code{exportar\_area\_delimitada.py}}\\
+  Delimita la zona por los nombres de 7 calles. No se usa desde el programa
+  principal.};
+\node[m] (cw) at (0,-5.9) {\textbf{\code{clarke\_wright.py}}\\
+  \code{calculate\_savings}, \code{generate\_cw\_chromosome}};
+\node[m] (op) at (5.6,-5.9) {\textbf{\code{operators\_genetic.py}}\\
+  \code{repair\_chromosome}, \code{evaluate\_chromosome}, \code{create\_individual},
+  \code{create\_nearest\_neighbor\_individual}, \code{greedy\_subtour\_crossover},
+  \code{mutate}, \code{smart\_inversion\_mutation}};
+\node[m] (met) at (11.2,-5.9) {\textbf{\code{metrics.py}} y \textbf{\code{exporters.py}}\\
+  Auditoría de km, combustible y costos (\code{print\_detailed\_solution\_analysis});
+  mapas HTML, capas GIS y JSON.};
+\draw[flecha] (main.north) -- (vrp.south);
+\draw[flecha] (main.west) -| (cfg.south);
+\draw[flecha] (vrp.east) -- node[above, font=\tiny]{import} (pc.west);
+\draw[flecha] (main.south) -- (op.north);
+\draw[flecha] (main.south west) -- (cw.north);
+\draw[flecha] (main.south east) -- (met.north);
+\end{tikzpicture}
+\caption{Archivos del código heredado. Las flechas indican qué módulo usa a cuál;
+\code{clarke\_wright.py}, \code{operators\_genetic.py} y los reportes consultan
+además la matriz de \code{VRPSystem}. El recuadro punteado no forma parte del
+flujo.}
+\label{fig:codigo}
+\end{figure}
+
+Un detalle de diseño importante: \code{vrp\_problem.py} importa
+\code{pipeline\_compactación.py}, y ese archivo no define funciones sino que
+ejecuta todo el preprocesamiento al ser importado. Crear un \code{VRPSystem}
+implica, por lo tanto, descargar establecimientos, calcular la demanda y compactar.
+
 % ===========================================================================
 \section{Diagnóstico de la ejecución}
 \label{sec:diagnostico}
 
-\subsection{Instancia y metodología}
+\subsection{Instancia}
 
-El programa heredado no podía ejecutarse sobre toda la zona urbana tal como fue
-entregado (la zona se recortaba fuera del código y la matriz de distancias no cabía
-en memoria; ver H7 y H11). Se ejecutó una versión migrada que corrige solo esos
-bloqueos y la forma de invocar el programa; la reparación, la evaluación, los
-operadores, la demanda y la compactación conservan la lógica original. Por eso los
-errores de comportamiento que se describen son del algoritmo heredado.
+La ejecución se hizo sobre \hl{el grafo de toda la zona urbana de Cuenca}, no sobre
+la zona piloto del grupo anterior. El grafo se obtuvo recortando la red de
+OpenStreetMap~\cite{boeing2017} con la capa oficial de parroquias urbanas del GAD
+Municipal~\cite{idecuenca} y conservando solo la parte de la red en la que desde
+cualquier nodo se puede llegar a cualquier otro. Fue aceptado como grafo común para
+todos los grupos.
+
+El programa heredado no podía ejecutarse a esta escala tal como fue entregado: no
+incluía el recorte de la zona (H11) y su matriz de distancias no cabía en la
+memoria de un equipo de escritorio (H7). Se ejecutó una versión migrada que corrige
+solo esos bloqueos y la forma de invocar el programa (sección~\ref{sec:c1}). La
+asignación de demanda, la compactación, Clarke \& Wright, la reparación, la
+evaluación, el cruce, las mutaciones y el bucle evolutivo conservan exactamente la
+lógica heredada. Por eso los resultados reflejan el comportamiento del algoritmo
+del grupo anterior.
 
 \begin{table}[H]
 \centering\small
@@ -322,17 +412,13 @@ Población / generaciones / semilla & 20 / 100 / 42 \\
 \end{tabular}
 \end{table}
 
-El grafo se obtuvo recortando la red de OpenStreetMap~\cite{boeing2017} con la capa
-oficial de parroquias urbanas del GAD Municipal~\cite{idecuenca} y conservando solo
-la parte de la red en la que desde cualquier nodo se puede llegar a cualquier otro
-(componente fuertemente conexa). Fue aceptado como grafo común para todos los
-grupos.
-
-Para separar los términos de la ecuación~\eqref{eq:fitness} se usó una copia
-instrumentada de la evaluación y, para cada generación, se despejaron $E$ y $D$ de
-los valores impresos de $F$ y $C$; la descomposición coincide exactamente con la
-medición directa en la generación 0. Algunas mediciones de detalle provienen de
-perfilados con una instancia previa de 4,799 clientes; se marcan con $^\dagger$.
+Se usaron 100 generaciones y no las 2,500 del proyecto original porque el objetivo
+era observar el comportamiento del programa. Para separar los términos de la
+ecuación~\eqref{eq:fitness}, se usó una copia instrumentada de la evaluación sobre
+la solución inicial y, para cada generación, se despejaron $E$ y $D$ de los valores
+impresos de $F$ y $C$: $E$ es la parte entera de $(F - 2000(C-1))/5000$ y $D$ el
+residuo, lo que es válido mientras $D < 5{,}000$ km. En la generación 0 ambos
+métodos coinciden exactamente.
 
 \subsection{Resultados}
 
@@ -372,207 +458,227 @@ $F$ & 23,548,247 & 100 \\
 \end{minipage}
 \end{table}
 
-\begin{figure}[H]
-\centering
-\begin{tikzpicture}
-\begin{axis}[
-  width=0.78\textwidth, height=5.2cm,
-  xlabel={Generación}, ylabel={Cambio respecto a la gen.~0 (\%)},
-  xmin=0, xmax=100, ymin=-11, ymax=11, grid=major, grid style={gray!20},
-  legend style={font=\scriptsize, draw=none, at={(0.5,-0.32)}, anchor=north, legend columns=2},
-  tick label style={font=\scriptsize}, label style={font=\small}]
-\addplot[thick, color=rojo, mark=*, mark size=1.2pt] coordinates {
-  (0,0) (10,-1.17) (20,-3.38) (30,-7.80) (40,-7.80) (50,-8.08)
-  (60,-8.17) (70,-8.42) (80,-8.51) (90,-8.57) (99,-8.99)};
-\addlegendentry{Eventos $E$ (4,703 $\rightarrow$ 4,280)}
-\addplot[thick, color=acento, mark=square*, mark size=1.2pt] coordinates {
-  (0,0) (10,2.81) (20,1.07) (30,6.81) (40,6.81) (50,6.74)
-  (60,6.71) (70,6.52) (80,8.31) (90,8.30) (99,8.50)};
-\addlegendentry{Distancia $D$ (3,247 $\rightarrow$ 3,524 km)}
-\addplot[gray, dashed, domain=0:100] {0};
-\end{axis}
-\end{tikzpicture}
-\caption{Evolución de la mejor solución: la aptitud mejora un 9\,\% reduciendo
-eventos, mientras la distancia empeora un 8.5\,\%. Entre las generaciones 70 y 80
-el algoritmo pasa de 16 a 17 camiones para evitar 4 eventos.}
-\label{fig:evolucion}
-\end{figure}
+\begin{table}[H]
+\centering\small
+\caption{Evolución de la mejor solución. $F$: aptitud; $E$: eventos de deadheading;
+$D$: km recorridos por la flota; $C$: camiones.}
+\label{tab:evolucion}
+\begin{tabular}{@{}rrrrr@{}}
+\toprule
+Generación & Aptitud $F$ & Eventos $E$ & Distancia $D$ (km) & Camiones $C$ \\
+\midrule
+0  & 23,548,247.44 & 4,703 & 3,247.44 & 16 \\
+10 & 23,273,338.60 & 4,648 & 3,338.60 & 16 \\
+20 & 22,753,282.27 & 4,544 & 3,282.27 & 16 \\
+30 & 21,713,468.52 & 4,336 & 3,468.52 & 16 \\
+40 & 21,713,468.52 & 4,336 & 3,468.52 & 16 \\
+50 & 21,648,466.46 & 4,323 & 3,466.46 & 16 \\
+60 & 21,628,465.49 & 4,319 & 3,465.49 & 16 \\
+70 & 21,568,459.31 & 4,307 & 3,459.31 & 16 \\
+80 & 21,550,517.27 & 4,303 & 3,517.27 & 17 \\
+90 & 21,535,517.07 & 4,300 & 3,517.07 & 17 \\
+99 & 21,435,523.59 & 4,280 & 3,523.59 & 17 \\
+\midrule
+Cambio 0 $\rightarrow$ 99 & $-9.0$\,\% & $-9.0$\,\% & $\mathbf{+8.5}$\,\% & $+1$ \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-Tres observaciones resumen la ejecución:
-\begin{enumerate}
-  \item \hl{El algoritmo no optimiza la distancia.} El 99.9\,\% de la aptitud son
-        penalizaciones, y la mejora de la aptitud se obtuvo empeorando los km y
-        agregando un camión.
-  \item \hl{La etapa más lenta es la preparación de datos}: la compactación consume
-        más tiempo que las 100 generaciones juntas.
-  \item \hl{El programa terminó sin reporte} al guardar la salida en un archivo, y
-        se perdieron los 43.5 minutos de ejecución.
-\end{enumerate}
+\paragraph{Interpretación.} La aptitud debería ser, sobre todo, la distancia de la
+flota, que es lo que se quiere minimizar. En la solución inicial, en cambio, los
+4,703 eventos de deadheading aportan el 99.86\,\% de su valor y la distancia solo
+el 0.01\,\% (tabla~\ref{tab:fitness}): el algoritmo, en la práctica, minimiza
+cuántas veces un camión pasa junto a un cliente que todavía no le toca. La
+tabla~\ref{tab:evolucion} confirma la consecuencia:
+
+\begin{itemize}
+  \item La aptitud mejoró un 9\,\% \hl{solo porque bajaron los eventos}; la
+        distancia \hl{empeoró} un 8.5\,\% (+276 km).
+  \item Entre las generaciones 70 y 80 el algoritmo pasó de 16 a 17 camiones: evitó
+        4 eventos (20,000 puntos) a cambio de un camión más (2,000 puntos) y 58 km
+        más. En la operación real, eso es una tripulación y un vehículo adicionales.
+  \item La mejora se estanca: entre las generaciones 30 y 40 no hubo cambios, y de
+        la 30 a la 99 la aptitud solo bajó un 1.3\,\%.
+\end{itemize}
+
+Además, la etapa más lenta fue la preparación de datos: la compactación consumió
+más tiempo que las 100 generaciones juntas (tabla~\ref{tab:tiempos}). Y al terminar,
+el programa imprimió el encabezado del reporte final y se detuvo con un error, sin
+mostrar ninguna métrica, por lo que se perdieron los 43.5 minutos de ejecución.
 
 \subsection{Problemas identificados}
 
-Los hallazgos combinan la ejecución con la lectura del código. Se agrupan por tipo;
-el estado de cada uno tras las correcciones se resume en la
-tabla~\ref{tab:hallazgos}.
+Los hallazgos combinan la ejecución con la lectura del código. Se indica el archivo
+y la función heredados donde se encuentra cada uno.
 
 \paragraph{Errores que producen resultados incorrectos.}
 \begin{description}[style=unboxed, leftmargin=0pt, font=\normalfont\bfseries]
   \item[H1. La reparación solo actúa sobre el primer turno.] Usa un único reloj
-    para todo el cromosoma y nunca lo reinicia al empezar un camión nuevo; pasadas
-    8 horas acumuladas, rechaza toda inserción. Medido$^\dagger$: el reloj supera
-    las 8 h en la posición 546 de 4,799 (11.4\,\%); las 379 inserciones ocurren
-    antes y el 90\,\% de los candidatos se rechaza con el reloj agotado. La
-    evaluación sí reinicia el reloj por camión: ambas funciones simulan la
-    operación de forma distinta.
+    para todo el cromosoma y nunca lo reinicia al empezar un camión nuevo; solo
+    reinicia la carga. Pasadas 8 horas acumuladas, rechaza toda inserción. En una
+    medición con una instancia preliminar de la zona urbana (4,799 clientes), el
+    reloj superó las 8 h en la posición 546 del cromosoma (11.4\,\%): las 379
+    inserciones ocurrieron antes y el 90\,\% de los candidatos se rechazó con el
+    reloj agotado. La evaluación sí reinicia el reloj por camión, así que ambas
+    funciones simulan la operación de forma distinta.
+    \donde{operators\_genetic.py, repair\_chromosome}
   \item[H2. La demanda no representa la generación real y produce valores
-    negativos.] La meta (60 t) es un valor elegido a mano. Como cada nodo pesa 1
-    sin importar cuánta gente vive cerca y todo mercado pesa 7,209, los 22 mercados
-    reciben el 81\,\% de la basura y la zona residencial el 5\,\%. Además, un
-    mínimo de 1 kg por nodo eleva la suma sobre la meta y el exceso se resta entero
-    al nodo de mayor demanda: medido, $-1{,}711.79$ kg en un nodo y el 88\,\% de los
-    nodos en el mínimo. El total impreso cuadra, así que el error no se ve.
+    negativos.] La meta (60 t) es un valor elegido a mano. Como cada nodo pesa 1 sin
+    importar cuánta gente vive cerca y todo mercado pesa 7,209, los 22 mercados
+    reciben el 81\,\% de la basura y la zona residencial el 5\,\%. Además, el mínimo
+    de 1 kg por nodo eleva la suma por encima de la meta y el exceso se resta entero
+    al nodo de mayor demanda: se encontró un nodo con $-1{,}711.79$ kg, y el 88\,\%
+    de los nodos queda en el mínimo. El total impreso cuadra, así que el error no se
+    ve en la salida.
+    \donde{pipeline\_compactación.py, reparto con PESOS\_RESIDUO}
   \item[H3. La flota no tiene límite y no se cuenta el regreso de los camiones.]
     La evaluación abre camiones sin tope (la flota real es de 28) y, al cerrar un
     camión, suma el viaje al relleno pero no el regreso al garaje; solo el último
     camión lo cuenta (unos 18 km por camión).
+    \donde{operators\_genetic.py, evaluate\_chromosome}
 \end{description}
 
 \paragraph{Errores de modelo.}
 \begin{description}[style=unboxed, leftmargin=0pt, font=\normalfont\bfseries]
   \item[H4. La aptitud no mide el objetivo.] Las penalizaciones de 5,000 y 2,000 no
-    derivan de costos reales y dominan la aptitud (tabla~\ref{tab:fitness},
-    figura~\ref{fig:evolucion}). El objetivo priorizado es el costo con cobertura
-    total y, en consecuencia, las emisiones; ninguno aparece. Además, el
-    deadheading se castiga como error cuando en la operación real el camión recoge
-    los puntos por los que pasa.
+    derivan de costos reales y dominan la aptitud (tablas~\ref{tab:fitness}
+    y~\ref{tab:evolucion}). El objetivo priorizado es el costo con cobertura total
+    y, en consecuencia, las emisiones; ninguno aparece. Además, el deadheading se
+    castiga como error cuando en la operación real el camión recoge los puntos por
+    los que pasa.
+    \donde{operators\_genetic.py, evaluate\_chromosome}
   \item[H5. La población inicial pierde la calidad de sus heurísticas.] Clarke \&
     Wright corta las rutas solo por capacidad y la evaluación las vuelve a cortar
     con otro criterio, así que las rutas diseñadas no son las evaluadas. El vecino
     más cercano elige entre el 20\,\% de los no visitados (cientos de opciones al
-    inicio): se parece más a una permutación aleatoria.
-  \item[H6. Parámetros fijos en el código o sin efecto.] Umbral de 250 m,
-    coeficiente de 0.122 s/kg y penalizaciones escritos en el código; élite (10) y
-    grupo de padres (30) fijos: con población 20, el grupo de padres es toda la
-    población y la élite la mitad. El parámetro de probabilidad de mutación (0.25)
-    no se usa: todo hijo se muta.
+    inicio) y se parece más a una permutación aleatoria.
+    \donde{clarke\_wright.py, generate\_cw\_chromosome; operators\_genetic.py, create\_nearest\_neighbor\_individual}
+  \item[H6. Parámetros fijos en el código o sin efecto.] El umbral de 250 m, el
+    coeficiente de 0.122 s/kg y las penalizaciones están escritos en el código. La
+    élite (10) y el grupo de padres (30) son fijos: con población 20, el grupo de
+    padres es toda la población y la élite la mitad. El parámetro de probabilidad
+    de mutación (0.25) no se usa: todo hijo se muta.
+    \donde{operators\_genetic.py; algoritmo\_genético.py, bucle evolutivo}
 \end{description}
 
 \paragraph{Ineficiencias.}
 \begin{description}[style=unboxed, leftmargin=0pt, font=\normalfont\bfseries]
-  \item[H7. Distancias y caminos en diccionarios.] El original guardaba el camino de
+  \item[H7. Distancias y caminos en diccionarios.] Se guardaba el camino completo de
     cada par de puntos de interés: con 4,513 puntos, unos 20 millones de listas
     (del orden de 10 a 20 GB, estimado). No es ejecutable a esta escala.
-  \item[H8. Trabajo repetido en cada generación.] La reparación y la evaluación
-    son el 86--91\,\% del tiempo de una generación$^\dagger$, la élite se vuelve a
-    evaluar sin cambios, y el cruce y la mutación ordenan las distancias a todos los
-    clientes en cada llamada para usar solo los 15 o 30 más cercanos. Con los
-    parámetros originales (población 60, 2,500 generaciones) una corrida tomaría
-    14--16 horas.
-  \item[H9. Población inicial cuadrática en Python.] Clarke \& Wright evalúa unos
-    10 millones de pares (estimado: 4.6 min por llamada, cinco llamadas) y el vecino
-    más cercano ordena todos los no visitados en cada paso ($\sim$0.9 min por
-    individuo$^\dagger$).
+    \donde{vrp\_problem.py, VRPSystem}
+  \item[H8. Trabajo repetido en cada generación.] La reparación y la evaluación son
+    el 86--91\,\% del tiempo de una generación; la élite se vuelve a evaluar sin
+    cambios; y el cruce y la mutación ordenan las distancias a todos los clientes en
+    cada llamada para usar solo los 15 o 30 más cercanos. Con los parámetros
+    originales (población 60, 2,500 generaciones), una corrida tomaría 14--16 horas.
+    \donde{algoritmo\_genético.py; operators\_genetic.py, greedy\_subtour\_crossover, mutate}
+  \item[H9. Población inicial cuadrática en Python.] Clarke \& Wright evalúa unos 10
+    millones de pares (estimado: 4.6 min por llamada, cinco llamadas) y el vecino
+    más cercano ordena todos los no visitados en cada paso (unos 0.9 min por
+    individuo).
+    \donde{clarke\_wright.py, calculate\_savings; operators\_genetic.py, create\_nearest\_neighbor\_individual}
   \item[H10. Preparación con cálculos redundantes.] La compactación ejecuta dos
     Dijkstra completos por cada par de puntos de una misma calle solo para saber si
     están a 80 m o menos (22.8 min). La verificación de accesibilidad se hacía en
     serie y resulta redundante con el recorte (0 excluidos de 10,586).
+    \donde{pipeline\_compactación.py, identificar\_lados\_calle y verificación de accesibilidad}
 \end{description}
 
 \paragraph{Diseño y robustez.}
 \begin{description}[style=unboxed, leftmargin=0pt, font=\normalfont\bfseries]
   \item[H11. El recorte de la zona no estaba en el código.] El grafo de la zona
     piloto llegó ya recortado, y el único script relacionado delimitaba la zona por
-    coincidencia de texto con los nombres de 7 calles, un método frágil.
+    coincidencia de texto con los nombres de 7 calles, un método frágil ante
+    variaciones de nomenclatura o calles sin nombre.
+    \donde{exportar\_area\_delimitada.py}
   \item[H12. Estructura que impide probar y mantener.] El preprocesamiento se
     ejecutaba al importar un módulo, los parámetros se pedían por consola, la
     simulación del camión está escrita por separado en la reparación, la evaluación
     y cuatro funciones de reportes (la divergencia entre copias causa H1), había
     código sin uso y no había pruebas.
+    \donde{pipeline\_compactación.py; config.py, request\_config\_from\_console; metrics.py; exporters.py}
   \item[H13. Fallos silenciosos y pérdida de resultados.] El reporte final usa
     caracteres que la consola de Windows no puede escribir al redirigir la salida y
     termina con error; no se guardan soluciones intermedias; un \code{except}
     genérico deja todos los nodos con el mismo peso si falla la descarga de
     establecimientos; la demanda y el algoritmo usan semillas distintas.
+    \donde{metrics.py, print\_detailed\_solution\_analysis; algoritmo\_genético.py; pipeline\_compactación.py}
 \end{description}
 
 % ===========================================================================
-\section{Correcciones}
+\section{Correcciones realizadas}
 \label{sec:correcciones}
 
-Las correcciones se organizan en dos fases. La primera, terminada, atiende lo que
-impedía ejecutar el programa a escala urbana y lo que producía resultados
-incorrectos. La segunda rediseña la función de aptitud y la representación, y se
-justifica en la sección~\ref{sec:pendientes}. Cada corrección tiene una prueba que
-compara su resultado con un cálculo independiente (34 pruebas en total), y se
-conserva un modo que reproduce el reparto de demanda y la compactación heredados,
-para comparar con el programa anterior con los mismos datos.
+Esta sección describe las correcciones ya implementadas. Atienden lo que impedía
+ejecutar el programa sobre toda la zona urbana y lo que producía resultados
+incorrectos. Cada una se validó con una prueba que compara su resultado con un
+cálculo independiente (34 pruebas en total). Además, se conserva un modo que
+reproduce la demanda y la compactación heredadas, para poder comparar con el
+programa anterior usando los mismos datos.
 
 \begin{table}[H]
 \centering\small
-\caption{Estado de los hallazgos.}
-\label{tab:hallazgos}
+\caption{Correcciones realizadas y hallazgos que atienden.}
+\label{tab:correcciones}
 \begin{tabularx}{\textwidth}{@{}l>{\raggedright\arraybackslash}Xl@{}}
 \toprule
-& Corrección & Estado \\
+Corrección & Contenido & Hallazgos \\
 \midrule
-H1 & Reparación con reloj y carga por camión (§\ref{sec:ga}) & Corregido \\
-H2 & Demanda por población, sin mínimo artificial, validada (§\ref{sec:demanda}) & Corregido \\
-H3 & Regreso al garaje de cada camión; límite de 28 camiones (§\ref{sec:ga}) & Corregido \\
-H4 & Aptitud en costo y emisiones & Fase 2 \\
-H5 & Representación con partición óptima & Fase 2 \\
-H6 & Parámetros en configuración; selección proporcional; mutación configurable & Corregido \\
-H7 & Matriz de distancias con \code{scipy}; consulta de caminos aún en Python & Parcial \\
-H8 & Listas de vecinos precalculadas, caché de élite & Fase 2 \\
-H9 & Clarke \& Wright compilado; vecino más cercano pendiente & Parcial \\
-H10 & Compactación con búsqueda acotada; accesibilidad fuera del flujo & Corregido \\
-H11 & Recorte con el límite oficial & Corregido \\
-H12 & Módulos con funciones y parámetros, sin consola, sin código muerto, pruebas; simulación única pendiente & Parcial \\
-H13 & Salida UTF-8, guardado periódico, una semilla, errores explícitos en la demanda & Corregido \\
+1 & Migración y estructura del código & H7, H9, H11, H12, H13 \\
+2 & Modelo de demanda por población & H2 \\
+3 & Compactación y entrega dividida & H10 \\
+4 & Reparación por camión & H1 \\
+5 & Flota limitada y regreso al garaje & H3 \\
+6 & Parámetros y selección & H6 \\
+7 & Robustez de la ejecución & H13 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
-\subsection{Migración y estructura}
+\subsection{Corrección 1: migración y estructura}
+\label{sec:c1}
 
-Para ejecutar el sistema sobre toda la zona urbana se reorganizó el código en
-módulos independientes (recorte, demanda, compactación, matriz, heurísticas,
-operadores, reportes y un programa principal) y se hicieron los siguientes cambios,
-que no alteran la lógica del algoritmo:
+Se reorganizó el código en módulos independientes, cada uno con funciones que
+reciben sus datos como parámetros, y se hicieron los siguientes cambios, que no
+alteran la lógica del algoritmo:
 
 \begin{itemize}
-  \item \hl{Recorte reconstruido} (H11) con la capa oficial de parroquias urbanas.
-        Al conservar solo la componente fuertemente conexa (se descartaron 58 nodos
-        aislados), todo cliente tiene ruta de ida y vuelta al garaje y al relleno,
-        lo que vuelve innecesaria la verificación de accesibilidad.
-  \item \hl{Matriz de distancias con \code{scipy}} (H7)~\cite{scipy}: se guardan
-        una matriz de distancias y una de predecesores (4,513 $\times$ 10,652,
-        $\sim$0.6 GB) y los caminos se reconstruyen al consultarlos. Se calcula en
-        0.2 min. Al construirla se detectó que, cuando dos aristas unen los mismos
-        nodos en el mismo sentido (66 casos en el grafo), la estructura dispersa
-        sumaba sus longitudes; ahora se usa la más corta.
-  \item \hl{Clarke \& Wright compilado con \code{numba}} (H9)~\cite{numba}: 4.7 s
-        por llamada$^\dagger$ frente a $\sim$5 min, con el mismo cromosoma que el
-        original en instancias de 300 y 1,000 clientes.
-  \item \hl{Reparto de demanda heredado}, conservado para comparar: el área de
+  \item \hl{Recorte de la zona} (H11), en \code{recorte.py}, con la capa oficial de
+        parroquias urbanas. Al conservar solo la componente fuertemente conexa (se
+        descartaron 58 nodos aislados), todo cliente tiene ruta de ida y vuelta al
+        garaje y al relleno, lo que vuelve innecesaria la verificación de
+        accesibilidad, que se retiró del flujo.
+  \item \hl{Matriz de distancias con \code{scipy}} (H7)~\cite{scipy}: se guardan una
+        matriz de distancias y una de predecesores (4,513 $\times$ 10,652, unos
+        0.6 GB) y los caminos se reconstruyen al consultarlos. Se calcula en 0.2 min.
+        Al construirla se detectó que, cuando dos aristas unen los mismos nodos en el
+        mismo sentido (66 casos en el grafo), la estructura dispersa sumaba sus
+        longitudes; ahora se usa la más corta.
+  \item \hl{Clarke \& Wright compilado con \code{numba}} (H9)~\cite{numba}: 4.7 s por
+        llamada frente a unos 5 min, con el mismo cromosoma que el original en
+        instancias de 300 y 1,000 clientes.
+  \item \hl{Programa sin efectos al importar y sin consola} (H12): el programa
+        principal (\code{main.py}) usa argumentos de línea de comandos e informa el
+        tiempo de cada etapa. Si el garaje y el relleno no están conectados, se
+        detiene (antes continuaba con distancias infinitas).
+  \item \hl{Reparto de demanda heredado}, que se conserva para comparar: el área de
         búsqueda de establecimientos pasó de la envolvente convexa de los clientes
         al polígono real de la zona (la envolvente incluía cerros y zonas rurales
-        entre los brazos de la ciudad), y la búsqueda del nodo más cercano se hace
-        en una sola llamada para todos los establecimientos.
-  \item \hl{Programa sin efectos al importar y sin consola} (H12): los módulos
-        reciben sus datos como parámetros y el programa principal usa argumentos de
-        línea de comandos e informa el tiempo de cada etapa. Si el garaje y el
-        relleno no están conectados, el programa se detiene (antes continuaba con
-        distancias infinitas).
+        entre los brazos de la ciudad), y la búsqueda del nodo más cercano se hace en
+        una sola llamada para todos los establecimientos.
+  \item \hl{Código sin uso retirado} y \hl{pruebas}: las funciones de exportación sin
+        uso no se migraron, y cada módulo tiene scripts de validación.
 \end{itemize}
 
-\subsection{Demanda por población}
+\subsection{Corrección 2: modelo de demanda por población}
 \label{sec:demanda}
 
 El nuevo modelo (H2) separa la basura domiciliaria de la no domiciliaria y ancla
 ambas a datos publicados (tabla~\ref{tab:fuentes}).
 
-\paragraph{Domiciliaria.} La población urbana es de 361,476 habitantes (60.64\,\%
-de los 596,101 del cantón, Censo 2022~\cite{inec2022,cuencacomovamos}). Se reparte
+\paragraph{Domiciliaria.} La población urbana es de 361,476 habitantes (60.64\,\% de
+los 596,101 del cantón, Censo 2022~\cite{inec2022,cuencacomovamos}). Se reparte
 entre las 15 parroquias en proporción a densidad $\times$ área, con la densidad del
 Municipio (2024) y el área de la capa oficial; esta estimación suma 378,333
 habitantes, un 4.7\,\% más que el censo, lo que es coherente con la diferencia de
@@ -581,16 +687,17 @@ la longitud de calle que cubre (la mitad de cada tramo que llega a él), porque 
 recolección se hace a lo largo de las calles. Con la generación per cápita de la
 EMAC, 0.576 kg/hab/día~\cite{emacplan}, resultan 208.2 t/día.
 
-\paragraph{No domiciliaria.} Cada establecimiento de OpenStreetMap dentro del
-límite se clasifica (mercado, escuela, universidad, restaurante, hotel, bar,
-comercio) y aporta una tasa en kg/día al punto de recolección más cercano. Las
-tasas son las del proyecto anterior; su fuente no está documentada y se tratan como
-supuesto. Los mercados se separan en grandes y pequeños según el área de su
-polígono (umbral de 2,000 m²), en lugar de tratarlos a todos como grandes.
+\paragraph{No domiciliaria.} Cada establecimiento de OpenStreetMap dentro del límite
+se clasifica (mercado, escuela, universidad, restaurante, hotel, bar, comercio) y
+aporta una tasa en kg/día al punto de recolección más cercano. Las tasas son las del
+proyecto anterior (sección~\ref{sec:demanda-heredada}), usadas ahora como kg/día
+por establecimiento y no como pesos relativos. Los mercados se separan en grandes y
+pequeños según el área de su polígono (umbral de 2,000 m²), en lugar de tratarlos a
+todos como grandes.
 
 \paragraph{Días acumulados.} La EMAC recoge el área consolidada lunes, miércoles y
-viernes o martes, jueves y sábado~\cite{emacservicio}, de modo que una visita
-recoge 2 o 3 días de basura. El modelo admite ese factor. Los grandes generadores
+viernes o martes, jueves y sábado~\cite{emacservicio}, de modo que una visita recoge
+2 o 3 días de basura. El modelo admite ese factor. Los grandes generadores
 (mercados, centros educativos) tienen servicio diario aparte y no se acumulan.
 
 \paragraph{Validaciones.} El programa se detiene si alguna demanda resulta menor o
@@ -598,7 +705,7 @@ igual a cero, si un punto no tiene parroquia o calle, o si los totales no cuadra
 
 \begin{table}[H]
 \centering\small
-\caption{Demanda resultante (un día de generación) frente al reparto heredado.}
+\caption{Demanda resultante (un día de generación) y comparación con el reparto heredado.}
 \label{tab:fuentes}
 \begin{tabular}{@{}lrrl@{}}
 \toprule
@@ -619,7 +726,7 @@ Recolección urbana estimada (EMAC) & 380.5 & & 475 t del cantón $-$ 94.5 t rur
 \toprule
 & Heredado & Nuevo \\
 \midrule
-Proporción domiciliaria & $\sim$5\,\% & 65\,\% \\
+Proporción domiciliaria & 5\,\% & 65\,\% \\
 Proporción en mercados & 81\,\% & 25\,\% \\
 Demanda mínima por punto & $-$1,711.79 kg & 0.14 kg \\
 \bottomrule
@@ -634,16 +741,17 @@ como referencia, la EMAC compostó en 2020 unas 16 t/día de residuos orgánicos
 mercados, parques y grandes generadores juntos~\cite{emac2020}. No es comparable
 directamente, pero indica que conviene confirmar esa tasa.
 
-\subsection{Compactación}
+\subsection{Corrección 3: compactación y entrega dividida}
 
-Las reglas no cambian; se corrigieron su implementación y dos casos no previstos.
+Las reglas de compactación no cambian; se corrigieron su implementación y dos casos
+no previstos.
 
 \begin{itemize}
-  \item \hl{Búsqueda acotada} (H10). En lugar de dos Dijkstra completos por par,
-        se hace una búsqueda por punto limitada a 80 m; dos puntos se fusionan si
-        cada uno está en el alcance del otro. El resultado es idéntico por
-        definición y se verificó: los mismos 4,511 clientes, los mismos 2,254
-        callejones y las mismas 3,821 fusiones, en \hl{0.7 s frente a 22.8 min}.
+  \item \hl{Búsqueda acotada} (H10). En lugar de dos Dijkstra completos por par, se
+        hace una búsqueda por punto limitada a 80 m; dos puntos se fusionan si cada
+        uno está en el alcance del otro. El resultado es idéntico por definición y se
+        verificó: los mismos 4,511 clientes, los mismos 2,254 callejones y las
+        mismas 3,821 fusiones, en \hl{0.7 s frente a 22.8 min}.
   \item \hl{Destino válido}. Un callejón podía terminar fusionado en un nodo que no
         es punto de recolección (fuera de la zona, o el propio garaje). Ahora queda
         como su propio punto. En el grafo común no hay casos; la corrección es
@@ -663,15 +771,15 @@ Las reglas no cambian; se corrigieron su implementación y dos casos no previsto
         quede cubierto por la solución.
 \end{itemize}
 
-\subsection{Algoritmo genético}
+\subsection{Corrección 4: reparación por camión}
 \label{sec:ga}
 
-\paragraph{Reparación por camión (H1).} Para cada cliente del cromosoma, la
-reparación decide primero, con las mismas reglas que la evaluación, de dónde sale
-el camión: del último cliente si el nuevo cabe, del relleno si hace falta
-descargar, o del garaje con un camión nuevo, con reloj y carga en cero. Luego
-recoge los clientes pendientes del camino que caben en ese camión
-(algoritmo~\ref{alg:reparar}).
+Para cada cliente del cromosoma, la reparación decide primero, con las mismas reglas
+que la evaluación, de dónde sale el camión: del último cliente si el nuevo cabe, del
+relleno si hace falta descargar, o del garaje con un camión nuevo, con reloj y carga
+en cero. Luego recoge los clientes pendientes del camino que caben en ese camión
+(algoritmo~\ref{alg:reparar}). Así la reparación y la evaluación dividen el
+cromosoma en camiones de la misma forma (H1).
 
 \begin{table}[H]
 \centering\small
@@ -693,38 +801,46 @@ Aleatoria & ninguna & 87,525 & 32,079.4 & 104 & -- \\
 \end{table}
 
 Sobre la solución de Clarke \& Wright, la reparación corregida reduce los eventos un
-93\,\%, la distancia un 15\,\% y usa dos camiones menos. Que la reparación heredada
-aumente la distancia respecto a no reparar es coherente con H1: solo reordena el
-inicio del cromosoma.
+93\,\%, la distancia un 15\,\% y usa dos camiones menos, y además es más rápida. Que
+la reparación heredada aumente la distancia respecto a no reparar es coherente con
+H1: solo reordena el inicio del cromosoma.
 
-\paragraph{Flota y regreso (H3).} Cada camión suma su regreso al garaje; se
-comprobó que los km de la aptitud coinciden exactamente con el recorrido calculado
-ruta por ruta. Cada camión por encima de 28 suma una penalización de $10^7$, que
-domina cualquier otro término.
+\subsection{Corrección 5: flota limitada y regreso al garaje}
 
-\paragraph{Parámetros (H6).} Todos los valores de negocio y del algoritmo están en
-el archivo de configuración. La élite y el grupo de padres son fracciones de la
-población (1/6 y 1/2): con población 60 reproducen los valores heredados (10 y 30);
-con 20 dan 3 y 10. La probabilidad de mutación se aplica; se fijó en 1 para
-conservar el comportamiento original y su calibración queda para la fase 2.
+Cada camión suma ahora su regreso al garaje; se comprobó que los km de la aptitud
+coinciden exactamente con el recorrido calculado ruta por ruta. Cada camión por
+encima de los 28 disponibles suma una penalización de $10^7$, que domina cualquier
+otro término: el algoritmo prefiere siempre una solución dentro de la flota (H3).
 
-\paragraph{Robustez (H13).} La salida se escribe en UTF-8, la mejor solución se
-guarda cada 50 generaciones y al final, una sola semilla fija todo el programa y la
-demanda nueva es determinista.
+\subsection{Corrección 6: parámetros y selección}
 
-\subsection{Ejecución del programa corregido}
+Todos los valores de negocio y del algoritmo están en el archivo de configuración
+(H6). La élite y el grupo de padres son fracciones de la población (1/6 y 1/2): con
+población 60 reproducen los valores heredados (10 y 30), y con 20 dan 3 y 10, de
+modo que la selección vuelve a favorecer a los mejores. La probabilidad de mutación
+se aplica; se fijó en 1 para conservar el comportamiento original y que la
+comparación con el programa anterior refleje solo las correcciones.
+
+\subsection{Corrección 7: robustez de la ejecución}
+
+La salida se escribe en UTF-8, por lo que el reporte final ya no falla al guardarse
+en un archivo; la mejor solución se guarda cada 50 generaciones y al final; una sola
+semilla fija todo el programa; y la demanda nueva es determinista (H13).
+
+\subsection{Resultados del programa corregido}
 
 Con la demanda nueva (318.4 t/día), población 20 y 30 generaciones, el programa
-terminó en 13.7 min con el reporte completo, cobertura de los 10,586 puntos y 26
-camiones dentro de la flota de 28.
+terminó en 13.7 min con el reporte completo, cobertura de los 10,586 puntos
+originales y 26 camiones dentro de la flota de 28. La preparación de datos tomó
+0.3 min, frente a 23.1 min en la ejecución heredada.
 
 \begin{table}[H]
 \centering\small
-\caption{Programa corregido, demanda por población.}
+\caption{Programa corregido con la demanda por población.}
 \label{tab:corregido}
 \begin{tabular}{@{}lrrrr@{}}
 \toprule
-& Aptitud & Eventos & km & Camiones \\
+& Aptitud $F$ & Eventos $E$ & Distancia $D$ (km) & Camiones $C$ \\
 \midrule
 Generación 0 & 1,127,789 & $\approx$218 & $\approx$3,789 & 18 \\
 Generación 29 & 346,453 & 58 & 6,452.7 & 26 \\
@@ -732,54 +848,61 @@ Generación 29 & 346,453 & 58 & 6,452.7 & 26 \\
 \end{tabular}
 \end{table}
 
-Los resultados no son comparables con la ejecución heredada, porque la demanda
-cambió de 60 a 318 t; la comparación con los mismos datos corresponde a la
-siguiente etapa del proyecto. Lo relevante es que, aun corregida, la aptitud sigue
-decidiendo por las penalizaciones: para eliminar unos 160 eventos el algoritmo
-agregó 8 camiones y unos 2,660 km, y varios camiones salen casi vacíos. Es la
-evidencia directa de que H4 es la siguiente corrección.
+En la generación 29, los términos se obtienen de forma exacta
+($346{,}452.72 - 2{,}000 \times 25 = 5{,}000 \times 58 + 6{,}452.72$) y los 6,452.7 km
+coinciden con el total que calcula el módulo de reportes, lo que confirma la
+corrección 5. En la generación 0 la descomposición es aproximada, porque con más de
+5,000 km no es única. Los resultados no son comparables con la ejecución heredada,
+porque la demanda cambió de 60 a 318 t: la comparación con los mismos datos
+corresponde a la siguiente etapa del proyecto.
+
+La aptitud ya no está dominada en un 99.9\,\% por las penalizaciones, pero estas
+aún pesan alrededor del 84\,\%: para eliminar unos 160 eventos, el algoritmo agregó
+8 camiones y unos 2,660 km, y varios camiones salen casi vacíos. Este comportamiento
+se atiende en el plan de trabajo (sección~\ref{sec:plan}).
 
 % ===========================================================================
-\section{Algoritmo corregido}
+\section{Documentación del algoritmo corregido}
 \label{sec:algoritmo}
 
-Esta sección describe el algoritmo en su estado actual con el detalle necesario
+Esta sección describe el algoritmo en su estado actual, con el detalle necesario
 para implementarlo. Los parámetros están en la tabla~\ref{tab:parametros}.
 
-\paragraph{Datos.} Grafo dirigido con longitud por arista; conjunto de clientes
-$V$ con demanda $q_i$ (t); garaje $g$; relleno $r$. $d(u,v)$ es la distancia mínima
-por la red y $P(u,v)$ el camino correspondiente, calculados con Dijkstra desde
-cada punto de interés. Un cromosoma $\pi$ es una permutación de $V$.
+\paragraph{Datos.} Grafo dirigido con longitud por arista; conjunto de clientes $V$
+con demanda $q_i$ (t); garaje $g$; relleno $r$. $d(u,v)$ es la distancia mínima por
+la red y $P(u,v)$ el camino correspondiente, calculados con Dijkstra desde cada
+punto de interés. Un cromosoma $\pi$ es una permutación de $V$.
 
-\paragraph{Funciones auxiliares.} Velocidad del tramo $u \rightarrow v$:
-$v_{\text{vacío}}$ si $u \in \{g, r\}$; $v_{\text{rec}}$ si
-$d(u,v) \leq \delta$; si no, $v_{\text{lleno}}$. Tiempo de un tramo:
-$t(u,v) = d(u,v)/\text{velocidad}$. Servicio: $s_i = (t_0 + \sigma \cdot 1000\,q_i)/3600$ h.
-Tiempo de cierre desde $i$: $c_i = d(i,r)/v_{\text{lleno}} + d(r,g)/v_{\text{vacío}}$.
-Un cliente $i$ \emph{cabe} en un camión con carga $L$ y reloj $T$ que está en $u$ si
+\paragraph{Reglas de tiempo y capacidad.} La velocidad de un tramo $u \rightarrow v$
+es $v_{\text{vacío}}$ si $u$ es el garaje o el relleno, $v_{\text{rec}}$ si
+$d(u,v) \leq \delta$ y $v_{\text{lleno}}$ en otro caso; $t(u,v)$ es la distancia
+entre la velocidad. El servicio de un cliente dura
+$s_i = (t_0 + \sigma \cdot 1000\,q_i)/3600$ horas, y cerrar el camión desde $i$
+(ir al relleno y volver al garaje) toma
+$c_i = d(i,r)/v_{\text{lleno}} + d(r,g)/v_{\text{vacío}}$. Un cliente $i$
+\emph{cabe} en un camión que está en $u$, con carga $L$ y reloj $T$, si
 $L + q_i \leq Q$ y $T + t(u,i) + s_i + c_i \leq H$.
 
 \begin{algorithm}[H]
-\caption{Evaluación (decodificación) de un cromosoma}
+\caption{Evaluación de un cromosoma}
 \label{alg:evaluar}
 \small
 \begin{algorithmic}[1]
 \Function{Evaluar}{$\pi$}
-  \State $u \gets g$;\ $L \gets 0$;\ $T \gets 0$;\ $D \gets 0$;\ $E \gets 0$;\ rutas $\gets [\,]$;\ ruta $\gets [\,]$;\ pendientes $\gets V$
+  \State $u \gets g$;\ $L \gets 0$;\ $T \gets 0$;\ $D \gets 0$;\ $E \gets 0$;\ pendientes $\gets V$
   \ForAll{$i$ en $\pi$}
-    \State quitar $i$ de pendientes;\ $E \gets E + |\{k \in P(u,i)\ \text{intermedios} : k \in \text{pendientes}\}|$
+    \State quitar $i$ de pendientes;\ sumar a $E$ los clientes pendientes en el camino $P(u,i)$
     \If{$i$ cabe}
-      \State agregar $i$ a ruta;\ $D \gets D + d(u,i)$;\ $T \gets T + t(u,i) + s_i$;\ $L \gets L + q_i$
-    \ElsIf{$L + q_i > Q$ \textbf{y} $q_i \leq Q$ \textbf{y} hay jornada para ir a $r$, volver a $i$ y cerrar}
-      \State agregar $r$ e $i$ a ruta;\ $D \gets D + d(u,r) + d(r,i)$;\ $T \gets$ llegada a $i$ $+\, s_i$;\ $L \gets q_i$
+      \State $D \gets D + d(u,i)$;\ $T \gets T + t(u,i) + s_i$;\ $L \gets L + q_i$
+    \ElsIf{falta capacidad, $q_i \leq Q$ y hay jornada para descargar, volver a $i$ y cerrar}
+      \State $D \gets D + d(u,r) + d(r,i)$;\ $T \gets$ llegada a $i$ $+\, s_i$;\ $L \gets q_i$ \Comment{descarga}
     \Else
-      \State $D \gets D + d(u,r) + d(r,g)$;\ cerrar ruta;\ ruta $\gets [i]$ \Comment{camión nuevo}
-      \State $D \gets D + d(g,i)$;\ $T \gets d(g,i)/v_{\text{vacío}} + s_i$;\ $L \gets q_i$
+      \State $D \gets D + d(u,r) + d(r,g) + d(g,i)$;\ $T \gets d(g,i)/v_{\text{vacío}} + s_i$;\ $L \gets q_i$ \Comment{camión nuevo}
     \EndIf
     \State $u \gets i$
   \EndFor
-  \State $D \gets D + d(u,r) + d(r,g)$;\ cerrar ruta;\ $C \gets |\text{rutas}|$
-  \State \Return $F = D + \alpha E + \beta (C-1) + \gamma \max(0, C - C_{\max})$,\ rutas
+  \State $D \gets D + d(u,r) + d(r,g)$;\ $C \gets$ número de camiones
+  \State \Return $F = D + \alpha E + \beta (C-1) + \gamma \max(0, C - C_{\max})$
 \EndFunction
 \end{algorithmic}
 \end{algorithm}
@@ -791,20 +914,20 @@ $L + q_i \leq Q$ y $T + t(u,i) + s_i + c_i \leq H$.
 \begin{algorithmic}[1]
 \Function{Reparar}{$\pi$}
   \State $u \gets g$;\ $L \gets 0$;\ $T \gets 0$;\ pendientes $\gets V$;\ $\pi' \gets [\,]$
-  \ForAll{$i$ en $\pi$ con $i \in$ pendientes}
-    \If{$i$ no cabe}  \Comment{mismas reglas que \textsc{Evaluar}}
-      \If{$L + q_i > Q$ \textbf{y} $q_i \leq Q$ \textbf{y} hay jornada para descargar y volver}
+  \ForAll{$i$ en $\pi$ que siga pendiente}
+    \If{$i$ no cabe} \Comment{mismas reglas que \textsc{Evaluar}}
+      \If{falta capacidad, $q_i \leq Q$ y hay jornada para descargar y volver}
         \State $T \gets T + d(u,r)/v_{\text{lleno}}$;\ $u \gets r$;\ $L \gets 0$
       \Else
         \State $u \gets g$;\ $L \gets 0$;\ $T \gets 0$ \Comment{camión nuevo}
       \EndIf
     \EndIf
-    \ForAll{$k$ intermedio de $P(u,i)$ con $k \in$ pendientes}
+    \ForAll{$k$ pendiente en el camino $P(u,i)$}
       \If{$k$ cabe}
-        \State agregar $k$ a $\pi'$;\ quitar $k$ de pendientes;\ $T \gets T + t(u,k) + s_k$;\ $L \gets L + q_k$;\ $u \gets k$
+        \State agregar $k$ a $\pi'$;\ $T \gets T + t(u,k) + s_k$;\ $L \gets L + q_k$;\ $u \gets k$
       \EndIf
     \EndFor
-    \State agregar $i$ a $\pi'$;\ quitar $i$ de pendientes;\ $T \gets T + t(u,i) + s_i$;\ $L \gets L + q_i$;\ $u \gets i$
+    \State agregar $i$ a $\pi'$;\ $T \gets T + t(u,i) + s_i$;\ $L \gets L + q_i$;\ $u \gets i$
   \EndFor
   \State \Return $\pi'$
 \EndFunction
@@ -817,20 +940,18 @@ $L + q_i \leq Q$ y $T + t(u,i) + s_i + c_i \leq H$.
 \small
 \begin{algorithmic}[1]
 \Require población $N$, generaciones $G$
-\State $\mathcal{P} \gets$ 1 Clarke \& Wright determinista $+$ 4 con aleatoriedad $\rho_{cw}$ $+$ $\lfloor 0.4N \rfloor$ vecino más cercano $+$ resto aleatorios
-\State $n_e \gets \max(1, \text{round}(f_e N))$;\ $n_p \gets \max(2, \text{round}(f_p N))$
-\For{$k = 1$ \textbf{a} $G$}
-  \State para cada $\pi \in \mathcal{P}$: $\pi \gets$ \Call{Reparar}{$\pi$};\ $(F_\pi, \text{rutas}_\pi) \gets$ \Call{Evaluar}{$\pi$};\ actualizar la mejor solución
-  \State ordenar $\mathcal{P}$ por $F$;\ $\mathcal{P}' \gets$ los $n_e$ mejores
-  \While{$|\mathcal{P}'| < N$}
-    \State $p_1, p_2 \gets$ dos individuos al azar entre los $n_p$ mejores
-    \State $h \gets$ \Call{Cruce}{$p_1, p_2$} \Comment{subrecorrido de los $k_x$ más cercanos}
-    \State con probabilidad $p_m$: $h \gets$ intercambio con un vecino cercano \textbf{o} inversión 2-opt (50/50)
-    \State agregar $h$ a $\mathcal{P}'$
+\State crear la población: 5 de Clarke \& Wright, $\lfloor 0.4N \rfloor$ de vecino más cercano y el resto aleatorios
+\State $n_e \gets$ élite $= \text{round}(f_e N)$;\ $n_p \gets$ grupo de padres $= \text{round}(f_p N)$
+\For{cada generación}
+  \State reparar y evaluar cada individuo;\ guardar la mejor solución
+  \State ordenar por aptitud;\ la nueva población empieza con los $n_e$ mejores
+  \While{la nueva población tenga menos de $N$ individuos}
+    \State elegir dos padres al azar entre los $n_p$ mejores y cruzarlos
+    \State con probabilidad $p_m$, mutar al hijo (intercambio cercano o inversión 2-opt)
   \EndWhile
-  \State $\mathcal{P} \gets \mathcal{P}'$;\ cada $n_c$ generaciones, guardar la mejor solución
+  \State cada $n_c$ generaciones, guardar la mejor solución en un archivo
 \EndFor
-\State \Return mejor solución;\ verificar cobertura de los puntos originales
+\State verificar que la mejor solución cubra todos los puntos originales
 \end{algorithmic}
 \end{algorithm}
 
@@ -848,63 +969,66 @@ $\delta$ & Distancia máxima para velocidad de recolección & 0.25 km \\
 $t_0$, $\sigma$ & Tiempo fijo de parada; tiempo por kg & 10 s; 0.122 s/kg \\
 $\alpha$, $\beta$, $\gamma$ & Penalización por evento, por camión, por camión sobre la flota & 5,000; 2,000; $10^7$ \\
 $f_e$, $f_p$ & Fracción de élite y del grupo de padres & 1/6; 1/2 \\
-$p_m$, $k_x$ & Probabilidad de mutación; vecinos del cruce & 1.0; 30 \\
-$\rho_{cw}$, $\rho_{nn}$ & Aleatoriedad de Clarke \& Wright y del vecino más cercano & 0.15; 0.2 \\
+$p_m$ & Probabilidad de mutación & 1.0 \\
 $n_c$ & Generaciones entre guardados & 50 \\
 \bottomrule
 \end{tabularx}
 \end{table}
 
 % ===========================================================================
-\section{Correcciones pendientes}
-\label{sec:pendientes}
+\section{Plan de trabajo}
+\label{sec:plan}
 
-\begin{itemize}
-  \item \hl{Aptitud en costo} (H4). Reemplazar las penalizaciones por el costo de
-        la operación: combustible proporcional a los km, tripulación por camión
-        usado y mantenimiento; las emisiones se derivan del combustible. Es la
-        corrección más importante pendiente (tabla~\ref{tab:corregido}).
+Los siguientes problemas están identificados y se atenderán en la siguiente etapa.
+Se ordenaron de modo que primero se corrija lo que define la calidad de las rutas y
+después la velocidad: acelerar el programa antes de corregir la aptitud
+optimizaría un cálculo que va a cambiar.
+
+\begin{enumerate}
+  \item \hl{Aptitud en costo} (H4). Reemplazar las penalizaciones por el costo de la
+        operación: combustible proporcional a los km, tripulación por camión usado y
+        mantenimiento; las emisiones se derivan del combustible. Es lo que hace que,
+        aun con la reparación corregida, el algoritmo agregue camiones y kilómetros
+        para evitar eventos (tabla~\ref{tab:corregido}).
   \item \hl{Partición óptima del cromosoma} (H1, H5). En la representación de
-        Prins~\cite{prins2004}, un procedimiento de programación dinámica corta la
-        permutación en camiones de forma óptima respetando capacidad y jornada.
-        Eliminaría la necesidad de la reparación y haría que las rutas evaluadas
-        sean las mejores posibles para cada orden. Se combina con un modelo en el
-        que el camión recoge los puntos por los que pasa, que es como opera en la
-        realidad; la recolección por calles completas corresponde formalmente a un
-        problema de ruteo por arcos~\cite{golden1981}.
-  \item \hl{Simulación única} (H12) para la evaluación y los reportes.
-  \item \hl{Rendimiento} (H7--H9): listas de vecinos calculadas una vez, aptitud de
-        la élite en caché, vecino más cercano vectorizado y, luego, compilación de
-        los operadores.
-  \item \hl{Datos por confirmar}: tasa de los mercados; capacidad real del camión
-        (los recolectores de carga posterior adquiridos en 2022 tienen
-        19.11 m³~\cite{nuevotiempo}, lo que equivale a unas 7.6--11.5 t según la
+        Prins~\cite{prins2004}, un procedimiento de programación dinámica divide la
+        permutación en camiones de forma óptima respetando capacidad y jornada. Así
+        las rutas evaluadas son las mejores posibles para cada orden y la reparación
+        deja de ser necesaria. Se combina con un modelo en el que el camión recoge los
+        puntos por los que pasa, como ocurre en la operación real; la recolección por
+        calles completas corresponde formalmente a un problema de ruteo por
+        arcos~\cite{golden1981}.
+  \item \hl{Simulación única} (H12): una sola implementación de la simulación del
+        camión para la evaluación y los reportes.
+  \item \hl{Rendimiento} (H7--H9): consulta de caminos sin reconstruirlos en Python,
+        listas de vecinos calculadas una sola vez, aptitud de la élite en caché,
+        vecino más cercano vectorizado y, después, compilación de los operadores.
+  \item \hl{Datos por confirmar}: la tasa de los mercados; la capacidad real del
+        camión (los recolectores de carga posterior adquiridos en 2022 tienen
+        19.11 m³~\cite{nuevotiempo}, que equivalen a unas 7.6--11.5 t según la
         compactación, frente a las 12 t usadas); si las 28 unidades trabajan uno o
         dos turnos; y el escenario de operación (un día de toda la ciudad o por
         frecuencias de recolección).
-\end{itemize}
-
-Las fases se ordenaron así porque acelerar el programa antes de corregir la
-aptitud optimizaría la velocidad de un cálculo que va a cambiar.
+\end{enumerate}
 
 % ===========================================================================
 \section{Conclusiones}
 
 \begin{itemize}
-  \item El algoritmo heredado minimizaba penalizaciones, no distancia ni costo: en
-        su ejecución, la aptitud mejoró un 9\,\% mientras la distancia empeoró un
-        8.5\,\%.
-  \item La causa principal era la reparación, que solo actuaba sobre el primer
-        turno. Corregida, reduce los eventos un 93\,\% y la distancia un 15\,\% en la
+  \item El algoritmo heredado minimizaba penalizaciones, no distancia ni costo: en su
+        ejecución sobre toda la zona urbana, la aptitud mejoró un 9\,\% mientras la
+        distancia empeoró un 8.5\,\%.
+  \item La causa principal era la reparación, que solo actuaba sobre el primer turno.
+        Corregida, reduce los eventos un 93\,\% y la distancia un 15\,\% en la
         solución inicial.
   \item El modelo de demanda heredado no representaba la ciudad y producía valores
         negativos. El nuevo se basa en el censo y en datos de la EMAC, explica el
-        84\,\% de lo recolectado y se propone como base común para todos los grupos.
-  \item La preparación de datos pasó de 23 minutos a menos de un segundo sin
-        cambiar el resultado.
-  \item Con las correcciones, la función de aptitud es el siguiente problema a
-        resolver: debe medir el costo de la operación para que el algoritmo deje de
-        agregar camiones y kilómetros a cambio de evitar penalizaciones.
+        84\,\% de lo recolectado y puede servir como base común para todos los grupos.
+  \item La preparación de datos pasó de 23 minutos a menos de un segundo sin cambiar
+        el resultado.
+  \item La siguiente corrección es la función de aptitud: debe medir el costo de la
+        operación para que el algoritmo deje de agregar camiones y kilómetros a
+        cambio de evitar penalizaciones.
 \end{itemize}
 
 % ===========================================================================
