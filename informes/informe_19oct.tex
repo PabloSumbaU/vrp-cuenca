@@ -92,14 +92,14 @@
     {\LARGE \textbf{Redes de Computadores}}\\[1cm]
     {\Large \textbf{Trabajo:}}\\[0.2cm]
     {\Large Optimización de rutas de recolección de residuos\\ en la zona urbana de Cuenca:\\
-     funcionamiento, diagnóstico y corrección\\ del algoritmo genético}\\[1.5cm]
+    Algoritmo genético}\\[1.5cm]
 
     {\Large \textbf{Docente:}}\\[0.3cm]
-    {\Large Ing. }\\[1.2cm] % Completar con el nombre del docente
+    {\Large Ing. Raúl Ortiz Gaona, PhD}\\[1.2cm]
 
     {\Large \textbf{Estudiantes:}}\\[0.3cm]
     {\Large Pablo Ariel Sumba Uzhca}\\[0.1cm]
-    {\Large Danny Vintimilla}\\[2cm]
+    {\Large Danny Steven Vintimilla Aguilar}\\[2cm]
 
     {\Large Cuenca -- Octubre 2026}
 \end{titlepage}
@@ -362,17 +362,11 @@ muestra qué hace cada uno y cómo se relacionan.
 \draw[flecha] (main.south west) -- (cw.north);
 \draw[flecha] (main.south east) -- (met.north);
 \end{tikzpicture}
-\caption{Archivos del código heredado. Las flechas indican qué módulo usa a cuál;
-\code{clarke\_wright.py}, \code{operators\_genetic.py} y los reportes consultan
-además la matriz de \code{VRPSystem}. El recuadro punteado no forma parte del
-flujo.}
+\caption{Archivos del código heredado. Las flechas indican qué módulo usa a cuál}
 \label{fig:codigo}
 \end{figure}
 
-Un detalle de diseño importante: \code{vrp\_problem.py} importa
-\code{pipeline\_compactación.py}, y ese archivo no define funciones sino que
-ejecuta todo el preprocesamiento al ser importado. Crear un \code{VRPSystem}
-implica, por lo tanto, descargar establecimientos, calcular la demanda y compactar.
+\newpage
 
 % ===========================================================================
 \section{Diagnóstico de la ejecución}
@@ -380,8 +374,7 @@ implica, por lo tanto, descargar establecimientos, calcular la demanda y compact
 
 \subsection{Instancia}
 
-La ejecución se hizo sobre \hl{el grafo de toda la zona urbana de Cuenca}, no sobre
-la zona piloto del grupo anterior. El grafo se obtuvo recortando la red de
+La ejecución se hizo sobre el grafo de toda la zona urbana de Cuenca. El grafo se obtuvo recortando la red de
 OpenStreetMap~\cite{boeing2017} con la capa oficial de parroquias urbanas del GAD
 Municipal~\cite{idecuenca} y conservando solo la parte de la red en la que desde
 cualquier nodo se puede llegar a cualquier otro. Fue aceptado como grafo común para
@@ -416,9 +409,7 @@ Se usaron 100 generaciones y no las 2,500 del proyecto original porque el objeti
 era observar el comportamiento del programa. Para separar los términos de la
 ecuación~\eqref{eq:fitness}, se usó una copia instrumentada de la evaluación sobre
 la solución inicial y, para cada generación, se despejaron $E$ y $D$ de los valores
-impresos de $F$ y $C$: $E$ es la parte entera de $(F - 2000(C-1))/5000$ y $D$ el
-residuo, lo que es válido mientras $D < 5{,}000$ km. En la generación 0 ambos
-métodos coinciden exactamente.
+impresos de $F$ y $C$.
 
 \subsection{Resultados}
 
@@ -640,8 +631,58 @@ Corrección & Contenido & Hallazgos \\
 \label{sec:c1}
 
 Se reorganizó el código en módulos independientes, cada uno con funciones que
-reciben sus datos como parámetros, y se hicieron los siguientes cambios, que no
-alteran la lógica del algoritmo:
+reciben sus datos como parámetros (figura~\ref{fig:codigo-nuevo}). El programa
+principal pasó de \code{algoritmo\_genético.py} a \code{main.py};
+\code{pipeline\_compactación.py} se dividió en \code{pipeline\_demanda.py} (reparto
+heredado), \code{compactacion.py} y \code{accesibilidad.py}; y
+\code{exportar\_area\_delimitada.py} fue reemplazado por \code{recorte.py}. Además
+se hicieron los siguientes cambios, que no alteran la lógica del algoritmo:
+
+\begin{figure}[tbp]
+\centering
+\begin{tikzpicture}
+\tikzset{m/.style={modulo, text width=4.5cm, anchor=north},
+         etq/.style={font=\tiny\itshape, text=rojo}}
+\node[m, dashed] (rec) at (0,0) {\textbf{\code{recorte.py}} \hfill{\tiny\textit{nuevo}}\\
+  Recorta la red con el límite urbano oficial y etiqueta los nodos. Se ejecuta una
+  vez y produce el grafo común que lee \code{main.py}.};
+\node[m] (cfg) at (5.6,0) {\textbf{\code{config.py}} \hfill{\tiny\textit{corregido}}\\
+  \code{CONFIG}: capacidad, jornada, flota (28), velocidades, penalizaciones y
+  parámetros del algoritmo genético.};
+\node[m] (dem) at (11.2,0) {\textbf{\code{demanda.py}}, \textbf{\code{parametros\_demanda.py}} \hfill{\tiny\textit{nuevo}}\\
+  \code{calcular\_demanda\_poblacion}: demanda por población y establecimientos.
+  \code{pipeline\_demanda.py} conserva el reparto heredado.};
+\node[m] (vrp) at (0,-3.3) {\textbf{\code{vrp\_problem.py}} \hfill{\tiny\textit{corregido}}\\
+  \code{VRPSystem}: matrices de distancias y predecesores con \code{scipy}
+  (\code{get\_dist\_km}, \code{get\_path}).};
+\node[m, draw=rojo, fill=rojo!5] (main) at (5.6,-3.3) {\textbf{\code{main.py}} \hfill{\tiny\textit{corregido}}\\
+  Programa principal: argumentos de línea de comandos, tiempo por etapa, población
+  inicial, bucle evolutivo, guardado periódico y verificación de cobertura.};
+\node[m] (comp) at (11.2,-3.3) {\textbf{\code{compactacion.py}} \hfill{\tiny\textit{corregido}}\\
+  \code{compactar} (búsqueda acotada a 80 m), \code{dividir\_demandas\_grandes},
+  \code{validar\_cobertura}.};
+\node[m] (cw) at (0,-6.6) {\textbf{\code{clarke\_wright\_numba.py}} \hfill{\tiny\textit{nuevo}}\\
+  \code{generate\_cw\_chromosome\_numba}. \code{clarke\_wright.py} se conserva como
+  referencia de validación.};
+\node[m] (op) at (5.6,-6.6) {\textbf{\code{operators\_genetic.py}} \hfill{\tiny\textit{corregido}}\\
+  \code{repair\_chromosome} (por camión), \code{evaluate\_chromosome} (regreso y
+  flota), \code{greedy\_subtour\_crossover}, \code{mutate},
+  \code{smart\_inversion\_mutation}, \code{create\_nearest\_neighbor\_individual}.};
+\node[m] (met) at (11.2,-6.6) {\textbf{\code{metrics.py}} y \textbf{\code{exporters.py}}\\
+  Reportes de km, combustible y costos; mapas HTML, capas GIS y JSON.};
+\draw[flecha] (main.north) -- (cfg.south);
+\draw[flecha] (main.north east) -- (dem.south west);
+\draw[flecha] (main.east) -- (comp.west);
+\draw[flecha] (main.west) -- (vrp.east);
+\draw[flecha] (main.south west) -- (cw.north);
+\draw[flecha] (main.south) -- (op.north);
+\draw[flecha] (main.south east) -- (met.north);
+\end{tikzpicture}
+\caption{Archivos del código corregido (carpeta \code{src/} y \code{main.py}). Las
+flechas indican qué módulo usa a cuál; se marca cada módulo como nuevo o
+corregido. Las pruebas de validación están en \code{tests/}.}
+\label{fig:codigo-nuevo}
+\end{figure}
 
 \begin{itemize}
   \item \hl{Recorte de la zona} (H11), en \code{recorte.py}, con la capa oficial de
@@ -976,13 +1017,12 @@ $n_c$ & Generaciones entre guardados & 50 \\
 \end{table}
 
 % ===========================================================================
-\section{Plan de trabajo}
+\section{Problemas identificados}
 \label{sec:plan}
 
 Los siguientes problemas están identificados y se atenderán en la siguiente etapa.
 Se ordenaron de modo que primero se corrija lo que define la calidad de las rutas y
-después la velocidad: acelerar el programa antes de corregir la aptitud
-optimizaría un cálculo que va a cambiar.
+después la velocidad.
 
 \begin{enumerate}
   \item \hl{Aptitud en costo} (H4). Reemplazar las penalizaciones por el costo de la
