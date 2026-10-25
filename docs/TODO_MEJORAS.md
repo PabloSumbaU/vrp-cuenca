@@ -32,7 +32,7 @@ rutas, después la velocidad.
 | 4 | **Rendimiento** (H7–H9), volviendo a perfilar sobre la instancia final | B, C |
 | 5 | **Comparación** programa anterior vs. corregido con los mismos datos | J |
 | — | **Datos por confirmar**, en paralelo | A |
-| — | **Sectorización**, si el escenario elegido lo requiere | E |
+| — | **Sectorización** y solución inicial por sectores: **en pausa** hasta decidir el escenario o ver superposición de rutas en el grafo común | D.2, E |
 
 ---
 
@@ -126,15 +126,32 @@ camiones y ~2,660 km, y varios camiones salen casi vacíos (el último lleva 0.1
   documentar en el informe que la recolección por calles completas es formalmente
   un problema de ruteo por arcos (CARP, Golden y Wong 1981) y que el modelo por
   nodos con recolección al pasar es una aproximación.
-- [ ] **D.2 Solución inicial por sectores** (se solapa con el Bloque E): medir si
-  baja los eventos "entre camiones" (98.9 % del residuo en la medición preliminar).
+- [ ] **D.2 Solución inicial por sectores — EN PAUSA** (25 oct, decisión del
+  equipo). Se propuso para bajar los eventos de deadheading "entre camiones"
+  (98.9 % del residuo en la medición preliminar). Se pausa porque:
+  1. Ese motivo ya no aplica: la medición fue con la aptitud heredada, la
+     reparación vieja y el polígono anterior. Con la aptitud en costo los eventos
+     no se penalizan (D.3), y la reparación corregida con el split los bajó a 6–56
+     en la mejor solución del grafo sintético (`17_split.md`, sección 5).
+  2. Depende del escenario (Bloque A y E), que no está decidido: sectorizar es
+     necesario si se modela la operación por frecuencias (L-M-V / M-J-S, media
+     ciudad por día) y opcional si se modela un día de toda la ciudad.
+  3. No hay evidencia en la instancia real.
+
+  **Se retoma si**: (a) se decide el escenario por frecuencias, o (b) al correr la
+  versión actual en el grafo común, las rutas de camiones distintos se
+  superponen en el mapa (`--export`) de forma que encarezca la solución. La parte
+  de "orden inicial espacialmente coherente" (abajo) no queda en pausa: se evalúa
+  junto con D.4.
 - [ ] **D.4 Operadores más efectivos**: sin la reparación, el cruce y las mutaciones
   casi no mejoran la solución (−0.2 % a −0.6 % en 40 generaciones, `17_split.md`,
   sección 5). Que `smart_inversion_mutation` y `mutate` decidan con la misma medida
   que la aptitud, y considerar una búsqueda local sobre las rutas del split
   (2-opt, reubicar un cliente) como en el algoritmo de Prins.
 - [ ] Probar un orden inicial espacialmente coherente (curva de Hilbert, ángulo polar
-  desde el garaje); se solapa con D.2.
+  desde el garaje). Va junto con D.4: como el cruce y las mutaciones aportan poco
+  por sí solos, la calidad de la población inicial pesa mucho. Es independiente de
+  la pausa de D.2 (no requiere sectorizar).
 - ~~`repair_chromosome` en varias pasadas~~: **descartada** (la reparación es
   idempotente, 13/13 muestras).
 
@@ -239,7 +256,7 @@ Lo geoespacial (OSM, grafo, compactación, exportadores) queda en Python.
 - [ ] Antes, medir numba sobre los mismos núcleos: para bucles numéricos suele
   rendir parecido con menos riesgo. Presentar la comparación al profesor.
 
-## Bloque E — Sectorización
+## Bloque E — Sectorización (en pausa, ver D.2)
 
 Depende del escenario elegido (Bloque A). Si se modela la operación por
 frecuencias, la ciudad debe dividirse al menos en dos mitades.

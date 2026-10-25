@@ -5,7 +5,9 @@
 **Último avance (fase 2):** aptitud en costo (D.3) y partición óptima del
 cromosoma (*split*, D.5) terminadas y validadas en el grafo sintético. Falta
 correr ambas sobre el grafo común. Lo siguiente del plan es la simulación única
-(Bloque I) y el rendimiento.
+(Bloque I) y el rendimiento. **D.2 (solución inicial por sectores) queda en
+pausa** hasta decidir el escenario o ver superposición de rutas en el grafo común
+(`docs/TODO_MEJORAS.md`).
 
 **Entregas del 19 y del 26 de octubre: cumplidas.** Se entregaron los cuatro
 documentos (uno por punto y el integrado), con el pseudocódigo del algoritmo
