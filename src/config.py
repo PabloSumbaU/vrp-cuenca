@@ -38,6 +38,13 @@ CONFIG = {
     # En ambos modos, cada camión sobre MAX_TRUCKS suma PENALTY_FLEET_EXCESS.
     'APTITUD': 'costo',
 
+    # Cómo se corta el cromosoma en camiones (fase 2, D.5, docs/17_split.md):
+    # 'split': partición óptima por programación dinámica (viajes y jornadas).
+    # 'heredada': llenar el camión mientras quepa (programa anterior).
+    'DECODIFICACION': 'split',
+    # Reparación ("recoger al pasar") antes de evaluar cada individuo.
+    'REPARAR': True,
+
     # Penalizaciones del modo heredado (en "km equivalentes").
     'PENALTY_DEADHEADING': 5000.0,     # por cada cliente no visitado en el camino
     'PENALTY_TRUCK': 2000.0,           # por cada camión adicional

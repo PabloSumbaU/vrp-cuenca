@@ -27,7 +27,7 @@ rutas, después la velocidad.
 | Orden | Qué | Bloque |
 |---|---|---|
 | 1 | ~~**Aptitud en costo y emisiones** (H4)~~ **hecho** (`16_aptitud_costo.md`); falta correrla en el grafo común | D.3 |
-| 2 | **Partición óptima del cromosoma** (*split*), con recolección al pasar (H1, H5) | D.5, D.6 |
+| 2 | ~~**Partición óptima del cromosoma** (*split*)~~ **hecho** (`17_split.md`); falta correrla en el grafo común. Recolección al pasar: la hace la reparación (D.6) | D.5, D.6 |
 | 3 | **Simulación única** del camión (H12) | I |
 | 4 | **Rendimiento** (H7–H9), volviendo a perfilar sobre la instancia final | B, C |
 | 5 | **Comparación** programa anterior vs. corregido con los mismos datos | J |
@@ -70,7 +70,7 @@ corrección en `CORRECCIONES_PUNTO3.md`.
 | H2 Modelo de demanda | H4, H18, H23 | **Corregido** (corrección 2: demanda por población) |
 | H3 Flota sin límite ni regreso | H19, H21 | **Corregido** (corrección 5) |
 | H4 Aptitud no mide el objetivo | H22 | Pendiente: **fase 2, prioridad 1** |
-| H5 Población inicial pierde calidad | H20 | Pendiente: se resuelve con el *split* |
+| H5 Población inicial pierde calidad | H20 | Clarke & Wright **corregido** por el *split* (D.5); vecino más cercano pendiente |
 | H6 Parámetros fijos o sin efecto | H11, H24 | **Corregido** (corrección 6) |
 | H7 Distancias y caminos | H7 | **Corregido** en memoria (scipy); pendiente el costo de `get_path` |
 | H8 Costo por generación | H26, M1 | Pendiente (Bloque B) |
@@ -106,22 +106,33 @@ camiones y ~2,660 km, y varios camiones salen casi vacíos (el último lleva 0.1
   - [ ] Confirmar con la EMAC los parámetros menos confiables: mantenimiento por km
     (referencia de EE. UU.), rendimiento (4.5 km/gal heredado; medido 3.1–3.9 en
     EE. UU.) y salarios (heredados). Mientras tanto, análisis de sensibilidad.
-- [ ] **D.5 Representación "tour gigante + *split*"** (Prins, 2004). El cromosoma
-  sigue siendo una permutación (cruce y mutaciones actuales sirven), pero se
-  decodifica con programación dinámica que la corta de forma **óptima** en viajes
-  que respetan capacidad, jornada y viajes al relleno. Elimina la necesidad de la
-  reparación, resuelve H5 (las rutas de Clarke & Wright se evalúan tal como se
-  construyeron) y deja una aptitud en costo real. Prototipar en una parroquia y
-  comparar contra el GA actual con las mismas semillas y métricas (costo, km,
-  camiones, tiempo).
-- [ ] **D.6 Recolección al pasar**. En la operación real el camión recoge los puntos
-  por los que pasa. La recolección por calles completas es formalmente un problema
-  de ruteo por arcos (CARP, Golden y Wong 1981); el modelo por nodos con recolección
-  al pasar es una aproximación razonable. Documentar la decisión en el informe.
+- [x] **D.5 Partición óptima (*split*)** — `src/split.py`, detalle en `17_split.md`.
+  Programación dinámica que elige dónde cortar las jornadas minimizando la aptitud
+  en costo; dentro de cada jornada se descarga al llenarse. Compilada con numba,
+  ~4 ms por cromosoma. Nunca es peor que la decodificación heredada (validado) y es
+  el óptimo exacto de su modelo (fuerza bruta). En el grafo sintético, dentro del
+  GA: costo final 4–8 % menor, 9–12 % menos km y un tercio menos de tiempo por
+  generación. `--decodificacion heredada` conserva la anterior.
+  - [ ] Correr `main.py` con `--decodificacion split` y `heredada` sobre el grafo común.
+  - [ ] Optimizar también el lugar de las descargas (programación dinámica anidada;
+    ~2 × 10⁸ operaciones por evaluación a escala real, ver `17_split.md`, 2.3).
+    Medir primero cuánto se gana en el grafo común.
+  - [ ] Límite de flota exacto en el split (índice por número de camiones), si la
+    penalización resulta insuficiente.
+  - ~~Eliminar la reparación~~: **descartado por la medición**. Sin reparación el
+    costo final es 50–60 % mayor; el split corta pero no reordena.
+- [x] **D.6 Recolección al pasar**: la hace la reparación, que se mantiene activa
+  con el split (`REPARAR = True`); el deadheading no se penaliza (D.3). Falta
+  documentar en el informe que la recolección por calles completas es formalmente
+  un problema de ruteo por arcos (CARP, Golden y Wong 1981) y que el modelo por
+  nodos con recolección al pasar es una aproximación.
 - [ ] **D.2 Solución inicial por sectores** (se solapa con el Bloque E): medir si
   baja los eventos "entre camiones" (98.9 % del residuo en la medición preliminar).
-- [ ] **D.4 Mutación consciente del costo**: tras D.3, que `smart_inversion_mutation`
-  y `mutate` decidan con la misma medida que la aptitud, no solo por distancia.
+- [ ] **D.4 Operadores más efectivos**: sin la reparación, el cruce y las mutaciones
+  casi no mejoran la solución (−0.2 % a −0.6 % en 40 generaciones, `17_split.md`,
+  sección 5). Que `smart_inversion_mutation` y `mutate` decidan con la misma medida
+  que la aptitud, y considerar una búsqueda local sobre las rutas del split
+  (2-opt, reubicar un cliente) como en el algoritmo de Prins.
 - [ ] Probar un orden inicial espacialmente coherente (curva de Hilbert, ángulo polar
   desde el garaje); se solapa con D.2.
 - ~~`repair_chromosome` en varias pasadas~~: **descartada** (la reparación es
@@ -134,9 +145,12 @@ camiones y ~2,660 km, y varios camiones salen casi vacíos (el último lleva 0.1
   `evaluate_chromosome`, `repair_chromosome` y cuatro funciones de `metrics.py`
   (`calculate_detailed_route_metrics`, `detailed_audit`, `detailed_trip_audit`,
   `print_detailed_trips_table`). Esa duplicación causó H1.
-- [ ] Hacerlo junto con D.5: el *split* necesita el costo de un viaje, que es justo
-  lo que calcula esa función. Las fórmulas de costo ya están en un solo lugar
-  (`src/costos.py`).
+- [ ] Hoy las reglas de tiempo y distancia están en `evaluate_chromosome`
+  (heredada), `repair_chromosome`, `src/split.py` (compilada) y `metrics.py`. Las
+  fórmulas de costo ya están en un solo lugar (`src/costos.py`), y
+  `tests/test_split.py` tiene un simulador independiente que comprueba que el split
+  respeta las mismas reglas. Unificar en una función compilada que use también la
+  reparación.
 - [ ] Validar que los km y costos del reporte coinciden con los de la aptitud
   (hoy ya coinciden los km, por la corrección 5).
 

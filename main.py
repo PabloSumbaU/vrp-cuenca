@@ -39,6 +39,7 @@ from src.operators_genetic import (
     create_nearest_neighbor_individual, greedy_subtour_crossover,
     mutate, smart_inversion_mutation,
 )
+from src.split import contar_eventos
 from src.costos import (desglose, imprimir_desglose, costo_variable_km,
                         costo_tripulacion_jornada, emisiones_kg_km)
 from src.metrics import print_detailed_solution_analysis, print_detailed_trips_table
@@ -64,6 +65,13 @@ def parse_args():
     parser.add_argument("--aptitud", choices=["costo", "heredada"], default=CONFIG['APTITUD'],
                          help="'costo': USD de la operación (docs/16). 'heredada': km + "
                               "penalizaciones del programa anterior, para comparar")
+    parser.add_argument("--decodificacion", choices=["split", "heredada"],
+                         default=CONFIG['DECODIFICACION'],
+                         help="'split': corte óptimo en camiones (docs/17). 'heredada': llenar "
+                              "el camión mientras quepa, para comparar")
+    parser.add_argument("--reparar", choices=["si", "no"],
+                         default="si" if CONFIG['REPARAR'] else "no",
+                         help="Aplicar la reparación ('recoger al pasar') antes de evaluar")
     parser.add_argument("--export", action="store_true",
                          help="Generar mapas HTML y capas GIS al final (más lento, opcional)")
     return parser.parse_args()
@@ -94,6 +102,8 @@ def main():
 
     args = parse_args()
     CONFIG['APTITUD'] = args.aptitud
+    CONFIG['DECODIFICACION'] = args.decodificacion
+    CONFIG['REPARAR'] = args.reparar == "si"
     random.seed(args.seed)
     import numpy as np
     np.random.seed(args.seed)    # corrección H13: una sola semilla para todo el programa
@@ -180,6 +190,7 @@ def main():
               f"(tripulación), {emisiones_kg_km():.2f} kg CO2/km")
     else:
         print("  Aptitud: heredada (km + penalizaciones), para comparar con el programa anterior")
+    print(f"  Decodificación: {args.decodificacion} | reparación: {args.reparar}")
 
     pop = []
     print("  -> Generando semillas de élite con Clarke & Wright...")
@@ -200,13 +211,20 @@ def main():
     unidad = "USD" if args.aptitud == 'costo' else "pts"
     ruta_checkpoint = os.path.join("resultados", f"mejor_solucion_seed{args.seed}.json")
 
+    def eventos_mejor():
+        # Con el split y la aptitud en costo, la evaluación no cuenta los eventos
+        # (es lo más caro); se cuentan solo para la mejor solución, al reportarla.
+        if best_info['eventos'] is None:
+            best_info['eventos'] = contar_eventos(best_sol, vrp)
+        return best_info['eventos']
+
     def desglose_mejor():
-        return desglose(best_info['km'], best_info['camiones'], best_info['eventos'])
+        return desglose(best_info['km'], best_info['camiones'], eventos_mejor())
 
     for gen in range(args.generations):
         scored = []
         for ind in pop:
-            repaired = repair_chromosome(ind, vrp)
+            repaired = repair_chromosome(ind, vrp) if CONFIG['REPARAR'] else ind
             fitness, routes, info = evaluate_chromosome(repaired, vrp, con_desglose=True)
             scored.append((fitness, repaired, routes))
             if fitness < best_fitness:
@@ -237,7 +255,7 @@ def main():
             elapsed_min = (time.time() - t0) / 60
             print(f"  Gen {gen:4d} | Aptitud: {best_fitness:,.2f} {unidad} | "
                   f"Camiones: {best_info['camiones']} | Km: {best_info['km']:,.1f} | "
-                  f"Eventos: {best_info['eventos']} | Transcurrido: {elapsed_min:.1f} min")
+                  f"Eventos: {eventos_mejor()} | Transcurrido: {elapsed_min:.1f} min")
 
     # Reportes finales
     print("\n" + "=" * 60)

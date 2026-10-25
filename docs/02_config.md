@@ -9,7 +9,8 @@
 > (`docs/13_demanda_poblacion.md`). Ver `docs/15_correcciones_ga_fase1.md`.
 > En la fase 2 se agregaron los parámetros de la aptitud en costo (`APTITUD`,
 > diésel, mantenimiento, emisiones, cargas de ley) y se retiró `COST_PER_KM`, que no
-> se usaba: ver `docs/16_aptitud_costo.md`.
+> se usaba: ver `docs/16_aptitud_costo.md`. Para el split se agregaron
+> `DECODIFICACION` y `REPARAR` (`docs/17_split.md`).
 
 ## Qué hace
 Centraliza todos los parámetros operativos, salariales y de ejecución del proyecto

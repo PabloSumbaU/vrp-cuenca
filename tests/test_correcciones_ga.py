@@ -19,6 +19,8 @@ from src.config import CONFIG
 # Estas pruebas validan la fase 1, cuya aptitud es km + penalizaciones: se fija el
 # modo heredado (la aptitud en costo se prueba en tests/test_aptitud_costo.py).
 CONFIG['APTITUD'] = 'heredada'
+# ...y la decodificación heredada (el split se prueba en tests/test_split.py).
+CONFIG['DECODIFICACION'] = 'heredada'
 from src.demanda import calcular_demanda_poblacion
 from src.compactacion import compactar, dividir_demandas_grandes
 from src.vrp_problem import VRPSystem

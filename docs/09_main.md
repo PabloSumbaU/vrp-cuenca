@@ -43,7 +43,7 @@ python -X utf8 main.py --population 20 --generations 30
 python -X utf8 main.py --population 60 --generations 2500 --export
 
 # Programa anterior (demanda de 60 t, compactación v2 y aptitud km + penalizaciones), para comparar
-python -X utf8 main.py --demanda heredada --aptitud heredada
+python -X utf8 main.py --demanda heredada --aptitud heredada --decodificacion heredada
 
 # Escenario de un día real de recolección: cada visita recoge 2 días de basura
 python -X utf8 main.py --dias-acumulados 2
@@ -59,6 +59,8 @@ python -X utf8 main.py --population 20 --generations 30 --check-accesibilidad
 | `--demanda` | `poblacion` | `poblacion` (modelo nuevo) o `heredada` |
 | `--dias-acumulados` | 1 | Días de basura por visita (solo modelo por población) |
 | `--aptitud` | `costo` | `costo` (USD, `docs/16_aptitud_costo.md`) o `heredada` (km + penalizaciones) |
+| `--decodificacion` | `split` | `split` (corte óptimo en camiones, `docs/17_split.md`) o `heredada` (llenar mientras quepa) |
+| `--reparar` | `si` | `no` apaga la reparación ("recoger al pasar"); solo para experimentos: sin ella el costo es 50–60 % mayor |
 | `--check-accesibilidad` | no | Chequeo opcional |
 | `--export` | no | Mapas HTML, GeoPackage y JSON al final |
 
@@ -68,6 +70,13 @@ de costos. El reporte final empieza con el costo de la operación (camiones, km,
 diésel, CO2 y USD por componente), en ambos modos de aptitud. En PowerShell 5, para que un
 archivo redirigido con `>` conserve los acentos, ejecutar antes
 `[Console]::OutputEncoding = [Text.Encoding]::UTF8`.
+
+## Probar sin el grafo común ni conexión
+
+`python -X utf8 tests\humo_main_sintetico.py [argumentos de main.py]` corre el
+programa completo sobre el grafo sintético de las pruebas, con establecimientos
+inventados en lugar de la descarga de Overpass (que puede fallar con 502 cuando el
+servidor público está saturado). Tarda menos de un minuto.
 
 ## Tiempo (programa corregido, 16 oct)
 Con el grafo común (4,511 clientes) y población 20, 30 generaciones: **13.7 min** en

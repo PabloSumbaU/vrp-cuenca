@@ -20,6 +20,9 @@ sys.path.append(".")
 
 from tests.grafo_sintetico import construir
 from src.config import CONFIG
+# Estas pruebas validan las fórmulas de la aptitud sobre la decodificación heredada
+# (la que reproduce la referencia); el split se prueba en tests/test_split.py.
+CONFIG['DECODIFICACION'] = 'heredada'
 from src import costos
 from src.demanda import calcular_demanda_poblacion
 from src.compactacion import compactar, dividir_demandas_grandes

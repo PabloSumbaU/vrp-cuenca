@@ -17,6 +17,7 @@ import geopandas as gpd
 from src.config import CONFIG
 # Mide km y eventos con la aptitud heredada (penalizaciones en 0 o 1e9).
 CONFIG['APTITUD'] = 'heredada'
+CONFIG['DECODIFICACION'] = 'heredada'
 from src.demanda import calcular_demanda_poblacion
 from src.compactacion import compactar, dividir_demandas_grandes
 from src.vrp_problem import VRPSystem

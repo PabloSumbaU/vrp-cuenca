@@ -209,7 +209,17 @@ def evaluate_chromosome(chromosome, system, con_desglose=False):
 
     Devuelve (aptitud, rutas), o (aptitud, rutas, {'km', 'eventos', 'camiones'})
     con con_desglose=True.
+
+    Con CONFIG['DECODIFICACION'] = 'split' (por defecto) el corte en camiones lo
+    hace src/split.py (fase 2, D.5, docs/17_split.md); lo que sigue en esta función
+    es la decodificación heredada.
     """
+    if CONFIG['DECODIFICACION'] == 'split':
+        return _evaluar_split(chromosome, system, con_desglose)
+    if CONFIG['DECODIFICACION'] != 'heredada':
+        raise ValueError("CONFIG['DECODIFICACION'] debe ser 'split' o 'heredada', "
+                         f"no {CONFIG['DECODIFICACION']!r}")
+
     routes = []
     current_route = []
 
@@ -352,6 +362,26 @@ def evaluate_chromosome(chromosome, system, con_desglose=False):
     if con_desglose:
         return fitness, routes, {'km': total_distance, 'eventos': n_eventos,
                                  'camiones': len(routes)}
+    return fitness, routes
+
+
+def _evaluar_split(chromosome, system, con_desglose):
+    """Evaluación con la partición óptima (src/split.py).
+
+    Los eventos de deadheading solo se cuentan cuando la aptitud los usa (modo
+    heredado o PENALTY_DEADHEADING_USD > 0): contarlos exige recorrer los caminos
+    con get_path, que era la mayor parte del costo de la evaluación. Si no se
+    cuentan, el desglose trae eventos = None (main.py los cuenta para la mejor
+    solución).
+    """
+    from src.split import decodificar, contar_eventos
+    km, routes = decodificar(chromosome, system)
+    usa_eventos = (CONFIG['APTITUD'] == 'heredada'
+                   or CONFIG['PENALTY_DEADHEADING_USD'] > 0)
+    eventos = contar_eventos(routes, system) if usa_eventos else None
+    fitness = aptitud(km, len(routes), eventos or 0)
+    if con_desglose:
+        return fitness, routes, {'km': km, 'eventos': eventos, 'camiones': len(routes)}
     return fitness, routes
 
 

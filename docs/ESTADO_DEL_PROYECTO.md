@@ -2,8 +2,10 @@
 
 ## Estado al 25 de octubre de 2026 (para retomar)
 
-**Último avance (fase 2):** aptitud en costo terminada y validada en el grafo
-sintético (D.3, abajo). Lo siguiente es la partición óptima (*split*, D.5).
+**Último avance (fase 2):** aptitud en costo (D.3) y partición óptima del
+cromosoma (*split*, D.5) terminadas y validadas en el grafo sintético. Falta
+correr ambas sobre el grafo común. Lo siguiente del plan es la simulación única
+(Bloque I) y el rendimiento.
 
 **Entregas del 19 y del 26 de octubre: cumplidas.** Se entregaron los cuatro
 documentos (uno por punto y el integrado), con el pseudocódigo del algoritmo
@@ -35,8 +37,12 @@ del informe), en este orden:
    penaliza. Es la aptitud por defecto; `--aptitud heredada` reproduce la anterior.
    En el grafo sintético da soluciones 32–38 % más baratas. **Falta correrla en el
    grafo común.**
-2. **Partición óptima del cromosoma** (*split* de Prins, H1 y H5), combinada con un
-   modelo en el que el camión recoge los puntos por los que pasa.
+2. **Partición óptima del cromosoma** (*split*, H1 y H5) — **hecho** (`src/split.py`,
+   `docs/17_split.md`): programación dinámica que elige dónde cortar las jornadas
+   minimizando el costo; la reparación se mantiene para recoger al pasar. Es la
+   decodificación por defecto; `--decodificacion heredada` conserva la anterior. En
+   el grafo sintético: costo final 4–8 % menor y un tercio menos de tiempo por
+   generación. **Falta correrla en el grafo común.**
 3. **Simulación única** del camión para evaluación y reportes (H12).
 4. **Rendimiento** (H7–H9): caminos sin reconstruirlos en Python, vecinos
    precalculados, caché de la élite, vecino más cercano vectorizado; después,
@@ -123,9 +129,10 @@ vrp-cuenca/
 │   ├── clarke_wright_numba.py        # versión usada por main.py
 │   ├── operators_genetic.py          # reparación, evaluación, cruce, mutaciones
 │   ├── costos.py                     # aptitud en costo (USD) y emisiones
+│   ├── split.py                      # partición óptima del cromosoma en camiones
 │   ├── metrics.py                    # reportes en consola
 │   └── exporters.py                  # mapas HTML, GeoPackage, JSON
-├── tests/                            # pruebas y perfilados (34 de las correcciones + 21 de la aptitud en costo)
+├── tests/                            # pruebas y perfilados (34 de las correcciones, 21 de la aptitud en costo, 17 del split)
 ├── docs/                             # un .md por paso y por corrección
 ├── informes/                         # fuentes LaTeX de los informes
 └── main.py                           # programa principal (argumentos de línea de comandos)
@@ -140,9 +147,10 @@ compactacion.py       compactar() + dividir_demandas_grandes()
       |
 vrp_problem.py        VRPSystem: distancias y caminos entre puntos de interés
       |
-clarke_wright_numba.py + operators_genetic.py
-                      población inicial + bucle evolutivo (reparar, evaluar,
-                      élite, cruce, mutación) + guardado cada 50 generaciones
+clarke_wright_numba.py + operators_genetic.py + split.py + costos.py
+                      población inicial + bucle evolutivo (reparar, cortar en
+                      camiones con el split, evaluar el costo, élite, cruce,
+                      mutación) + guardado cada 50 generaciones
       |
 compactacion.py       validar_cobertura() de la mejor solución
       |
@@ -154,8 +162,9 @@ Uso:
 ```powershell
 python -X utf8 main.py --population 20 --generations 30            # prueba rápida
 python -X utf8 main.py --population 60 --generations 2500 --export # corrida completa
-python -X utf8 main.py --demanda heredada --aptitud heredada       # programa anterior, para comparar
+python -X utf8 main.py --demanda heredada --aptitud heredada --decodificacion heredada   # programa anterior
 python -X utf8 main.py --dias-acumulados 2                         # una visita recoge 2 días
+python -X utf8 tests/humo_main_sintetico.py                        # todo el programa, sin grafo común ni red
 ```
 
 ## 5. Resultados
@@ -211,6 +220,7 @@ antes de decidir qué acelerar.
 | `14_compactacion_v3.md` | Compactación acotada y entrega dividida (corrección 3) |
 | `15_correcciones_ga_fase1.md` | Reparación por camión, flota, parámetros y robustez (correcciones 4–7) |
 | `16_aptitud_costo.md` | Fase 2, D.3: aptitud en costo y emisiones |
+| `17_split.md` | Fase 2, D.5: partición óptima del cromosoma |
 | `CORRECCIONES_PUNTO3.md` | Índice de correcciones con su evidencia |
 | `GUIA_DEL_CODIGO.md` | Cómo funciona el código corregido, con referencias a líneas |
 | `GRAFO_URBANO_CUENCA.md` | Descripción del grafo común |
