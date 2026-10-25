@@ -39,6 +39,8 @@ from src.operators_genetic import (
     create_nearest_neighbor_individual, greedy_subtour_crossover,
     mutate, smart_inversion_mutation,
 )
+from src.costos import (desglose, imprimir_desglose, costo_variable_km,
+                        costo_tripulacion_jornada, emisiones_kg_km)
 from src.metrics import print_detailed_solution_analysis, print_detailed_trips_table
 from src.exporters import (
     export_routes_to_html, export_routes_to_json,
@@ -59,18 +61,22 @@ def parse_args():
                               "del programa anterior, con su compactación, para comparar")
     parser.add_argument("--dias-acumulados", type=float, default=1.0,
                          help="Días de generación que se recogen en una visita (solo modelo por población)")
+    parser.add_argument("--aptitud", choices=["costo", "heredada"], default=CONFIG['APTITUD'],
+                         help="'costo': USD de la operación (docs/16). 'heredada': km + "
+                              "penalizaciones del programa anterior, para comparar")
     parser.add_argument("--export", action="store_true",
                          help="Generar mapas HTML y capas GIS al final (más lento, opcional)")
     return parser.parse_args()
 
 
-def guardar_checkpoint(ruta, gen, fitness, rutas, args):
+def guardar_checkpoint(ruta, gen, fitness, rutas, args, desglose_costo=None):
     """Guarda la mejor solución hasta el momento (corrección H13: sin puntos de control)."""
     import json
     os.makedirs(os.path.dirname(ruta), exist_ok=True)
     tmp = ruta + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({'generacion': gen, 'fitness': fitness, 'camiones': len(rutas),
+        json.dump({'generacion': gen, 'fitness': fitness, 'aptitud': args.aptitud,
+                   'camiones': len(rutas), 'desglose': desglose_costo,
                    'semilla': args.seed, 'poblacion': args.population,
                    'demanda': args.demanda, 'rutas': [[str(n) for n in r] for r in rutas]},
                   f, ensure_ascii=False)
@@ -87,6 +93,7 @@ def main():
             pass
 
     args = parse_args()
+    CONFIG['APTITUD'] = args.aptitud
     random.seed(args.seed)
     import numpy as np
     np.random.seed(args.seed)    # corrección H13: una sola semilla para todo el programa
@@ -167,6 +174,12 @@ def main():
           f"población inicial {cw_count} C&W + {nn_count} vecino más cercano + "
           f"{random_count} al azar, flota máxima {CONFIG['MAX_TRUCKS']}, "
           f"capacidad {CONFIG['MAX_CAPACITY']} t")
+    if args.aptitud == 'costo':
+        print(f"  Aptitud: costo en USD -- {costo_variable_km():.3f} USD/km "
+              f"(diésel + mantenimiento), {costo_tripulacion_jornada():.2f} USD por camión "
+              f"(tripulación), {emisiones_kg_km():.2f} kg CO2/km")
+    else:
+        print("  Aptitud: heredada (km + penalizaciones), para comparar con el programa anterior")
 
     pop = []
     print("  -> Generando semillas de élite con Clarke & Wright...")
@@ -183,17 +196,23 @@ def main():
     marcar("población inicial")
     best_fitness = float('inf')
     best_sol = []
+    best_info = {'km': 0.0, 'eventos': 0, 'camiones': 0}
+    unidad = "USD" if args.aptitud == 'costo' else "pts"
     ruta_checkpoint = os.path.join("resultados", f"mejor_solucion_seed{args.seed}.json")
+
+    def desglose_mejor():
+        return desglose(best_info['km'], best_info['camiones'], best_info['eventos'])
 
     for gen in range(args.generations):
         scored = []
         for ind in pop:
             repaired = repair_chromosome(ind, vrp)
-            fitness, routes = evaluate_chromosome(repaired, vrp)
+            fitness, routes, info = evaluate_chromosome(repaired, vrp, con_desglose=True)
             scored.append((fitness, repaired, routes))
             if fitness < best_fitness:
                 best_fitness = fitness
                 best_sol = routes
+                best_info = info
 
         scored.sort(key=lambda x: x[0])
         elite = [s[1] for s in scored[:n_elite]]
@@ -211,16 +230,18 @@ def main():
         pop = new_pop
 
         if (gen + 1) % CONFIG['CHECKPOINT_EVERY'] == 0 or gen == args.generations - 1:
-            guardar_checkpoint(ruta_checkpoint, gen, best_fitness, best_sol, args)
+            guardar_checkpoint(ruta_checkpoint, gen, best_fitness, best_sol, args,
+                               desglose_mejor())
 
         if gen % 10 == 0 or gen == args.generations - 1:
             elapsed_min = (time.time() - t0) / 60
-            print(f"  Gen {gen:4d} | Fitness: {best_fitness:,.2f} | "
-                  f"Camiones: {len(best_sol)} | Transcurrido: {elapsed_min:.1f} min")
+            print(f"  Gen {gen:4d} | Aptitud: {best_fitness:,.2f} {unidad} | "
+                  f"Camiones: {best_info['camiones']} | Km: {best_info['km']:,.1f} | "
+                  f"Eventos: {best_info['eventos']} | Transcurrido: {elapsed_min:.1f} min")
 
     # Reportes finales
     print("\n" + "=" * 60)
-    print(f"RESULTADOS FINALES (Fitness: {best_fitness:,.2f})")
+    print(f"RESULTADOS FINALES (Aptitud {args.aptitud}: {best_fitness:,.2f} {unidad})")
     print("=" * 60)
     completa, faltantes = validar_cobertura(best_sol, mapa_compactacion, G)
     print(f"  Cobertura: {'COMPLETA' if completa else f'FALTAN {len(faltantes)} puntos'} "
@@ -228,6 +249,8 @@ def main():
           f"de {CONFIG['MAX_TRUCKS']} disponibles"
           + (" -- EXCEDE LA FLOTA" if len(best_sol) > CONFIG['MAX_TRUCKS'] else ""))
     print(f"  Mejor solución guardada en {ruta_checkpoint}")
+    # El costo se reporta en ambos modos, para poder comparar soluciones.
+    imprimir_desglose(desglose_mejor(), titulo="COSTO DE LA OPERACIÓN (mejor solución)")
     print_detailed_solution_analysis(vrp, best_sol, title="SOLUCIÓN OPTIMIZADA FINAL")
     print_detailed_trips_table(vrp, best_sol)
 

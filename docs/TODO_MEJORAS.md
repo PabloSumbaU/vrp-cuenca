@@ -26,7 +26,7 @@ rutas, después la velocidad.
 
 | Orden | Qué | Bloque |
 |---|---|---|
-| 1 | **Aptitud en costo y emisiones** (H4) | D.3 |
+| 1 | ~~**Aptitud en costo y emisiones** (H4)~~ **hecho** (`16_aptitud_costo.md`); falta correrla en el grafo común | D.3 |
 | 2 | **Partición óptima del cromosoma** (*split*), con recolección al pasar (H1, H5) | D.5, D.6 |
 | 3 | **Simulación única** del camión (H12) | I |
 | 4 | **Rendimiento** (H7–H9), volviendo a perfilar sobre la instancia final | B, C |
@@ -94,16 +94,18 @@ todavía son ~84 % de la aptitud: para quitar ~160 eventos el algoritmo agregó 
 camiones y ~2,660 km, y varios camiones salen casi vacíos (el último lleva 0.17 t).
 
 - [x] **D.1 Reloj por camión en `repair`** (corrección 4).
-- [ ] **D.3 Aptitud en costo (H4)**. Reemplazar `km + 5,000 × eventos + 2,000 ×
-  camiones` por el costo de la operación:
-  - combustible proporcional a los km (`KM_PER_GALLON`, `FUEL_PRICE_PER_GALLON`
-    ya están en `config.py`; actualizar el precio del diésel en Ecuador);
-  - tripulación por camión usado (`NUM_COLLECTORS_PER_TRUCK`,
-    `NUM_DRIVERS_PER_TRUCK`, salarios en `config.py`, llevados a costo por jornada);
-  - mantenimiento por km (fuente por conseguir);
-  - emisiones de CO₂ = litros de diésel × factor de emisión (fuente citable).
-  Decidir qué hacer con el deadheading: si el camión recoge al pasar (D.6), deja de
-  ser una penalización. Mantener la penalización dominante por exceso de flota.
+- [x] **D.3 Aptitud en costo (H4)** — `src/costos.py`, detalle en
+  `16_aptitud_costo.md`. Aptitud = 0.974 USD/km (diésel 3.113 USD/gal ÷ 4.5 km/gal
+  + mantenimiento 0.282 USD/km) × km + 179.03 USD por camión (tripulación con cargas
+  de ley); emisiones 2.269 kg CO2/km, reportadas. El deadheading deja de
+  penalizarse (`PENALTY_DEADHEADING_USD = 0`); se conserva la penalización dominante
+  por exceso de flota. `--aptitud heredada` reproduce exactamente la anterior. En el
+  grafo sintético, con la misma población inicial: soluciones 32–38 % más baratas,
+  39–46 % menos km, 4–5 camiones menos.
+  - [ ] Correr `main.py --aptitud costo` y `--aptitud heredada` sobre el grafo común.
+  - [ ] Confirmar con la EMAC los parámetros menos confiables: mantenimiento por km
+    (referencia de EE. UU.), rendimiento (4.5 km/gal heredado; medido 3.1–3.9 en
+    EE. UU.) y salarios (heredados). Mientras tanto, análisis de sensibilidad.
 - [ ] **D.5 Representación "tour gigante + *split*"** (Prins, 2004). El cromosoma
   sigue siendo una permutación (cruce y mutaciones actuales sirven), pero se
   decodifica con programación dinámica que la corta de forma **óptima** en viajes
@@ -132,8 +134,9 @@ camiones y ~2,660 km, y varios camiones salen casi vacíos (el último lleva 0.1
   `evaluate_chromosome`, `repair_chromosome` y cuatro funciones de `metrics.py`
   (`calculate_detailed_route_metrics`, `detailed_audit`, `detailed_trip_audit`,
   `print_detailed_trips_table`). Esa duplicación causó H1.
-- [ ] Hacerlo junto con D.3/D.5: el *split* necesita el costo de un viaje, que es
-  justo lo que calcula esa función.
+- [ ] Hacerlo junto con D.5: el *split* necesita el costo de un viaje, que es justo
+  lo que calcula esa función. Las fórmulas de costo ya están en un solo lugar
+  (`src/costos.py`).
 - [ ] Validar que los km y costos del reporte coinciden con los de la aptitud
   (hoy ya coinciden los km, por la corrección 5).
 
@@ -167,7 +170,11 @@ camiones y ~2,660 km, y varios camiones salen casi vacíos (el último lleva 0.1
 - [ ] **GPC urbana**: confirmar si 0.576 kg/hab/día (EMAC) es urbana o cantonal.
 - [ ] Velocidades operativas y tiempo de parada (`10 s + 0.122 s/kg`): ¿medidos por la
   EMAC o supuestos del grupo anterior?
-- [ ] Costos para D.3: precio actual del diésel, mantenimiento por km, salarios.
+- [x] ~~Precio del diésel~~: 3.113 USD/gal (ARCH, 12 oct – 11 nov 2026). Cambia cada
+  mes: actualizar `FUEL_PRICE_PER_GALLON` antes de las corridas finales.
+- [ ] **Mantenimiento por km** (0.282 USD/km, referencia de EE. UU.), **rendimiento**
+  (4.5 km/gal) y **salarios** (665/801 USD, heredados): confirmar con la EMAC
+  (`16_aptitud_costo.md`, sección 2.1).
 
 ## Bloque B — Rendimiento: medir, luego acelerar
 

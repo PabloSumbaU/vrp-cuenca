@@ -8,6 +8,7 @@ el import de config (`from src.config import CONFIG` en vez de
 
 import random
 from src.config import CONFIG
+from src.costos import aptitud
 
 
 def repair_chromosome_heredado(chromosome, system):
@@ -196,18 +197,26 @@ def repair_chromosome(chromosome, system):
     return repaired
 
 
-def evaluate_chromosome(chromosome, system):
+def evaluate_chromosome(chromosome, system, con_desglose=False):
     """
-    Función de Evaluación del Cromosoma (Fitness / Aptitud). Misma lógica que la
-    heredada salvo la corrección H3: cada camión que se cierra suma su regreso al
-    garaje, y cada camión por encima de MAX_TRUCKS suma PENALTY_FLEET_EXCESS.
+    Evaluación del cromosoma: lo decodifica en camiones y calcula su aptitud.
+
+    La decodificación es la heredada, con la corrección H3 (cada camión que se
+    cierra suma su regreso al garaje). La simulación mide por separado los km, los
+    eventos de deadheading y los camiones, y la aptitud se calcula con
+    src/costos.py según CONFIG['APTITUD']: 'costo' (USD, por defecto) o 'heredada'
+    (km + penalizaciones). Ver docs/16_aptitud_costo.md.
+
+    Devuelve (aptitud, rutas), o (aptitud, rutas, {'km', 'eventos', 'camiones'})
+    con con_desglose=True.
     """
     routes = []
     current_route = []
 
     current_load = 0.0
     current_time = 0.0
-    total_distance = 0.0
+    total_distance = 0.0     # km recorridos (sin penalizaciones)
+    n_eventos = 0            # clientes pendientes por los que se pasa sin recoger
 
     garage = system.garage
     landfill = system.landfill
@@ -218,8 +227,6 @@ def evaluate_chromosome(chromosome, system):
     current_node = garage
     unvisited = set(chromosome)
 
-    TRUCK_PENALTY = CONFIG['PENALTY_TRUCK']
-    DEADHEADING_PENALTY = CONFIG['PENALTY_DEADHEADING']
     umbral_rec = CONFIG['COLLECTING_THRESHOLD_KM']
     seg_por_kg = CONFIG['SERVICE_SEC_PER_KG']
 
@@ -236,14 +243,12 @@ def evaluate_chromosome(chromosome, system):
         node_demand = nodes_data[customer].get('demand', 1.0)
 
         path = get_path(current_node, customer)
-        deadheading_penalty = 0.0
         if path:
             for intermediate_node in path[1:-1]:
                 if intermediate_node in unvisited:
-                    deadheading_penalty += DEADHEADING_PENALTY
+                    n_eventos += 1
 
         dist_to_cust = get_dist_km(current_node, customer)
-        total_distance += deadheading_penalty
 
         if current_node == garage or current_node == landfill:
             speed_to_customer = speed_empty_to_zone
@@ -309,7 +314,6 @@ def evaluate_chromosome(chromosome, system):
                 total_distance += get_dist_km(landfill, garage)
 
                 routes.append(current_route)
-                total_distance += TRUCK_PENALTY
 
                 current_route = [customer]
                 current_load = node_demand
@@ -330,11 +334,9 @@ def evaluate_chromosome(chromosome, system):
         total_distance += dist_return
         routes.append(current_route)
 
-    # Corrección H3: la flota es limitada. Cada camión por encima de MAX_TRUCKS se
-    # penaliza con un valor que domina cualquier otro término de la aptitud.
-    exceso = len(routes) - CONFIG['MAX_TRUCKS']
-    if exceso > 0:
-        total_distance += CONFIG['PENALTY_FLEET_EXCESS'] * exceso
+    # Aptitud (fase 2): costo en USD o fórmula heredada, según CONFIG['APTITUD'].
+    # Incluye la corrección H3: cada camión sobre MAX_TRUCKS suma PENALTY_FLEET_EXCESS.
+    fitness = aptitud(total_distance, len(routes), n_eventos)
 
     visited = set()
     for route in routes:
@@ -347,7 +349,10 @@ def evaluate_chromosome(chromosome, system):
         missing = set(chromosome) - visited
         print(f"Faltantes: {list(missing)[:5]}...")
 
-    return total_distance, routes
+    if con_desglose:
+        return fitness, routes, {'km': total_distance, 'eventos': n_eventos,
+                                 'camiones': len(routes)}
+    return fitness, routes
 
 
 def create_individual(node_list):

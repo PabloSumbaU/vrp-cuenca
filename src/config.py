@@ -30,15 +30,43 @@ CONFIG = {
     # recolección; si no, a velocidad de traslado. Antes escrito en el código.
     'COLLECTING_THRESHOLD_KM': 0.25,
 
-    # --- Penalizaciones de la aptitud (heredadas; fase 2: aptitud en costo) ---
+    # --- Aptitud ---
+    # 'costo' (por defecto, fase 2, docs/16_aptitud_costo.md): USD de la operación
+    #     = (combustible + mantenimiento) por km + tripulación por camión usado.
+    # 'heredada': km + PENALTY_DEADHEADING x eventos + PENALTY_TRUCK x (camiones - 1),
+    #     para comparar con el programa anterior.
+    # En ambos modos, cada camión sobre MAX_TRUCKS suma PENALTY_FLEET_EXCESS.
+    'APTITUD': 'costo',
+
+    # Penalizaciones del modo heredado (en "km equivalentes").
     'PENALTY_DEADHEADING': 5000.0,     # por cada cliente no visitado en el camino
     'PENALTY_TRUCK': 2000.0,           # por cada camión adicional
-    'PENALTY_FLEET_EXCESS': 1.0e7,     # por cada camión por encima de MAX_TRUCKS
+    'PENALTY_FLEET_EXCESS': 1.0e7,     # por cada camión por encima de MAX_TRUCKS (ambos modos)
 
-    # --- Combustible ---
+    # Penalización por evento de deadheading en el modo 'costo' (USD). Es 0: en la
+    # operación real el camión recoge al pasar (lo hace la reparación) y pasar por
+    # una calle sin recoger no es un costo en sí; el recorrido extra ya se paga en km.
+    'PENALTY_DEADHEADING_USD': 0.0,
+
+    # --- Combustible y emisiones ---
+    # Rendimiento heredado (= 2.8 mi/gal). Referencias medidas en recolectores de
+    # EE. UU.: 1.9-2.4 mi/gal (3.1-3.9 km/gal); por confirmar con la EMAC.
     'KM_PER_GALLON': 4.5,
-    'FUEL_PRICE_PER_GALLON': 2.99,
-    'COST_PER_KM': 2.99 / 4.5,
+    # Diésel Premium automotor, precio de la ARCH del 12 oct al 11 nov de 2026
+    # (El Comercio, 2026). Antes: 2.99 (heredado).
+    'FUEL_PRICE_PER_GALLON': 3.113,
+    # EPA, "Emission Factors for Greenhouse Gas Inventories" (2022), Tabla 2:
+    # diésel, 10.21 kg CO2 por galón.
+    'CO2_KG_PER_GALLON': 10.21,
+    # Precio del carbono (USD por kg CO2) sumado a la aptitud. 0: las emisiones se
+    # reportan pero no se ponderan aparte (son proporcionales al combustible).
+    'CO2_PRICE_USD_PER_KG': 0.0,
+
+    # --- Mantenimiento ---
+    # ATRI, "An Analysis of the Operational Costs of Trucking" (2026, datos 2025):
+    # reparación y mantenimiento 0.404 USD/mi + llantas 0.050 USD/mi = 0.454 USD/mi
+    # = 0.282 USD/km. Referencia de camiones pesados de EE. UU.; por confirmar con la EMAC.
+    'MAINTENANCE_USD_PER_KM': 0.454 / 1.609344,
 
     # --- Algoritmo Genético (valores chicos para desarrollo; subir al escalar) ---
     'POPULATION_SIZE': 20,
@@ -62,11 +90,19 @@ CONFIG = {
     'GARAGE_NODE': None,
     'LANDFILL_NODE': None,
 
-    # --- Personal ---
+    # --- Personal (costo de tripulación por camión usado) ---
     'NUM_COLLECTORS_PER_TRUCK': 3,
     'NUM_DRIVERS_PER_TRUCK': 1,
-    'SALARY_COLLECTOR': 665.0,
-    'SALARY_DRIVER': 801.0,
+    'SALARY_COLLECTOR': 665.0,         # USD/mes, heredado (sin fuente; por confirmar)
+    'SALARY_DRIVER': 801.0,            # USD/mes, heredado (sin fuente; por confirmar)
+    # Cargas de ley del empleador sobre el salario (Código del Trabajo, IESS):
+    # aporte patronal 12.15 % (IESS 11.15 + IECE 0.5 + SECAP 0.5), fondos de
+    # reserva 1/12, décimo tercero 1/12, vacaciones 15 días al año = 1/24.
+    'EMPLOYER_CHARGES_FRACTION': 0.1215 + 1 / 12 + 1 / 12 + 1 / 24,
+    # Décimo cuarto: un salario básico unificado al año por trabajador (SBU 2026: 482).
+    'SBU_USD': 482.0,
+    # Jornadas de 8 h que trabaja una persona al mes (5 por semana x 52 / 12).
+    'WORKDAYS_PER_MONTH': 5 * 52 / 12,
 
     # --- Meta de basura del reparto heredado ---
     # Solo la usa `main.py --demanda heredada` (pipeline_demanda.py), para comparar

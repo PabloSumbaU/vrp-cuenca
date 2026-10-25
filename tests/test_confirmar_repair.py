@@ -32,6 +32,8 @@ import random
 sys.path.append(".")
 
 from src.config import CONFIG
+# Descompone fitness = km + 5000*eventos + 2000*(camiones-1): aptitud heredada.
+CONFIG['APTITUD'] = 'heredada'
 from src.operators_genetic import (
     repair_chromosome, evaluate_chromosome, create_individual,
 )

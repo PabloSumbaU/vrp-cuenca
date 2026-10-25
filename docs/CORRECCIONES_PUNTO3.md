@@ -74,7 +74,7 @@ anteriores sin cambios, para comparar con el programa anterior (punto 4).
 
 ## Fase 2 (antes del punto 4)
 
-- H4: aptitud en costo (combustible, tripulación, mantenimiento) y emisiones.
+- H4: aptitud en costo (combustible, tripulación, mantenimiento) y emisiones. **Hecho**: `docs/16_aptitud_costo.md`.
 - H1/H5: representación "recorrido gigante + partición óptima" (*split*).
 - H12: una sola simulación de camión para evaluación y reportes.
 - H8/H9: listas de vecinos precalculadas, caché de élites, vecino más cercano vectorizado.

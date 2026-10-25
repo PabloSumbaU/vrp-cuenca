@@ -42,8 +42,8 @@ python -X utf8 main.py --population 20 --generations 30
 # Corrida real completa, con exportación de mapas al final
 python -X utf8 main.py --population 60 --generations 2500 --export
 
-# Programa anterior (demanda de 60 t y compactación v2), para comparar
-python -X utf8 main.py --demanda heredada
+# Programa anterior (demanda de 60 t, compactación v2 y aptitud km + penalizaciones), para comparar
+python -X utf8 main.py --demanda heredada --aptitud heredada
 
 # Escenario de un día real de recolección: cada visita recoge 2 días de basura
 python -X utf8 main.py --dias-acumulados 2
@@ -58,11 +58,14 @@ python -X utf8 main.py --population 20 --generations 30 --check-accesibilidad
 | `--seed` | 42 | Fija `random` y `numpy` |
 | `--demanda` | `poblacion` | `poblacion` (modelo nuevo) o `heredada` |
 | `--dias-acumulados` | 1 | Días de basura por visita (solo modelo por población) |
+| `--aptitud` | `costo` | `costo` (USD, `docs/16_aptitud_costo.md`) o `heredada` (km + penalizaciones) |
 | `--check-accesibilidad` | no | Chequeo opcional |
 | `--export` | no | Mapas HTML, GeoPackage y JSON al final |
 
 La mejor solución se guarda cada 50 generaciones y al final en
-`resultados/mejor_solucion_seed<semilla>.json`. En PowerShell 5, para que un
+`resultados/mejor_solucion_seed<semilla>.json`, con el modo de aptitud y el desglose
+de costos. El reporte final empieza con el costo de la operación (camiones, km,
+diésel, CO2 y USD por componente), en ambos modos de aptitud. En PowerShell 5, para que un
 archivo redirigido con `>` conserve los acentos, ejecutar antes
 `[Console]::OutputEncoding = [Text.Encoding]::UTF8`.
 

@@ -7,6 +7,9 @@
 > `MAX_BASURA_SUBGRAFO` (60 t) **ya no es la meta de la demanda**: solo la usa
 > `main.py --demanda heredada`; el programa calcula la demanda por población
 > (`docs/13_demanda_poblacion.md`). Ver `docs/15_correcciones_ga_fase1.md`.
+> En la fase 2 se agregaron los parámetros de la aptitud en costo (`APTITUD`,
+> diésel, mantenimiento, emisiones, cargas de ley) y se retiró `COST_PER_KM`, que no
+> se usaba: ver `docs/16_aptitud_costo.md`.
 
 ## Qué hace
 Centraliza todos los parámetros operativos, salariales y de ejecución del proyecto

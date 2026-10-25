@@ -2,6 +2,9 @@
 
 ## Estado al 25 de octubre de 2026 (para retomar)
 
+**Último avance (fase 2):** aptitud en costo terminada y validada en el grafo
+sintético (D.3, abajo). Lo siguiente es la partición óptima (*split*, D.5).
+
 **Entregas del 19 y del 26 de octubre: cumplidas.** Se entregaron los cuatro
 documentos (uno por punto y el integrado), con el pseudocódigo del algoritmo
 corregido. La fuente del informe integrado es `informes/informe_19oct.tex`
@@ -26,8 +29,12 @@ usa con `main.py --demanda heredada`, para comparar con el programa anterior.
 
 **Siguiente entrega: punto 4, 25 de noviembre.** Corresponde a la fase 2 (sección 6
 del informe), en este orden:
-1. **Aptitud en costo** (H4): combustible, tripulación por camión usado y
-   mantenimiento; emisiones derivadas del combustible.
+1. **Aptitud en costo** (H4) — **hecho** (`src/costos.py`,
+   `docs/16_aptitud_costo.md`): 0.974 USD/km (diésel + mantenimiento) + 179.03 USD
+   por camión (tripulación); emisiones 2.269 kg CO2/km; el deadheading ya no se
+   penaliza. Es la aptitud por defecto; `--aptitud heredada` reproduce la anterior.
+   En el grafo sintético da soluciones 32–38 % más baratas. **Falta correrla en el
+   grafo común.**
 2. **Partición óptima del cromosoma** (*split* de Prins, H1 y H5), combinada con un
    modelo en el que el camión recoge los puntos por los que pasa.
 3. **Simulación única** del camión para evaluación y reportes (H12).
@@ -115,9 +122,10 @@ vrp-cuenca/
 │   ├── clarke_wright.py              # original, referencia de validación
 │   ├── clarke_wright_numba.py        # versión usada por main.py
 │   ├── operators_genetic.py          # reparación, evaluación, cruce, mutaciones
+│   ├── costos.py                     # aptitud en costo (USD) y emisiones
 │   ├── metrics.py                    # reportes en consola
 │   └── exporters.py                  # mapas HTML, GeoPackage, JSON
-├── tests/                            # pruebas y perfilados (34 pruebas de las correcciones)
+├── tests/                            # pruebas y perfilados (34 de las correcciones + 21 de la aptitud en costo)
 ├── docs/                             # un .md por paso y por corrección
 ├── informes/                         # fuentes LaTeX de los informes
 └── main.py                           # programa principal (argumentos de línea de comandos)
@@ -146,7 +154,7 @@ Uso:
 ```powershell
 python -X utf8 main.py --population 20 --generations 30            # prueba rápida
 python -X utf8 main.py --population 60 --generations 2500 --export # corrida completa
-python -X utf8 main.py --demanda heredada                          # programa anterior, para comparar
+python -X utf8 main.py --demanda heredada --aptitud heredada       # programa anterior, para comparar
 python -X utf8 main.py --dias-acumulados 2                         # una visita recoge 2 días
 ```
 
@@ -202,6 +210,7 @@ antes de decidir qué acelerar.
 | `13_demanda_poblacion.md` | Modelo de demanda por población (corrección 2 del informe) |
 | `14_compactacion_v3.md` | Compactación acotada y entrega dividida (corrección 3) |
 | `15_correcciones_ga_fase1.md` | Reparación por camión, flota, parámetros y robustez (correcciones 4–7) |
+| `16_aptitud_costo.md` | Fase 2, D.3: aptitud en costo y emisiones |
 | `CORRECCIONES_PUNTO3.md` | Índice de correcciones con su evidencia |
 | `GUIA_DEL_CODIGO.md` | Cómo funciona el código corregido, con referencias a líneas |
 | `GRAFO_URBANO_CUENCA.md` | Descripción del grafo común |
