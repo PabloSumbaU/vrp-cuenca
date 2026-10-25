@@ -1,5 +1,8 @@
 # Paso 3 (v2) — Modelo de demanda por población (`src/demanda.py`)
 
+**Entregado** como corrección 2 del informe integrado (26 oct). Es el modelo que
+usa el programa por defecto.
+
 Corrige el hallazgo **H2** del informe de observaciones. El reparto heredado
 (`src/pipeline_demanda.py`) se conserva sin cambios para poder reproducir el
 programa anterior (`main.py --demanda heredada`).

@@ -1,5 +1,10 @@
 # Paso 11 — Confirmación de H17 (`repair_chromosome` y el reloj acumulado)
 
+> **Corregido.** H17 es el hallazgo **H1** del informe integrado. La corrección 4
+> (reparación por camión, `15_correcciones_ga_fase1.md`) lo resolvió: sobre Clarke &
+> Wright, eventos 4,932 → 341 en el grafo común. Las cifras de abajo son de la
+> instancia preliminar (4,799 clientes).
+
 Script: `tests/test_confirmar_repair.py` (réplica instrumentada de `repair`, verificada
 IDÉNTICA a la real antes de medir; contrafactual con funciones de producción sin
 modificar). Datos reales, 4,799 clientes compactados.

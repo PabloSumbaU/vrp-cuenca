@@ -1,5 +1,11 @@
 # Paso 3.5 — Accesibilidad (`src/accesibilidad.py`)
 
+> **Histórico.** La accesibilidad ya no está en el flujo por defecto: el recorte
+> conserva solo la componente fuertemente conexa (0 excluidos de 10,586); queda como
+> `main.py --check-accesibilidad`. La compactación descrita aquí (v1, reconstruida a
+> ciegas) fue reemplazada por la v2 (`04_compactacion_v2.md`) y luego por la v3
+> vigente (`14_compactacion_v3.md`).
+
 ## Qué hace
 Verifica que cada nodo-cliente tenga ruta en la red dirigida en ambos sentidos
 (Garaje→Cliente y Cliente→Vertedero). Si no, re-etiqueta ese nodo como

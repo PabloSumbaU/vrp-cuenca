@@ -1,5 +1,11 @@
 # Paso 6 — `clarke_wright.py` + `operators_genetic.py`
 
+> **Vigencia (26 oct).** Documento de la migración, en la que la lógica no cambió.
+> Después se corrigieron la reparación (por camión, corrección 4) y la evaluación
+> (regreso al garaje y flota de 28, corrección 5), y Clarke & Wright pasó a numba
+> (`010_numba_clarke_wright.md`). Ver `15_correcciones_ga_fase1.md` y
+> `GUIA_DEL_CODIGO.md`.
+
 ## Qué hace
 La heurística de construcción Clarke & Wright (población inicial de élite) y todos
 los operadores evolutivos: reparación de cromosomas, fitness, cruce y las dos

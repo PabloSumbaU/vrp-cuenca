@@ -1,5 +1,10 @@
 # Paso 10 — Perfilado del bucle del GA (a escala completa)
 
+> **Medición preliminar**: instancia anterior (polígono de OSM, 4,799 clientes,
+> demanda de 60 t) y reparación heredada. Hay que repetirla sobre la instancia final
+> antes de decidir qué acelerar (`TODO_MEJORAS.md`, Bloque B). Con el programa
+> corregido se midieron ~9.7 s por generación con población 20.
+
 ## Qué se midió
 `tests/test_profile_generacion.py`, con los 4,799 clientes compactados reales.
 

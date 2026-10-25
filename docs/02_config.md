@@ -1,5 +1,13 @@
 # Paso 2 — Configuración (`src/config.py`)
 
+> **Vigencia (26 oct).** Documento de la migración. Después, la corrección 6 del
+> informe integrado movió a `config.py` todos los parámetros que estaban escritos en
+> el código (umbral de recolección, tiempo por kg, penalizaciones, proporciones de la
+> población inicial, élite y padres como fracciones) y agregó `MAX_TRUCKS = 28`.
+> `MAX_BASURA_SUBGRAFO` (60 t) **ya no es la meta de la demanda**: solo la usa
+> `main.py --demanda heredada`; el programa calcula la demanda por población
+> (`docs/13_demanda_poblacion.md`). Ver `docs/15_correcciones_ga_fase1.md`.
+
 ## Qué hace
 Centraliza todos los parámetros operativos, salariales y de ejecución del proyecto
 en un único diccionario `CONFIG`, igual en espíritu al `config.py` original.

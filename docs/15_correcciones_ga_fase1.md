@@ -1,5 +1,9 @@
 # Correcciones del algoritmo genético — fase 1
 
+**Entregado** como correcciones 4 a 7 del informe integrado (26 oct): H1 →
+corrección 4, H3 → 5, H6 → 6, H13 → 7. El pseudocódigo está en la sección 5 del
+informe.
+
 Atiende los hallazgos H1, H3, H6 y H13 del informe de observaciones. Pruebas sin
 conexión: `python tests\test_correcciones_ga.py` (10 pruebas). Comparación con el
 grafo común: `python -X utf8 tests\test_reparacion_grafo_real.py`.

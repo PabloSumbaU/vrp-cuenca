@@ -1,5 +1,7 @@
 # Paso 4 (v3) — Compactación corregida (`src/compactacion.py`)
 
+**Entregado** como corrección 3 del informe integrado (26 oct).
+
 Corrige parte del hallazgo **H10** (velocidad) y dos defectos no documentados
 antes. Las reglas de compactación no cambian. Con
 `compactar(..., exigir_destino_cliente=False)` se reproduce la v2 exactamente

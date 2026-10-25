@@ -1,60 +1,64 @@
 # Guía del código — cómo funciona el proyecto por dentro
 
-> **Versión descrita: commit `0da275f` (programa heredado migrado, antes de las
-> correcciones del punto 3).** Las secciones 3.3 (demanda), 3.4 (compactación),
-> 4.4 (reparación) y 4.5 (evaluación) cambiaron; ver `docs/13`, `docs/14`,
-> `docs/15` y `docs/CORRECCIONES_PUNTO3.md`. Actualización completa pendiente.
+> **Versión descrita: el código corregido entregado el 26 de octubre** (las siete
+> correcciones del informe integrado, `informes/informe_19oct.tex`). La versión
+> anterior a las correcciones es el commit `0da275f`; donde algo cambió, se indica
+> cómo era antes. El pseudocódigo formal está en la sección 5 del informe.
 
 Esta guía explica qué hace cada pieza del código y cómo se conectan, con
-referencias a las líneas reales (`archivo.py:línea`). Está pensada para leerse
-con el código abierto al lado.
-
-Los números de línea corresponden al commit en el que se escribió esta guía;
-si el código cambia, pueden moverse un poco.
+referencias a las líneas reales (`archivo.py:línea`). Está pensada para leerse con
+el código abierto al lado. Si el código cambia, los números de línea pueden moverse.
 
 ---
 
 ## 1. El problema en una frase
 
-Tenemos miles de puntos donde hay basura (los **clientes**), un **garaje** de
-donde salen los camiones y un **relleno** (Pichacay) donde se descarga. Queremos
-decidir **qué camión visita qué clientes y en qué orden** para recorrer la menor
-distancia posible, respetando:
+Tenemos miles de puntos donde hay basura (los **clientes**), un **garaje** de donde
+salen los camiones y un **relleno** (Pichacay) donde se descarga. Queremos decidir
+**qué camión visita qué clientes y en qué orden**, respetando:
 
 - **Capacidad**: un camión carga como máximo `MAX_CAPACITY` toneladas
   (`src/config.py:16`). Si se llena, va al relleno a descargar y puede volver.
 - **Jornada**: un camión trabaja como máximo `MAX_SHIFT_TIME` horas
-  (`src/config.py:17`), incluyendo el regreso al garaje.
+  (`src/config.py:17`), incluido el viaje al relleno y el regreso al garaje.
+- **Flota**: como máximo `MAX_TRUCKS = 28` camiones (`src/config.py:18`).
 - **Sentido de las calles**: el grafo es dirigido; no se puede ir contra una vía.
 
-Esto es una variante del **problema de ruteo de vehículos** (VRP). Es demasiado
-grande para resolverlo de forma exacta, así que se usa un **algoritmo genético**
-(GA): una búsqueda que imita la evolución para encontrar soluciones buenas,
-aunque no necesariamente la óptima.
+Es una variante del **problema de ruteo de vehículos con capacidad** (VRP),
+demasiado grande para resolverla de forma exacta, así que se usa un **algoritmo
+genético** (GA): una búsqueda que imita la evolución para encontrar soluciones
+buenas, aunque no necesariamente la óptima.
 
 ---
 
 ## 2. El flujo completo
 
 ```
-recorte.py          grafo de toda la ciudad  ->  grafo de la zona urbana
-                    (etiqueta nodos: cliente / transito / estacion / relleno)
+recorte.py          grafo de toda la ciudad  ->  grafo común de la zona urbana
+                    (se corre una vez; etiqueta cliente / transito / estacion / relleno
+                     y la parroquia de cada cliente)
       |
-accesibilidad.py    marca 'no_accesible' a clientes sin ruta ida y vuelta
+demanda.py          kg/día de cada cliente: población + establecimientos
       |
-pipeline_demanda.py asigna kg/día a cada cliente (según POIs de OSM)
+compactacion.py     agrupa clientes que se atienden en la misma parada;
+                    divide los que superan la capacidad del camión
       |
-compactacion.py     fusiona clientes muy cercanos  ->  menos clientes
-      |
-vrp_problem.py      calcula distancias y caminos entre todos los puntos
+vrp_problem.py      distancias y caminos entre todos los puntos de interés
       |
 main.py             población inicial  ->  bucle evolutivo  ->  mejor solución
+      |                                    (guardada cada 50 generaciones)
+compactacion.py     verifica que la mejor solución cubra todos los puntos
       |
 metrics.py / exporters.py   reportes en consola, mapas, capas GIS
 ```
 
-Los pasos 1 a 5 son **preparación de datos** (se hacen una vez). El paso de
-`main.py` es la **optimización** (donde se va casi todo el tiempo de cómputo).
+`main.py` empieza en la demanda: el grafo común ya viene recortado. La
+verificación de accesibilidad (`accesibilidad.py`) es opcional
+(`--check-accesibilidad`), porque el recorte la garantiza.
+
+Con `main.py --demanda heredada` se usan el reparto de demanda y la compactación del
+programa anterior (`pipeline_demanda.py` y `compactar(..., exigir_destino_cliente=False)`,
+sin entrega dividida), para comparar con los mismos datos (`main.py:120-144`).
 
 ---
 
@@ -63,62 +67,99 @@ Los pasos 1 a 5 son **preparación de datos** (se hacen una vez). El paso de
 ### 3.1 `recorte.py` — de la ciudad a la zona urbana
 
 Toma el grafo vial completo y se queda con los nodos dentro del límite urbano
-oficial, más el camino Garaje↔Relleno (que sale de la zona). Detalles:
+oficial (capa `ide:limites_parroquias_urbanas` del GAD), más el camino
+garaje↔relleno, que sale de la zona.
 
-- `_cargar_poligono` une todas las parroquias en un solo polígono y le añade un
+- `_cargar_poligono` (`:36`) une las 15 parroquias en un polígono y le añade un
   margen de 10 m para no perder calles que corren justo sobre el límite.
-- Tras recortar, se queda solo con la **componente fuertemente conexa** que
-  contiene al garaje: el conjunto de nodos desde los que se puede ir a cualquier
-  otro y volver. Así no quedan "islas" de calles inalcanzables.
-- Cada nodo queda con `tipo_nodo` y, si se activa `campo_parroquia`, con su
-  parroquia (útil para sectorizar después).
+- Tras recortar, se queda con la **componente fuertemente conexa** que contiene al
+  garaje (`:141-142`): desde cualquier nodo se puede ir a cualquier otro y volver.
+  Así no quedan islas de calles inalcanzables (se descartaron 58 nodos).
+- `_asignar_parroquia` (`:72`) guarda la parroquia de cada cliente; la usa la
+  demanda y servirá para sectorizar.
 
-### 3.2 `accesibilidad.py` — ¿se puede llegar y salir?
+Resultado: el grafo común, 10,652 nodos y 10,586 clientes
+(`docs/GRAFO_URBANO_CUENCA.md`).
 
-Para cada cliente comprueba que exista ruta Garaje→Cliente y Cliente→Relleno
-(`src/accesibilidad.py:28`). Los que fallan pasan a `tipo_nodo='no_accesible'`.
+### 3.2 `demanda.py` — cuánta basura genera cada punto
 
-Con el recorte nuevo este paso debería excluir **0** clientes, porque la
-componente fuertemente conexa ya lo garantiza. Si excluye alguno, hay que
-investigar.
+`calcular_demanda_poblacion` (`:149`) separa la basura domiciliaria de la no
+domiciliaria. Todos los datos de entrada están, con su fuente, en
+`src/parametros_demanda.py`. Metodología completa: `docs/13_demanda_poblacion.md`.
 
-### 3.3 `pipeline_demanda.py` — cuánta basura genera cada punto
+1. **Domiciliaria** (`:166-179`).
+   - Población urbana: 596,101 hab del cantón (censo 2022,
+     `parametros_demanda.py:15`) × 60.64 % urbano = 361,476 hab.
+   - Se reparte entre las 15 parroquias en proporción a *densidad × área*
+     (`poblacion_por_parroquia`, `:58`). La densidad (`parametros_demanda.py:27`)
+     solo da la proporción, no la población absoluta.
+   - Dentro de cada parroquia, en proporción a la **longitud de calle que cubre cada
+     nodo**: la mitad de cada tramo que llega a él, contando una sola vez la ida y la
+     vuelta (`longitud_cubierta`, `:74`).
+   - Por la generación per cápita: 0.576 kg/hab/día (EMAC). Total: 208.2 t/día.
+2. **No domiciliaria** (`:190-225`). Se descargan de OpenStreetMap los
+   establecimientos dentro del límite (`descargar_pois`, `:121`), se clasifican
+   (`clasificar_poi`, `:97`) y cada uno suma su tasa en kg/día
+   (`PESOS_NO_DOMICILIARIOS`) al **cliente** más cercano, nunca a un nodo de tránsito,
+   al garaje ni al relleno. Un mercado es grande si su polígono mide al menos
+   2,000 m² (`parametros_demanda.py:89`).
+3. **Días acumulados** (`:232-234`). Con `--dias-acumulados 2` o `3` (una visita
+   recoge 2 o 3 días de basura) se multiplica la demanda, excepto la de los grandes
+   generadores (mercados, centros educativos), que tienen servicio diario aparte.
+4. **Validaciones** (`:237-243`): el programa se detiene si alguna demanda es ≤ 0 o si
+   los totales no cuadran; antes (`:159-171`) exige que todo cliente tenga parroquia y
+   longitud de calle.
 
-La idea es repartir una meta total de basura (`MAX_BASURA_SUBGRAFO`, hoy 60 t)
-entre todos los clientes según qué hay cerca de cada uno:
+Resultado con un día de generación: **318.4 t/día**, 65 % domiciliaria, 25 % en los
+22 mercados, mínimo 0.14 kg por punto.
 
-1. Cada cliente empieza con **peso 1.0** (`:116`).
-2. Se descargan de OpenStreetMap los establecimientos (POIs) de la zona:
-   restaurantes, bares, mercados, escuelas, hoteles, tiendas (`TAGS_POI`, `:29`).
-3. Cada POI se asigna al cliente más cercano y le **suma** un peso según su tipo
-   (`PESOS_RESIDUO`, `:23`): un mercado grande suma 7,208.96; un restaurante, 8.5.
-4. Al final, la meta total se reparte en proporción a esos pesos, con un ±5% de
-   ruido aleatorio (`:155-158`). Ningún cliente queda con menos de 1 kg.
+**Antes** (`pipeline_demanda.py`, solo modo heredado): se repartía una meta fija de
+60 t en proporción a pesos (1 por nodo + peso por establecimiento), con ±5 % de ruido
+y un mínimo de 1 kg cuyo exceso se restaba al nodo de mayor demanda. Resultado: 81 %
+de la basura en 22 mercados y un nodo con −1,711.79 kg (H2 del informe).
 
-### 3.4 `compactacion.py` — menos clientes, mismo problema
+### 3.3 `compactacion.py` — menos clientes, mismo problema
 
-Miles de clientes hacen el problema muy lento. La compactación junta clientes que
-en la práctica se atienden en la misma parada:
+`compactar` (`:147`) junta los clientes que el camión atiende en la misma parada; la
+demanda del grupo se suma en un nodo representante (`:182`). Reglas:
 
-- **Callejones sin salida** (`identificar_callejones`, `:29`): si a un nodo solo se
-  entra y sale por el mismo vecino, se fusiona con ese vecino, siguiendo la cadena
-  hasta la primera intersección real.
-- **Misma calle, muy cerca** (`identificar_lados_calle`, `:114`): dos clientes con
-  el mismo nombre de calle y a ≤80 m en **ambos sentidos** se fusionan.
+- **Callejones sin salida** (`identificar_callejones`, `:40`): si a un nodo solo se
+  entra y se sale por el mismo vecino (o es fuente o sumidero), se atiende desde la
+  primera intersección real de la cadena. Si esa intersección no es un cliente
+  (tránsito, garaje o relleno), el callejón queda como su propio punto (`:72-74`).
+- **Misma calle, muy cerca** (`identificar_lados_calle`, `:102`): dos clientes con el
+  mismo nombre de calle y a ≤ 80 m por la red **en ambos sentidos** se fusionan. Se
+  hace **una búsqueda acotada a 80 m por punto** (`:115-117`) y se fusionan los pares
+  que se alcanzan mutuamente (`:138-139`). **Antes** eran dos Dijkstra completos por
+  par: mismo resultado, 22.8 min frente a 0.7 s.
 
-La demanda de los clientes fusionados se suma en un nodo representante
-(`:202-205`). La basura total no cambia; solo cambia en cuántos puntos se reparte.
+Resultado: 10,586 → **4,511** clientes.
 
-### 3.5 `vrp_problem.py` — la tabla de distancias
+Después se aplican:
 
-`VRPSystem` precalcula, con el algoritmo de Dijkstra, la distancia más corta desde
-cada punto de interés (clientes, garaje, relleno) hacia todos los nodos del grafo
-(`:60-62`). Después ofrece dos consultas rápidas que usa todo el resto:
+- **Entrega dividida** (`dividir_demandas_grandes`, `:198`): un punto con demanda
+  d mayor que la capacidad Q se reemplaza por k = ⌈d/Q⌉ clientes de d/k en el mismo
+  lugar. Cada cliente extra es un nodo virtual unido al real por dos aristas de
+  longitud 0, así que el resto del programa no cambia. **Antes**, la evaluación
+  cargaba ese punto en un camión nuevo aunque superara la capacidad, sin aviso.
+- **Cobertura** (`validar_cobertura`, `:240`): al final de `main.py` (`:225`) se
+  comprueba que cada uno de los 10,586 puntos originales quede cubierto; un cliente
+  virtual cuenta como visita a su nodo real.
 
-- `get_dist_km(u, v)` (`:68`): distancia en km de `u` a `v` por la red.
-- `get_path(u, v)` (`:76`): la lista de nodos por los que pasa ese camino. La
-  reconstruye hacia atrás con la matriz de **predecesores** (para cada nodo, de
-  qué nodo se llegó a él en el camino más corto).
+### 3.4 `vrp_problem.py` — la tabla de distancias
+
+`VRPSystem` convierte la demanda a toneladas (`:29-32`) y precalcula, con Dijkstra
+(scipy), la distancia más corta desde cada punto de interés (clientes, garaje,
+relleno) hacia todos los nodos del grafo, junto con la matriz de **predecesores**
+(`:67-70`). Ofrece dos consultas que usa todo el resto:
+
+- `get_dist_km(u, v)` (`:78`): distancia en km de `u` a `v` por la red.
+- `get_path(u, v)` (`:86`): la lista de nodos del camino, reconstruida hacia atrás
+  con los predecesores (para cada nodo, desde qué nodo se llegó a él).
+
+Si dos aristas unen los mismos nodos en el mismo sentido, se usa la más corta
+(`:52-63`); la estructura dispersa de scipy sumaba sus longitudes (66 casos en el
+grafo). Si el garaje y el relleno no están conectados, el programa se detiene.
 
 ---
 
@@ -128,175 +169,174 @@ cada punto de interés (clientes, garaje, relleno) hacia todos los nodos del gra
 
 | Término | Qué es en este código |
 |---|---|
-| **Cromosoma / individuo** | Una lista con **todos los clientes en un orden**. Ejemplo: `[A, C, B, D, ...]`. No dice explícitamente qué camión hace qué. |
+| **Cromosoma / individuo** | Una lista con **todos los clientes en un orden**. No dice explícitamente qué camión hace qué. |
 | **Decodificar** | Convertir esa lista en rutas de camiones. Lo hace `evaluate_chromosome`. |
-| **Fitness (aptitud)** | Puntaje de un cromosoma. Aquí, **menor es mejor**: km recorridos + penalizaciones. |
-| **Población** | El conjunto de cromosomas en cada generación (`--population`, por defecto 20). |
-| **Generación** | Una vuelta del bucle: evaluar, seleccionar, cruzar, mutar. |
+| **Aptitud (fitness)** | Puntaje de un cromosoma. **Menor es mejor**: km + penalizaciones. |
+| **Población** | El conjunto de cromosomas en cada generación (`--population`). |
+| **Generación** | Una vuelta del bucle: reparar, evaluar, seleccionar, cruzar, mutar. |
 | **Élite** | Los mejores de una generación, que pasan intactos a la siguiente. |
 | **Cruce** | Combinar dos padres en un hijo. |
 | **Mutación** | Un cambio pequeño al azar en un individuo. |
-| **Reparación** | Corregir un cromosoma antes de evaluarlo (ver 4.4). |
-| **Deadheading** | Pasar por un cliente sin recogerlo (ver 4.5). |
+| **Reparación** | Reordenar un cromosoma antes de evaluarlo (ver 4.4). |
+| **Deadheading** | Pasar por delante de un cliente aún no visitado sin recogerlo (ver 4.5). |
 
-### 4.2 El bucle principal (`main.py:131-151`)
+Todos los parámetros están en `src/config.py`; al iniciar, `main.py` imprime los
+efectivos (`:165-169`).
+
+### 4.2 El bucle principal (`main.py:188-219`)
 
 En cada generación:
 
-1. **Reparar y evaluar** cada individuo de la población (`:134-135`).
-2. **Ordenar** por fitness (`:141`).
-3. **Élite**: los 10 mejores pasan tal cual (`:142-143`).
-4. **Rellenar** el resto de la población con hijos: se eligen dos padres al azar
-   entre los 30 mejores (`:146-147`), se cruzan (`:148`) y el hijo recibe **una**
-   de las dos mutaciones, 50% cada una (`:149`).
-5. Se guarda la mejor solución vista hasta el momento (`:137-139`).
+1. **Reparar y evaluar** cada individuo (`:190-193`) y guardar la mejor solución
+   vista (`:194-196`).
+2. **Ordenar** por aptitud (`:198`).
+3. **Élite**: los `n_elite` mejores pasan tal cual (`:199-200`).
+4. **Rellenar** el resto con hijos: dos padres al azar entre los `n_padres` mejores
+   (`:203-204`), cruce (`:205-206`) y, con probabilidad `MUTATION_PROBABILITY`, una
+   de las dos mutaciones, 50 % cada una (`:207-209`).
+5. Cada `CHECKPOINT_EVERY = 50` generaciones y al final, guardar la mejor solución
+   en `resultados/mejor_solucion_seed<semilla>.json` (`:213-214`); se escribe en un
+   archivo temporal y se renombra, para que una interrupción no lo deje a medias.
 
-### 4.3 La población inicial (`main.py:111-123`)
+`n_elite` y `n_padres` son fracciones de la población, 1/6 y 1/2 (`:163-164`): con
+población 60 dan los valores heredados (10 y 30); con 20 dan 3 y 10. **Antes** eran
+10 y 30 fijos, y con población 20 los padres eran toda la población. La probabilidad
+de mutación vale 1.0 para conservar el comportamiento heredado (antes estaba
+declarada en 0.25 pero no se usaba: se mutaba siempre).
 
-Un GA mejora soluciones existentes, así que conviene empezar con algunas buenas:
+`--seed` fija `random` y `numpy` para todo el programa (`:90-92`).
 
-- **5 de Clarke & Wright** (`clarke_wright.py` / `clarke_wright_numba.py`). Una
-  heurística clásica: empieza con un camión por cliente y va uniendo rutas en el
-  orden en que más distancia se ahorra. El ahorro de unir `i` con `j` es
-  `d(garaje,i) + d(j,garaje) − d(i,j)` (`clarke_wright.py:31-34`): lo que te ahorras
-  al no volver al garaje entre ambos. Una es determinista y 4 tienen un 15% de
-  azar (ignoran ahorros al azar) para dar variedad.
-- **40% de Vecino Más Cercano** (`operators_genetic.py:255`): desde el garaje, ir
-  siempre a uno de los clientes más cercanos aún no visitados (con `randomness=0.2`
-  elige al azar entre el 20% más cercano).
-- **El resto, aleatorios** (`create_individual`, `:248`): el orden barajado.
+### 4.3 La población inicial (`main.py:157-181`)
 
-La versión numba de Clarke & Wright da exactamente el mismo resultado que la
-original (validado en `tests/test_cw_numba.py`), pero ~80 veces más rápido.
+- **5 de Clarke & Wright** (`clarke_wright_numba.py:161`). Empieza con una ruta por
+  cliente y une rutas en el orden en que más distancia se ahorra. El ahorro de unir
+  `i` con `j` es `d(garaje,i) + d(j,garaje) − d(i,j)` (`clarke_wright.py:31-34`).
+  Como el grafo es dirigido, se calculan los dos órdenes de cada par y se conserva el
+  de mayor ahorro. Una solución es determinista y 4 ignoran al azar el 15 % de los
+  ahorros. La versión numba da el mismo cromosoma que la original
+  (`tests/test_cw_numba.py`) en 4.7 s frente a ~5 min.
+- **40 % de vecino más cercano** (`operators_genetic.py:358`): desde el garaje, ir a
+  uno de los clientes más cercanos aún no visitados, elegido al azar entre el 20 %
+  más cercano.
+- **El resto, aleatorios** (`create_individual`, `:351`).
 
-### 4.4 `repair_chromosome` — la reparación (`operators_genetic.py:13`)
+### 4.4 `repair_chromosome` — la reparación (`operators_genetic.py:121`)
 
-**Qué intenta hacer.** Recorre el cromosoma simulando al camión. Para ir del
-punto actual al siguiente cliente, mira el camino real por las calles
-(`get_path`, `:50`). Si en ese camino hay clientes que todavía no se visitaron
-(`:53-55`), los **adelanta**: los inserta ahí, porque el camión de todos modos
-pasa por ahí (`:78-82`). Solo inserta si caben en el camión (`:58`) y si no se
-pasa de la jornada (`:73-76`).
+**Idea.** Si el camino hacia el siguiente cliente pasa por la puerta de clientes que
+todavía no se visitaron, se los **adelanta**: el camión los recoge al pasar.
 
-**Ejemplo.** Cromosoma `[A, D, B, C]`. Si el camino de A a D pasa por la puerta
-de B, la reparación produce `[A, B, D, C]`: recoge B al pasar.
+**Ejemplo.** Cromosoma `[A, D, B, C]`. Si el camino de A a D pasa por B, la
+reparación produce `[A, B, D, C]`.
 
-**El defecto conocido (H17).** El reloj `current_time` empieza en 0 (`:30`) y
-nunca se reinicia al empezar un camión nuevo; solo se reinicia la carga
-(`:99-101`). Como el cromosoma completo equivale a ~14 jornadas, después del
-primer ~11% el reloj ya superó las 8 h y la condición de `:75` rechaza todas las
-inserciones. En la práctica, la reparación solo funciona al inicio del cromosoma.
+**Cómo lo hace.** Simula los camiones con su propio reloj y su propia carga. Para
+cada cliente pendiente del cromosoma:
 
-### 4.5 `evaluate_chromosome` — el fitness (`operators_genetic.py:108`)
+1. **Decide de dónde sale el camión** con las mismas reglas que la evaluación
+   (`:152-167`): desde el último cliente si el nuevo cabe en carga y jornada; desde
+   el relleno si falta capacidad pero hay tiempo para descargar y volver; si no,
+   desde el garaje con un camión nuevo (reloj y carga en 0).
+2. **Recorre el camino** desde ese punto y agrega los clientes pendientes que caben
+   en la carga y la jornada **de ese camión** (`:169-186`).
+3. **Atiende al cliente** (`:188-194`).
 
-Recorre el cromosoma **decodificándolo** en camiones. Para cada cliente
-(`:138`):
+Las funciones auxiliares `_velocidad` (`:109`) y `_servicio_h` (`:117`) aplican las
+mismas reglas de tiempo que la evaluación. Así, reparación y evaluación dividen el
+cromosoma en camiones de la misma forma.
 
-1. **Penalización por deadheading** (`:142-147`): por cada cliente no visitado
-   que esté en el camino hacia el siguiente cliente, suma **5,000** al fitness.
-2. **¿Cabe en el camión actual?** (`:171`) Si hay capacidad y tiempo, lo agrega
-   a la ruta y suma la distancia.
-3. **Si no cabe por capacidad pero sí hay tiempo** (`:190-206`): el camión va al
-   relleno, descarga y vuelve a este cliente (viaje intermedio al relleno).
-4. **Si no hay tiempo**: cierra el camión (va al relleno) y **empieza un camión
-   nuevo** desde el garaje (`:208-225`), sumando una penalización de **2,000** por
-   camión extra (`:213`).
+**Antes** (`repair_chromosome_heredado`, `:13`, conservada solo para comparar): un
+único reloj para todo el cromosoma que nunca se reiniciaba al cambiar de camión.
+Pasadas 8 h acumuladas, rechazaba toda inserción, así que solo reparaba el primer
+~11 % del cromosoma (H1 del informe). Con la corrección, sobre Clarke & Wright, los
+eventos bajan de 4,932 a 341 y la distancia un 15 %.
 
-Al final, el último camión va al relleno y vuelve al garaje (`:227-232`).
+### 4.5 `evaluate_chromosome` — la aptitud (`operators_genetic.py:199`)
 
-Así, el fitness es:
+Recorre el cromosoma **decodificándolo** en camiones. Para cada cliente:
+
+1. **Deadheading** (`:236-244`): por cada cliente no visitado en el camino hacia el
+   siguiente, suma `PENALTY_DEADHEADING = 5,000`.
+2. **Velocidad del tramo** (`:246-249`): 50 km/h desde el garaje o el relleno;
+   10 km/h si el siguiente cliente está a ≤ 250 m (recolección); 40 km/h si no. Cada
+   parada dura 10 s + 0.122 s/kg (`:253-254`).
+3. **¿Cabe en el camión?** (`:262-270`): si la carga lo permite y alcanza la jornada
+   para atenderlo, ir al relleno y volver al garaje, se agrega.
+4. **Descarga intermedia** (`:272-300`): si solo falta capacidad, el cliente no
+   supera por sí solo la capacidad y hay tiempo, el camión va al relleno, descarga y
+   vuelve por este cliente.
+5. **Camión nuevo** (`:302-322`): si no, el camión va al relleno, **vuelve al garaje**
+   (`:307`) y sale uno nuevo, con una penalización de `PENALTY_TRUCK = 2,000`.
+
+Al final, el último camión va al relleno y vuelve al garaje (`:324-329`), y cada
+camión por encima de 28 suma `PENALTY_FLEET_EXCESS = 10⁷` (`:331-335`), un valor que
+domina cualquier otro término.
 
 ```
-fitness = km recorridos  +  5,000 × (eventos de deadheading)  +  2,000 × (camiones − 1)
+aptitud = km  +  5,000 × eventos  +  2,000 × (camiones − 1)  +  10⁷ × máx(0, camiones − 28)
 ```
 
-Las velocidades usadas para el tiempo son simplificaciones (`:152-155`): si el
-siguiente cliente está a ≤250 m se usa la velocidad de recolección (10 km/h); si
-está más lejos, 40 km/h; desde el garaje o el relleno, 50 km/h.
+**Antes**: solo el último camión sumaba el regreso al garaje (~18 km de menos por
+camión) y la flota no tenía límite (H3). Ahora los km de la aptitud coinciden
+exactamente con el recorrido calculado ruta por ruta.
 
-**Por qué el fitness es casi todo penalización.** Con ~3,300 km de distancia real
-y ~5,000 eventos de deadheading, las penalizaciones suman ~25 millones contra
-~3,300 de kilómetros. El GA, en la práctica, minimiza eventos, no kilómetros.
+**Limitación vigente (H4, fase 2).** Las penalizaciones no derivan de costos reales.
+Con la reparación corregida ya no son el 99.9 % de la aptitud, pero siguen siendo
+~84 %: en la corrida del 16 de octubre, para quitar ~160 eventos el algoritmo agregó
+8 camiones y ~2,660 km. La siguiente corrección es medir la aptitud en costo.
 
-### 4.6 Cruce: `greedy_subtour_crossover` (`operators_genetic.py:280`)
+### 4.6 Cruce: `greedy_subtour_crossover` (`operators_genetic.py:383`)
 
-1. Elige un cliente al azar del padre 1 como **centro** (`:286`).
-2. Toma los `k` clientes más cercanos a ese centro (`k=30` en `main.py`)
-   (`:289-297`).
-3. El hijo **copia del padre 1 las posiciones de esos clientes** (`:299-302`).
-4. **Rellena los huecos con el resto de clientes en el orden del padre 2**
-   (`:304-310`).
+1. Elige un cliente al azar del padre 1 como **centro**.
+2. Toma los `k` clientes más cercanos a ese centro (`CROSSOVER_K_NEIGHBORS = 30`),
+   midiendo ida + vuelta.
+3. El hijo **copia del padre 1 las posiciones de esos clientes**.
+4. **Rellena los huecos con el resto de clientes en el orden del padre 2**.
 
-Idea: conservar un "barrio" bien ordenado de un padre y heredar el resto del otro.
+Idea: heredar un barrio bien ordenado de un padre y el orden general del otro.
 
 ### 4.7 Mutaciones
 
-- **`mutate`** (`:315`): elige un cliente al azar y lo **intercambia** de posición
-  con uno de sus 15 vecinos más cercanos.
-- **`smart_inversion_mutation`** (`:339`): elige un tramo del cromosoma y lo
-  **invierte** solo si eso acorta la distancia de ese tramo (`:361`). Es un paso
-  del método conocido como 2-opt. Respeta el sentido de las calles, porque recalcula
-  las distancias en el orden inverso (`:358-359`).
+- **`mutate`** (`:418`): elige un cliente al azar y lo **intercambia** con uno de sus
+  15 vecinos más cercanos.
+- **`smart_inversion_mutation`** (`:442`): elige un tramo del cromosoma y lo
+  **invierte** solo si eso acorta la distancia del tramo (`:464`), recalculando las
+  distancias en el sentido inverso porque las calles tienen sentido. Es un paso del
+  método 2-opt.
+
+Ambas, y el cruce, siguen ordenando las distancias a todos los clientes en cada
+llamada para usar solo 15 o 30 (ineficiencia H8, fase 2).
 
 ---
 
 ## 5. Reportes y exportación
 
-- **`metrics.py`**: recalcula para la mejor solución los km de recolección frente
-  a los de traslado, viajes al relleno, combustible, costos y cobertura. Simula
-  el recorrido de nuevo por su cuenta (deuda técnica H12: la misma lógica está
-  repetida en varias funciones).
-- **`exporters.py`**: mapas HTML interactivos (Folium), capas GeoPackage para QGIS
-  y un JSON con las rutas. Solo se ejecuta con `python main.py --export`.
+- **`metrics.py`**: para la mejor solución, km de recolección frente a traslado,
+  viajes al relleno, combustible, costos y cobertura
+  (`print_detailed_solution_analysis`, `:524`; `print_detailed_trips_table`, `:723`).
+  Simula el recorrido de nuevo por su cuenta: la misma lógica está repetida en
+  `detailed_audit` (`:48`), `detailed_trip_audit` (`:194`) y
+  `calculate_detailed_route_metrics` (`:405`) (H12; en la fase 2 se unifica en una sola
+  simulación).
+- **`exporters.py`**: mapas HTML interactivos (Folium), capas GeoPackage para QGIS y
+  un JSON con las rutas. Solo con `python main.py --export`.
+- La salida se reconfigura a UTF-8 al iniciar (`main.py:83-87`); antes el reporte
+  fallaba al redirigirlo a un archivo en Windows.
 
 ---
 
-## 6. Observaciones nuevas al leer el código
+## 6. Pendiente (fase 2)
 
-Estas no estaban en `TODO_MEJORAS.md`. Todas son **de lectura del código**; ninguna
-se ha medido todavía.
+Lo que sigue, en el orden de la sección 6 del informe. Detalle en `TODO_MEJORAS.md`.
 
-1. **Los camiones intermedios no cuentan el regreso al garaje.** Al cerrar un
-   camión (`operators_genetic.py:209-213`) se suma el viaje al relleno, pero no
-   el regreso relleno→garaje; solo el último camión lo suma (`:230-231`). Cada
-   camión extra subestima ~17.8 km. Sí se respeta en el chequeo de tiempo, así que
-   no genera rutas imposibles, solo un kilometraje reportado menor.
-2. **Clarke & Wright pierde su estructura de rutas.** Construye rutas
-   respetando solo capacidad (`clarke_wright.py:77`), las concatena en una sola
-   lista (`:84-87`) y luego `evaluate` vuelve a partirlas en camiones a su manera.
-   Las rutas que Clarke & Wright armó no tienen por qué ser las que salen
-   evaluadas.
-3. **Dos categorías de demanda casi nunca se usan.** `_clasificar_poi` asigna
-   `universidad` y `hogar_urbano` (`pipeline_demanda.py:64-65`, `:75-76`), pero
-   `TAGS_POI` (`:29-34`) no descarga ni `amenity=university` ni
-   `building=house/residential`. Solo se activan de rebote, si un POI descargado
-   por otra etiqueta trae también esa (en la corrida con el límite oficial:
-   `hogar_urbano` = 4 de 5,939 POIs). (Igual que `mercado_pequeno`, ya documentado.)
-4. **La paralelización de `accesibilidad.py` no acelera.** Usa hilos
-   (`ThreadPoolExecutor`), pero el cálculo es Python puro, y por el GIL de Python
-   los hilos no corren cálculo en paralelo. Con el recorte nuevo el paso además
-   debería ser redundante.
-5. **`compactacion.py` puede ser lento sin necesidad.** Para cada par de clientes
-   en la misma calle calcula un Dijkstra completo (`:106`) para luego solo
-   preguntar si la distancia es ≤80 m. Un Dijkstra con límite de 80 m daría el
-   mismo resultado mucho más rápido.
-6. **El destino de una fusión podría no ser un cliente.** En
-   `identificar_callejones` (`:46-51`) el "padre" de un callejón es su vecino, sea
-   del tipo que sea. Si ese vecino es un nodo de tránsito o el garaje, la demanda
-   se trasladaría a un nodo que no es cliente. Probablemente es raro, pero conviene
-   comprobarlo con los datos reales.
-7. **La demanda está dominada por 22 mercados.** Calculado con los conteos de la
-   corrida del límite oficial (10,586 clientes, 60 t): la suma de pesos es
-   ~195,600, de la cual 22 × 7,208.96 = ~158,600 (**81%**) son mercados. Es decir,
-   ~48.6 t de 60 t van a 22 nodos (~2.2 t cada uno) y todo lo residencial recibe
-   ~5%. La causa: el peso base de 1.0 es **por nodo**, no por hogar, mientras que
-   el peso de un mercado es por establecimiento. Todo `amenity=marketplace` cuenta
-   como "mercado grande".
-8. **El piso de 1 kg descuadra el total y lo corrige un solo nodo.** Con ese
-   reparto, un nodo de peso 1 recibiría ~0.31 kg, pero el piso lo sube a 1 kg
-   (`pipeline_demanda.py:158`). La suma excede la meta en varias toneladas, y la
-   diferencia se resta entera al nodo de mayor demanda (`:160-161`). Por eso el
-   total impreso cuadra exacto, pero ese nodo podría quedar con demanda muy baja o
-   incluso **negativa**. **Confirmado** con el límite oficial: demanda mínima
-   −1,711.79 kg, y 9,293 de 10,586 clientes (88%) en el piso de 1 kg. Registrado
-   como H18 en `TODO_MEJORAS.md`.
+1. **Aptitud en costo** (H4): combustible, tripulación por camión usado y
+   mantenimiento; emisiones derivadas del combustible.
+2. **Partición óptima (*split*)** (H1, H5): decodificar la permutación con
+   programación dinámica; la reparación deja de ser necesaria y las rutas de Clarke &
+   Wright se evalúan tal como se construyeron (hoy Clarke & Wright corta solo por
+   capacidad, `clarke_wright.py:77`, concatena las rutas, `:84-87`, y la evaluación
+   las vuelve a cortar con su propio criterio).
+3. **Simulación única** del camión para evaluación y reportes (H12).
+4. **Rendimiento** (H7–H9): `get_path` reconstruye cada camino en Python; la élite
+   se repara y evalúa de nuevo cada generación; el vecino más cercano ocupa casi
+   toda la población inicial.
+5. **Datos por confirmar**: tasa de los mercados, capacidad real del camión, turnos
+   y escenario de operación.

@@ -1,5 +1,9 @@
 # Paso 5 — VRPSystem (`src/vrp_problem.py`)
 
+> **Vigencia (26 oct).** Corrección posterior: cuando dos aristas unen los mismos
+> nodos en el mismo sentido, `csr_matrix` sumaba sus longitudes; ahora se usa la más
+> corta (66 casos en el grafo común). Ver `14_compactacion_v3.md`, sección 6.
+
 ## Qué hace
 Construye la matriz de distancias y caminos físicos entre garage, relleno y clientes
 compactados, usada por el resto del algoritmo (Clarke & Wright, operadores

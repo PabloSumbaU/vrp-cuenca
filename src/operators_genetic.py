@@ -198,7 +198,9 @@ def repair_chromosome(chromosome, system):
 
 def evaluate_chromosome(chromosome, system):
     """
-    Función de Evaluación del Cromosoma (Fitness / Aptitud). Lógica sin cambios.
+    Función de Evaluación del Cromosoma (Fitness / Aptitud). Misma lógica que la
+    heredada salvo la corrección H3: cada camión que se cierra suma su regreso al
+    garaje, y cada camión por encima de MAX_TRUCKS suma PENALTY_FLEET_EXCESS.
     """
     routes = []
     current_route = []

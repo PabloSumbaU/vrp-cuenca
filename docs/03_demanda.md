@@ -1,5 +1,13 @@
 # Paso 3 — Distribución de demanda (`src/pipeline_demanda.py`)
 
+> **Reemplazado (26 oct).** Este reparto heredado tenía los defectos del hallazgo H2
+> del informe (meta arbitraria de 60 t, 81 % de la basura en 22 mercados, un nodo con
+> −1,711.79 kg). El programa usa ahora el modelo por población (`src/demanda.py`,
+> `docs/13_demanda_poblacion.md`, corrección 2 del informe). Este módulo se conserva
+> solo para `main.py --demanda heredada`. Los pendientes de abajo quedaron resueltos
+> en el modelo nuevo: dato real de la EMAC, mercados grandes y pequeños, y
+> accesibilidad (garantizada por el recorte).
+
 ## Qué hace
 Asigna a cada nodo-cliente una demanda de basura (kg/día), repartiendo
 proporcionalmente una meta total (`CONFIG['MAX_BASURA_SUBGRAFO']`) según el tipo de

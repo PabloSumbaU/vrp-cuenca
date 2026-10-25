@@ -1,8 +1,22 @@
 # Registro de correcciones (punto 3)
 
-Base para el informe del punto 3. Cada corrección indica el hallazgo del informe de
-observaciones (H1–H13) que atiende, qué cambió, por qué y cómo se validó.
-Estado: **hecho** (código + prueba), **por validar en el grafo real**, o **pendiente**.
+Base del informe del punto 3, **entregado el 26 de octubre** (informe integrado,
+`informes/informe_19oct.tex`, secciones 4 y 5). Cada corrección indica el hallazgo
+del informe de observaciones (H1–H13) que atiende, qué cambió, por qué y cómo se
+validó. Estado: **hecho** (código + prueba), **por validar en el grafo real**, o
+**pendiente**.
+
+En el informe, estas entradas se agruparon en siete correcciones:
+
+| Informe | Entradas de este registro | Hallazgos |
+|---|---|---|
+| Corrección 1: migración y estructura | C7, C9, C10, C11, C12 | H7, H9, H11, H12, H13 |
+| Corrección 2: demanda por población | C1, C2 | H2 |
+| Corrección 3: compactación y entrega dividida | C3, C4, C5, C6, C8 | H10 |
+| Corrección 4: reparación por camión | C13 | H1 |
+| Corrección 5: flota limitada y regreso al garaje | C14 | H3 |
+| Corrección 6: parámetros y selección | C15 | H6 |
+| Corrección 7: robustez de la ejecución | C16 | H13 |
 
 | # | Hallazgo | Corrección | Archivo | Validación | Estado |
 |---|---|---|---|---|---|

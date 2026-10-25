@@ -1,9 +1,15 @@
 # Paso 8 — `main.py` (orquestador final)
 
+> **Vigencia (26 oct).** Las secciones "Cómo usarlo" y "Tiempo" están al día con el
+> programa corregido. El resto describe la migración: después, la élite y los padres
+> pasaron a ser fracciones de la población (corrección 6), y se agregaron la
+> demanda por población, la entrega dividida, los puntos de control, la semilla
+> única, la salida UTF-8 y la verificación de cobertura (correcciones 2, 3 y 7).
+
 ## Qué hace
 Ensambla todos los pasos ya migrados y probados por separado en `tests/`:
-accesibilidad → demanda → compactación → `VRPSystem` → bucle genético → reportes →
-(opcional) exportación de mapas y capas GIS.
+demanda → compactación → `VRPSystem` → bucle genético → cobertura → reportes →
+(opcional) exportación de mapas y capas GIS. La accesibilidad es opcional.
 
 ## Diferencias respecto al original
 - **Sin consola interactiva** (hallazgo H14): se reemplazó
@@ -31,25 +37,42 @@ accesibilidad → demanda → compactación → `VRPSystem` → bucle genético 
 
 ```powershell
 # Prueba rápida (población/generaciones chicas, sin exportar mapas)
-python main.py --population 20 --generations 30
+python -X utf8 main.py --population 20 --generations 30
 
 # Corrida real completa, con exportación de mapas al final
-python main.py --population 60 --generations 2500 --export
+python -X utf8 main.py --population 60 --generations 2500 --export
+
+# Programa anterior (demanda de 60 t y compactación v2), para comparar
+python -X utf8 main.py --demanda heredada
+
+# Escenario de un día real de recolección: cada visita recoge 2 días de basura
+python -X utf8 main.py --dias-acumulados 2
 
 # Verificar además la accesibilidad de cada cliente (opcional, redundante con recorte.py)
-python main.py --population 20 --generations 30 --check-accesibilidad
+python -X utf8 main.py --population 20 --generations 30 --check-accesibilidad
 ```
 
-## Advertencia de tiempo (importante, con datos reales ya medidos)
-Con la zona urbana completa (4,799 clientes tras compactar), el mini-GA de prueba
-(`tests/test_mini_ga.py`) midió **~10.4 segundos por generación** con población 40.
-Una corrida completa con los parámetros de producción (población 60, 2,500
-generaciones) se proyecta en **~14 horas**. Antes de lanzar una corrida de
-producción completa, revisar las mejoras de rendimiento identificadas (uso de
-`numba` en las funciones calientes, y la mejora pendiente al operador de mutación
-para que ataque directamente la penalización de deadheading -- ver conversación y
-sección de mejoras del informe). Para pruebas de desarrollo, usar
-`--generations` chico (30-100) y `--population` chico (20-40).
+| Argumento | Por defecto | Qué hace |
+|---|---|---|
+| `--population`, `--generations` | 20, 50 (`config.py`) | Tamaño del GA |
+| `--seed` | 42 | Fija `random` y `numpy` |
+| `--demanda` | `poblacion` | `poblacion` (modelo nuevo) o `heredada` |
+| `--dias-acumulados` | 1 | Días de basura por visita (solo modelo por población) |
+| `--check-accesibilidad` | no | Chequeo opcional |
+| `--export` | no | Mapas HTML, GeoPackage y JSON al final |
+
+La mejor solución se guarda cada 50 generaciones y al final en
+`resultados/mejor_solucion_seed<semilla>.json`. En PowerShell 5, para que un
+archivo redirigido con `>` conserve los acentos, ejecutar antes
+`[Console]::OutputEncoding = [Text.Encoding]::UTF8`.
+
+## Tiempo (programa corregido, 16 oct)
+Con el grafo común (4,511 clientes) y población 20, 30 generaciones: **13.7 min** en
+total. La preparación de datos toma 0.3 min (antes 23.1); la población inicial,
+8.5 min (casi todo vecino más cercano en Python); cada generación, ~9.7 s. Una
+corrida con población 60 y 2,500 generaciones sigue llevando muchas horas: las
+mejoras de rendimiento son parte de la fase 2 (`TODO_MEJORAS.md`, Bloque B). Para
+pruebas, usar `--generations` 30–100 y `--population` 20–40.
 
 ## Checkpoint sugerido
 Correr `python main.py --population 20 --generations 30` (sin `--export`) de punta a

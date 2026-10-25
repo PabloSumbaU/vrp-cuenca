@@ -1,5 +1,10 @@
 # Paso 4 — Compactación (`src/compactacion.py`) — v2, corregida
 
+> **Reemplazado por la v3** (`14_compactacion_v3.md`, corrección 3 del informe):
+> mismas reglas y mismo resultado (10,586 → 4,511), con búsqueda acotada (0.7 s
+> frente a 22.8 min), destino válido de callejones y entrega dividida. La v2 se
+> reproduce con `compactar(..., exigir_destino_cliente=False)`.
+
 ## Corrección importante sobre esta versión
 Las primeras dos versiones de este paso fueron una **reconstrucción a ciegas**,
 basada solo en la descripción de `explicacion_codigo.md`, por un error: se asumió

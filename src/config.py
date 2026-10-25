@@ -68,8 +68,11 @@ CONFIG = {
     'SALARY_COLLECTOR': 665.0,
     'SALARY_DRIVER': 801.0,
 
-    # --- Meta de basura diaria ---
-    'MAX_BASURA_SUBGRAFO': 60.0,   # toneladas/día, PROVISIONAL
+    # --- Meta de basura del reparto heredado ---
+    # Solo la usa `main.py --demanda heredada` (pipeline_demanda.py), para comparar
+    # con el programa anterior. Por defecto la demanda se calcula por población
+    # (src/demanda.py, docs/13_demanda_poblacion.md: 318.4 t/día).
+    'MAX_BASURA_SUBGRAFO': 60.0,   # toneladas/día, valor heredado
 }
 
 

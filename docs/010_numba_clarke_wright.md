@@ -1,5 +1,8 @@
 # Bloque B — Aceleración de Clarke & Wright con numba (`src/clarke_wright_numba.py`)
 
+> **Integrado** en `main.py` y entregado como parte de la corrección 1 del informe.
+> Las mediciones son de la instancia preliminar (polígono de OSM, 4,799 clientes).
+
 ## Estado
 - **VALIDADO con datos reales** (`tests/test_cw_numba.py`): cromosoma IDÉNTICO al
   original con `randomness=0.0` en n=300 y n=1000, tanto con capacidad limitante (0.4 t)
