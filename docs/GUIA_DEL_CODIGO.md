@@ -380,6 +380,9 @@ llamada para usar solo 15 o 30 (ineficiencia H8, fase 2).
   `detailed_audit` (`:48`), `detailed_trip_audit` (`:194`) y
   `calculate_detailed_route_metrics` (`:405`) (H12; en la fase 2 se unifica en una sola
   simulación).
+- La tabla de viajes (`print_detailed_trips_table`) titula el escenario con la
+  basura que la solución realmente recolecta. Antes mostraba la meta heredada de
+  60 t ("Escenario 60000 kg") aunque la demanda fuera de 318 t.
 - **`exporters.py`**: mapas HTML interactivos (Folium), capas GeoPackage para QGIS y
   un JSON con las rutas. Solo con `python main.py --export`.
 - La salida se reconfigura a UTF-8 al iniciar (`main.py:97-101`); antes el reporte

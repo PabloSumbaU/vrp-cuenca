@@ -178,6 +178,42 @@ Es un grafo sintético en cuadrícula y una corrida corta; la magnitud en el gra
 común puede ser distinta. Falta repetirlo con `main.py --aptitud costo` y
 `--aptitud heredada` sobre la instancia real.
 
+## 5b. Resultados en el grafo común (25 oct)
+
+Corridas del equipo: `main.py --population 20 --generations 30` (semilla 42),
+demanda por población (318.38 t), 4,511 clientes, capacidad 12 t. El costo y el CO2
+se calcularon con los km y camiones de la tabla de viajes del reporte. La corrida
+del 16 de octubre usa los mismos parámetros y datos, con el programa anterior a la
+fase 2 (`CORRECCIONES_PUNTO3.md`).
+
+| Corrida | Aptitud | Decodificación | Camiones | Viajes | Km | CO2 (t) | Costo (USD) |
+|---|---|---|---|---|---|---|---|
+| 16 oct (programa corregido, antes de la fase 2) | heredada | heredada | 26 | — | 6,452.7 | 14.6 | 10,939 |
+| 25 oct, `--aptitud heredada` | heredada | split | 26 | 38 | 6,411.1 | 14.5 | 10,898 |
+| **25 oct, por defecto** | **costo** | **split** | **17** | **30** | **3,320.8** | **7.5** | **6,278** |
+
+**Efecto de la aptitud en costo** (las dos corridas del 25 de octubre; solo
+cambia la aptitud, ambas con el split):
+
+- **Costo −42 %** (10,898 → 6,278 USD), **km −48 %** (6,411 → 3,321), **9 camiones
+  menos** (26 → 17, dentro de la flota de 28), emisiones −48 % (14.5 → 7.5 t CO2).
+- **Lo que hacía mal la aptitud heredada se ve en los camiones.** Con ella, 17 de
+  26 camiones hacen un solo viaje con 5.9 t en promedio (la mitad de la capacidad)
+  y recorren 254 km en ese viaje. Con la aptitud en costo, 7 de 17 camiones hacen
+  un solo viaje y llevan 10.5 t en promedio. La aptitud heredada agregaba camiones
+  casi vacíos para evitar eventos de deadheading.
+- Los km por tonelada recolectada bajan de 20.1 a 10.4.
+
+Se confirma en la instancia real lo observado en el grafo sintético, con un efecto
+mayor (−42 % frente a −32 a −38 %).
+
+**Lo que queda por mejorar**, visible en la misma tabla: los 10 camiones con dos o
+tres viajes recorren 75 km por viaje, pero los 7 de un solo viaje recorren 183 km
+para recoger una carga parecida. Son los camiones del final del cromosoma, donde los
+clientes quedan dispersos por la ciudad. Es un problema de orden, no de corte:
+corresponde a D.4 (operadores más efectivos y orden inicial espacialmente
+coherente) y a corridas más largas (30 generaciones es una corrida de prueba).
+
 ## 6. Limitaciones y pendientes
 
 - **Mantenimiento y rendimiento** son los parámetros menos confiables (sección
@@ -191,8 +227,7 @@ común puede ser distinta. Falta repetirlo con `main.py --aptitud costo` y
   la regla heredada (llenar mientras quepa). Con la aptitud en costo, el siguiente
   paso natural es la partición óptima (*split*, D.5), que corta el cromosoma
   minimizando justamente este costo.
-- **Falta correrlo sobre el grafo común**, con la demanda por población, para
-  confirmar en la instancia real lo observado en el sintético.
+- ~~Falta correrlo sobre el grafo común~~: hecho el 25 de octubre (sección 5b).
 
 ## Fuentes
 

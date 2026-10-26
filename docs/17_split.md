@@ -227,6 +227,25 @@ genéticos aportan poco por sí mismos, lo que conviene revisar (D.4).
 Es un grafo sintético en cuadrícula y una corrida corta; falta repetirlo en el
 grafo común.
 
+## 5b. Grafo común (25 oct)
+
+Corridas del equipo con población 20, 30 generaciones y semilla 42 (detalle en
+`16_aptitud_costo.md`, sección 5b):
+
+| Corrida | Aptitud | Decodificación | Camiones | Viajes | Km | CO2 (t) | Costo (USD) |
+|---|---|---|---|---|---|---|---|
+| 16 oct (programa corregido, antes de la fase 2) | heredada | heredada | 26 | — | 6,452.7 | 14.6 | 10,939 |
+| 25 oct, `--aptitud heredada` | heredada | split | 26 | 38 | 6,411.1 | 14.5 | 10,898 |
+| **25 oct, por defecto** | **costo** | **split** | **17** | **30** | **3,320.8** | **7.5** | **6,278** |
+
+- **Con la aptitud heredada**, pasar del corte heredado al split (16 oct → 25 oct)
+  bajó los km un 0.6 % con los mismos 26 camiones. Con esa aptitud el corte importa
+  poco, porque lo que decide son los eventos de deadheading.
+- **El efecto del split con la aptitud en costo todavía no está aislado en el grafo
+  común**: falta la corrida `main.py --population 20 --generations 30
+  --decodificacion heredada` (aptitud en costo, corte heredado), que se compara
+  directamente con la corrida por defecto.
+
 ## 6. Limitaciones y pendientes
 
 - Las descargas siguen la regla "al llenarse" (sección 2.3).
@@ -234,7 +253,7 @@ grafo común.
   jornadas. Una variante con un índice extra por número de camiones lo haría
   exacto, a costo de multiplicar el cálculo por 28.
 - La reparación usa sus propios cortes (sección 2.6).
-- Falta correrlo sobre el grafo común.
+- Falta aislar su efecto en el grafo común con la aptitud en costo (sección 5b).
 
 ## Fuentes
 
