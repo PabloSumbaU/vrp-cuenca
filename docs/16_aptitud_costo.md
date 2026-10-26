@@ -185,15 +185,18 @@ demanda por población (318.38 t), 4,511 clientes, capacidad 12 t. El costo y el
 se calcularon con los km y camiones de la tabla de viajes del reporte. La corrida
 del 16 de octubre usa los mismos parámetros y datos, con el programa anterior a la
 fase 2 (`CORRECCIONES_PUNTO3.md`).
+Las dos corridas del 25 de octubre se hicieron con la versión de D.3 (commit
+`7566e58`), **anterior al split**: ambas usan la decodificación heredada. Por eso
+aíslan exactamente el efecto de la aptitud.
 
 | Corrida | Aptitud | Decodificación | Camiones | Viajes | Km | CO2 (t) | Costo (USD) |
 |---|---|---|---|---|---|---|---|
 | 16 oct (programa corregido, antes de la fase 2) | heredada | heredada | 26 | — | 6,452.7 | 14.6 | 10,939 |
-| 25 oct, `--aptitud heredada` | heredada | split | 26 | 38 | 6,411.1 | 14.5 | 10,898 |
-| **25 oct, por defecto** | **costo** | **split** | **17** | **30** | **3,320.8** | **7.5** | **6,278** |
+| 25 oct, `--aptitud heredada` | heredada | heredada | 26 | 38 | 6,411.1 | 14.5 | 10,898 |
+| **25 oct, aptitud en costo** | **costo** | **heredada** | **17** | **30** | **3,320.8** | **7.5** | **6,278** |
 
 **Efecto de la aptitud en costo** (las dos corridas del 25 de octubre; solo
-cambia la aptitud, ambas con el split):
+cambia la aptitud, ambas con la decodificación heredada):
 
 - **Costo −42 %** (10,898 → 6,278 USD), **km −48 %** (6,411 → 3,321), **9 camiones
   menos** (26 → 17, dentro de la flota de 28), emisiones −48 % (14.5 → 7.5 t CO2).

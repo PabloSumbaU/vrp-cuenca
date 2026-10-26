@@ -27,7 +27,7 @@ rutas, después la velocidad.
 | Orden | Qué | Bloque |
 |---|---|---|
 | 1 | ~~**Aptitud en costo y emisiones** (H4)~~ **hecho** (`16_aptitud_costo.md`); grafo común: costo −42 % | D.3 |
-| 2 | ~~**Partición óptima del cromosoma** (*split*)~~ **hecho** (`17_split.md`); falta aislar su efecto en el grafo común. Recolección al pasar: la hace la reparación (D.6) | D.5, D.6 |
+| 2 | ~~**Partición óptima del cromosoma** (*split*)~~ **hecho** (`17_split.md`); falta correrlo en el grafo común. Recolección al pasar: la hace la reparación (D.6) | D.5, D.6 |
 | 3 | **Simulación única** del camión (H12) | I |
 | 4 | **Rendimiento** (H7–H9), volviendo a perfilar sobre la instancia final | B, C |
 | 5 | **Comparación** programa anterior vs. corregido con los mismos datos | J |
@@ -114,8 +114,8 @@ camiones y ~2,660 km, y varios camiones salen casi vacíos (el último lleva 0.1
   el óptimo exacto de su modelo (fuerza bruta). En el grafo sintético, dentro del
   GA: costo final 4–8 % menor, 9–12 % menos km y un tercio menos de tiempo por
   generación. `--decodificacion heredada` conserva la anterior.
-  - [ ] Aislar su efecto en el grafo común: falta la corrida
-    `--decodificacion heredada` con la aptitud en costo, para comparar con la de 25 oct.
+  - [ ] Correrlo en el grafo común con la versión actual y comparar con la corrida
+    "aptitud en costo" del 25 oct (versión de D.3, corte heredado).
   - [ ] Optimizar también el lugar de las descargas (programación dinámica anidada;
     ~2 × 10⁸ operaciones por evaluación a escala real, ver `17_split.md`, 2.3).
     Medir primero cuánto se gana en el grafo común.

@@ -3,9 +3,9 @@
 ## Estado al 25 de octubre de 2026 (para retomar)
 
 **Último avance (fase 2):** aptitud en costo (D.3) y partición óptima del
-cromosoma (*split*, D.5) terminadas. En el grafo común (25 oct), frente al programa
-del 16 de octubre: **costo −43 %, km −49 %, 17 camiones en vez de 26**. Falta la
-corrida que aísla el efecto del split. Lo siguiente del plan es la simulación única
+cromosoma (*split*, D.5) terminadas. En el grafo común (25 oct), la aptitud en costo
+dio frente al programa del 16 de octubre **costo −43 %, km −49 %, 17 camiones en
+vez de 26**. El split todavía no se corrió en el grafo común. Lo siguiente del plan es la simulación única
 (Bloque I) y el rendimiento. **D.2 (solución inicial por sectores) queda en
 pausa** hasta decidir el escenario o ver superposición de rutas en el grafo común
 (`docs/TODO_MEJORAS.md`).
@@ -45,8 +45,8 @@ del informe), en este orden:
    minimizando el costo; la reparación se mantiene para recoger al pasar. Es la
    decodificación por defecto; `--decodificacion heredada` conserva la anterior. En
    el grafo sintético: costo final 4–8 % menor y un tercio menos de tiempo por
-   generación. **Falta aislar su efecto en el grafo común** (corrida con
-   `--decodificacion heredada`).
+   generación. **Falta correrlo en el grafo común** (las corridas del 25 de octubre
+   son de la versión anterior, sin el split).
 3. **Simulación única** del camión para evaluación y reportes (H12).
 4. **Rendimiento** (H7–H9): caminos sin reconstruirlos en Python, vecinos
    precalculados, caché de la élite, vecino más cercano vectorizado; después,
@@ -175,16 +175,18 @@ python -X utf8 tests/humo_main_sintetico.py                        # todo el pro
 
 ### Fase 2 en el grafo común (25 oct)
 
-`main.py --population 20 --generations 30`, semilla 42, demanda por población:
+`main.py --population 20 --generations 30`, semilla 42, demanda por población. Las
+corridas del 25 de octubre son de la versión de D.3 (sin el split):
 
 | Corrida | Aptitud | Decodificación | Camiones | Viajes | Km | CO2 (t) | Costo (USD) |
 |---|---|---|---|---|---|---|---|
 | 16 oct (programa corregido, antes de la fase 2) | heredada | heredada | 26 | — | 6,452.7 | 14.6 | 10,939 |
-| 25 oct, `--aptitud heredada` | heredada | split | 26 | 38 | 6,411.1 | 14.5 | 10,898 |
-| **25 oct, por defecto** | **costo** | **split** | **17** | **30** | **3,320.8** | **7.5** | **6,278** |
+| 25 oct, `--aptitud heredada` | heredada | heredada | 26 | 38 | 6,411.1 | 14.5 | 10,898 |
+| **25 oct, aptitud en costo** | **costo** | **heredada** | **17** | **30** | **3,320.8** | **7.5** | **6,278** |
 
-Con la aptitud en costo y el split: **costo −43 %**, **km −49 %** y **9 camiones
-menos** que el programa corregido del 16 de octubre, con cobertura completa.
+Con la aptitud en costo: **costo −43 %**, **km −49 %** y **9 camiones menos** que el
+programa corregido del 16 de octubre, con cobertura completa. El split todavía no
+se corrió en el grafo común.
 Detalle e interpretación: `docs/16_aptitud_costo.md`, sección 5b. Queda un problema
 de orden: 7 camiones de un solo viaje recorren 183 km por viaje, frente a 75 km de
 los demás (D.4).
