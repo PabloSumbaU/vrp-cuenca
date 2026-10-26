@@ -5,7 +5,9 @@
 **Último avance (fase 2):** aptitud en costo (D.3) y partición óptima del
 cromosoma (*split*, D.5) terminadas. En el grafo común (25 oct), la aptitud en costo
 dio frente al programa del 16 de octubre **costo −43 %, km −49 %, 17 camiones en
-vez de 26**. El split todavía no se corrió en el grafo común. Lo siguiente del plan es la simulación única
+vez de 26**. El split, corrido después, cambió poco el costo en el grafo común
+(−0.24 %); lo que hoy limita la solución es el orden de los clientes (D.4): el
+algoritmo genético mejora solo 0.9 % en 50 generaciones. Lo siguiente del plan es la simulación única
 (Bloque I) y el rendimiento. **D.2 (solución inicial por sectores) queda en
 pausa** hasta decidir el escenario o ver superposición de rutas en el grafo común
 (`docs/TODO_MEJORAS.md`).
@@ -45,8 +47,8 @@ del informe), en este orden:
    minimizando el costo; la reparación se mantiene para recoger al pasar. Es la
    decodificación por defecto; `--decodificacion heredada` conserva la anterior. En
    el grafo sintético: costo final 4–8 % menor y un tercio menos de tiempo por
-   generación. **Falta correrlo en el grafo común** (las corridas del 25 de octubre
-   son de la versión anterior, sin el split).
+   generación. En el grafo común (25 oct): −0.24 % de costo a igual número de
+   generaciones, efecto pequeño (`docs/17_split.md`, sección 5b).
 3. **Simulación única** del camión para evaluación y reportes (H12).
 4. **Rendimiento** (H7–H9): caminos sin reconstruirlos en Python, vecinos
    precalculados, caché de la élite, vecino más cercano vectorizado; después,
@@ -185,8 +187,9 @@ corridas del 25 de octubre son de la versión de D.3 (sin el split):
 | **25 oct, aptitud en costo** | **costo** | **heredada** | **17** | **30** | **3,320.8** | **7.5** | **6,278** |
 
 Con la aptitud en costo: **costo −43 %**, **km −49 %** y **9 camiones menos** que el
-programa corregido del 16 de octubre, con cobertura completa. El split todavía no
-se corrió en el grafo común.
+programa corregido del 16 de octubre, con cobertura completa. Con el split
+(versión actual, 50 generaciones): 17 camiones, 3,295.96 km, **6,253.30 USD**,
+7.48 t CO2. El split aporta poco en el grafo real (−0.24 % a igual generación).
 Detalle e interpretación: `docs/16_aptitud_costo.md`, sección 5b. Queda un problema
 de orden: 7 camiones de un solo viaje recorren 183 km por viaje, frente a 75 km de
 los demás (D.4).

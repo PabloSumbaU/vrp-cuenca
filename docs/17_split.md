@@ -241,10 +241,43 @@ no miden todavía el efecto del split.
 | 25 oct, `--aptitud heredada` | heredada | heredada | 26 | 38 | 6,411.1 | 14.5 | 10,898 |
 | **25 oct, aptitud en costo** | **costo** | **heredada** | **17** | **30** | **3,320.8** | **7.5** | **6,278** |
 
-- **Falta la corrida con el split** sobre el grafo común: `main.py --population 20
-  --generations 30` con la versión actual (split por defecto), que se compara
-  directamente con la corrida "aptitud en costo" de la tabla (misma aptitud, corte
-  heredado).
+**Corrida con el split (25 oct, versión actual).** `main.py` con los valores por
+defecto: población 20, **50 generaciones** (no 30), semilla 42. Dos diferencias con
+la corrida "aptitud en costo" de la tabla:
+
+- **La demanda no es idéntica**: 318.9 t frente a 318.4 t. Los establecimientos se
+  volvieron a descargar de OpenStreetMap y cambiaron entre corridas (restaurantes
+  1,585 frente a 1,552; comercios 3,881 frente a 3,717). Ver el pendiente de fijar
+  los establecimientos en un archivo (`TODO_MEJORAS.md`, Bloque A).
+- **Más generaciones**; para comparar se usa la generación 30.
+
+| | Corte heredado (D.3), gen. 29 | Split, gen. 30 | Split, gen. 49 (final) |
+|---|---|---|---|
+| Costo (USD) | 6,278 | 6,262.39 | **6,253.30** |
+| Km | 3,320.8 | 3,305.3 | **3,295.96** |
+| Camiones / viajes | 17 / 30 | 17 / — | **17 / 30** |
+| CO2 (t) | 7.5 | — | 7.48 |
+
+Desglose final: combustible 2,280.07 USD, mantenimiento 929.80, tripulación
+3,043.43; 732.44 gal; 39 eventos; cobertura completa de los 10,586 puntos.
+
+Lectura:
+
+- **En el grafo común, el efecto del split sobre el costo es pequeño**: −0.24 % de
+  costo y −0.47 % de km a igual número de generaciones, dentro de lo que puede
+  explicar el cambio de demanda. En el grafo sintético fue 4–8 %. Una explicación
+  plausible, no medida: en el grafo real casi todos los viajes salen llenos (11 de
+  los 17 camiones hacen 2 o 3 viajes de ~12 t) y la jornada se agota; con tan poco
+  margen, cortar en otro lugar ahorra poco.
+- **El algoritmo genético casi no mejora la solución inicial**: −0.9 % en 50
+  generaciones (6,311 → 6,253 USD). La mejor solución es, en la práctica, la
+  población inicial reparada y cortada. Es la misma señal del grafo sintético
+  (sección 5, variante C) y la evidencia principal para D.4.
+- **Persiste el problema de orden**: 6 camiones hacen un solo viaje de 174.5 km en
+  promedio, frente a 80.8 km por viaje en los camiones de varios viajes. El camión
+  7 trabaja solo 4 h 14 min con 9.2 t: es el resto del final del cromosoma.
+- **Tiempo**: 7.2 s por generación (1.2 min cada 10). La población inicial tomó
+  12.5 min, casi todo vecino más cercano (B.6).
 
 ## 6. Limitaciones y pendientes
 
@@ -253,7 +286,9 @@ no miden todavía el efecto del split.
   jornadas. Una variante con un índice extra por número de camiones lo haría
   exacto, a costo de multiplicar el cálculo por 28.
 - La reparación usa sus propios cortes (sección 2.6).
-- Falta aislar su efecto en el grafo común con la aptitud en costo (sección 5b).
+- En el grafo común su efecto sobre el costo es pequeño (−0.24 %, sección 5b). Su
+  utilidad principal es dar una evaluación más rápida y una base para mejorar el
+  orden (D.4), que es lo que hoy limita la solución.
 
 ## Fuentes
 

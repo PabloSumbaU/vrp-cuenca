@@ -27,7 +27,7 @@ rutas, después la velocidad.
 | Orden | Qué | Bloque |
 |---|---|---|
 | 1 | ~~**Aptitud en costo y emisiones** (H4)~~ **hecho** (`16_aptitud_costo.md`); grafo común: costo −42 % | D.3 |
-| 2 | ~~**Partición óptima del cromosoma** (*split*)~~ **hecho** (`17_split.md`); falta correrlo en el grafo común. Recolección al pasar: la hace la reparación (D.6) | D.5, D.6 |
+| 2 | ~~**Partición óptima del cromosoma** (*split*)~~ **hecho** (`17_split.md`); grafo común: −0.24 %, efecto pequeño Recolección al pasar: la hace la reparación (D.6) | D.5, D.6 |
 | 3 | **Simulación única** del camión (H12) | I |
 | 4 | **Rendimiento** (H7–H9), volviendo a perfilar sobre la instancia final | B, C |
 | 5 | **Comparación** programa anterior vs. corregido con los mismos datos | J |
@@ -114,8 +114,9 @@ camiones y ~2,660 km, y varios camiones salen casi vacíos (el último lleva 0.1
   el óptimo exacto de su modelo (fuerza bruta). En el grafo sintético, dentro del
   GA: costo final 4–8 % menor, 9–12 % menos km y un tercio menos de tiempo por
   generación. `--decodificacion heredada` conserva la anterior.
-  - [ ] Correrlo en el grafo común con la versión actual y comparar con la corrida
-    "aptitud en costo" del 25 oct (versión de D.3, corte heredado).
+  - [x] Corrido en el grafo común (25 oct): 6,253.30 USD, 17 camiones, 3,295.96 km.
+    A igual generación, −0.24 % de costo frente al corte heredado: efecto pequeño en
+    la instancia real (`17_split.md`, sección 5b).
   - [ ] Optimizar también el lugar de las descargas (programación dinámica anidada;
     ~2 × 10⁸ operaciones por evaluación a escala real, ver `17_split.md`, 2.3).
     Medir primero cuánto se gana en el grafo común.
@@ -149,7 +150,9 @@ camiones y ~2,660 km, y varios camiones salen casi vacíos (el último lleva 0.1
   casi no mejoran la solución (−0.2 % a −0.6 % en 40 generaciones, `17_split.md`,
   sección 5). En el grafo común (25 oct), 7 de 17 camiones hacen un solo viaje de
   183 km en promedio, frente a 75 km por viaje de los demás: el final del
-  cromosoma queda mal ordenado. Que `smart_inversion_mutation` y `mutate` decidan con la misma medida
+  cromosoma queda mal ordenado. Con el split (25 oct), igual: 6 camiones de un
+  viaje con 174.5 km, y el algoritmo mejora solo 0.9 % en 50 generaciones.
+  **Es la siguiente prioridad de calidad.** Que `smart_inversion_mutation` y `mutate` decidan con la misma medida
   que la aptitud, y considerar una búsqueda local sobre las rutas del split
   (2-opt, reubicar un cliente) como en el algoritmo de Prins.
 - [ ] Probar un orden inicial espacialmente coherente (curva de Hilbert, ángulo polar
@@ -203,6 +206,12 @@ camiones y ~2,660 km, y varios camiones salen casi vacíos (el último lleva 0.1
 - [ ] **Escenario**: un día de toda la ciudad, o por frecuencias (L-M-V / M-J-S) con
   `--dias-acumulados 2` o `3` sobre la mitad de la ciudad.
 - [ ] **GPC urbana**: confirmar si 0.576 kg/hab/día (EMAC) es urbana o cantonal.
+- [ ] **Fijar los establecimientos de OSM en un archivo** (p. ej. `data/pois_osm.gpkg`)
+  y reutilizarlo en todas las corridas, con reintentos y servidores alternativos
+  solo para la primera descarga. Motivos: (a) Overpass falla con 502 cuando está
+  saturado; (b) OSM cambia entre días y la demanda con él: las corridas del 25 oct
+  dieron 318.4 y 318.9 t (restaurantes 1,552 frente a 1,585, comercios 3,717 frente
+  a 3,881), así que dos corridas no son exactamente comparables.
 - [ ] Velocidades operativas y tiempo de parada (`10 s + 0.122 s/kg`): ¿medidos por la
   EMAC o supuestos del grupo anterior?
 - [x] ~~Precio del diésel~~: 3.113 USD/gal (ARCH, 12 oct – 11 nov 2026). Cambia cada
