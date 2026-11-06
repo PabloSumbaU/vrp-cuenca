@@ -427,7 +427,7 @@ def pagina(r):
     <fieldset class="fondos">
       <legend>Fondo del mapa</legend>
       <div id="fondos"></div>
-      <p class="aviso" id="aviso-fondo" hidden>Este fondo no carga desde un archivo suelto. Elige otro o abre la página con <code>python -X utf8 src\\presentacion.py --servir</code>.</p>
+      <p class="aviso" id="aviso-fondo" hidden>Este fondo no carga cuando la página se abre como archivo suelto. Ábrela desde el proyecto con <code>python -X utf8 src\\presentacion.py --solo-servir</code>, o elige el fondo de Esri.</p>
     </fieldset>
   </aside>
   <div class="zona-mapa">
@@ -602,6 +602,7 @@ h2 { font-size: 28px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01e
 .fondos { border: 0; padding: 0; margin: 12px 0; }
 .fondos legend { font-size: 13px; font-weight: 600; color: var(--tenue); padding: 0; margin-bottom: 4px; }
 .fondos label { display: block; padding: 2px 0; cursor: pointer; }
+.fondos small { color: var(--tenue); }
 .aviso { background: #FBF3E2; border-left: 3px solid var(--ocre); padding: 6px 8px; font-size: 13px; }
 .info { position: absolute; z-index: 1000; top: 12px; right: 12px; width: 290px; max-height: calc(100% - 60px);
   overflow-y: auto; background: rgba(255,255,255,.97); border: 1px solid var(--linea); border-radius: 6px;
@@ -873,9 +874,11 @@ function panelCapas() {
 const FONDOS = [
   { id: 'esri', nombre: 'Gris claro (Esri)', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
     o: { attribution: 'Esri, HERE, Garmin, &copy; colaboradores de OpenStreetMap', maxNativeZoom: 16, maxZoom: 20 } },
-  { id: 'osm', nombre: 'OpenStreetMap', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  { id: 'osm', nombre: 'OpenStreetMap', servidor: true, url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     o: { attribution: '&copy; colaboradores de OpenStreetMap', maxNativeZoom: 19, maxZoom: 20 } },
-  { id: 'carto', nombre: 'CARTO claro', url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+  { id: 'voyager', nombre: 'CARTO Voyager (calles y lugares)', url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    o: { attribution: '&copy; colaboradores de OpenStreetMap &copy; CARTO', subdomains: 'abcd', maxZoom: 20 }, servidor: true },
+  { id: 'carto', nombre: 'CARTO claro', servidor: true, url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
     o: { attribution: '&copy; colaboradores de OpenStreetMap &copy; CARTO', subdomains: 'abcd', maxZoom: 20 } },
   { id: 'ninguno', nombre: 'Sin fondo' },
 ];
@@ -900,10 +903,14 @@ function iniciarMapa() {
   resalte = L.layerGroup().addTo(mapa);
   info = document.getElementById('info'); AYUDA = info.innerHTML;
   vista('ciudad');
-  document.getElementById('fondos').innerHTML = FONDOS.map((f, i) =>
-    `<label><input type="radio" name="fondo" value="${f.id}" ${i === 0 ? 'checked' : ''}> ${f.nombre}</label>`).join('');
+  // Abierta como archivo suelto, CARTO y OpenStreetMap no cargan: se empieza con Esri.
+  const archivo = location.protocol === 'file:';
+  const inicio = archivo ? 'esri' : 'voyager';
+  document.getElementById('fondos').innerHTML = FONDOS.map(f =>
+    `<label><input type="radio" name="fondo" value="${f.id}" ${f.id === inicio ? 'checked' : ''}> ${f.nombre}` +
+    (archivo && f.servidor ? ' <small>(requiere --servir)</small>' : '') + '</label>').join('');
   document.querySelectorAll('input[name="fondo"]').forEach(r => r.addEventListener('change', () => ponerFondo(r.value)));
-  ponerFondo('esri');
+  ponerFondo(inicio);
   panelCapas();
   CAPAS.forEach(c => { if (c.on) activar(c.id, true); });
 }

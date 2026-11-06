@@ -38,10 +38,13 @@ La página tiene pestañas:
   fuentes. Cada una tiene un botón "Ver en el mapa" que activa las capas que le
   corresponden.
 
-El fondo del mapa por defecto (Esri, gris claro) carga aunque la página se abra
-como archivo suelto. OpenStreetMap y CARTO piden que la página venga de un
-servidor: si muestran "API key required", hay que abrirla con `--servir` (o con
-`--solo-servir` si ya está generada).
+Fondos del mapa:
+- Abierta desde el servidor local (`--servir` o `--solo-servir`), el fondo por
+  defecto es CARTO Voyager, que muestra nombres de calles y lugares.
+- También se puede elegir CARTO claro, OpenStreetMap o Esri.
+- CARTO y OpenStreetMap no piden una clave del usuario, pero rechazan las páginas
+  abiertas como archivo suelto (`file://`). Ese es el mensaje "API key required".
+  Si la página se abre así, empieza con el fondo de Esri, que sí carga.
 
 ---
 
