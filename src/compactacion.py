@@ -193,6 +193,46 @@ def compactar(G, dict_demandas, umbral_lateral_m=80.0, exigir_destino_cliente=Tr
 
 
 # -----------------------------------------------------------------------
+# Compactación sobre las esquinas (docs/18_demanda_esquinas.md)
+# -----------------------------------------------------------------------
+def compactar_esquinas(G, dict_demandas_esquinas, mapa_punto_a_esquina,
+                       umbral_lateral_m=80.0, solo_un_sentido=False, verbose=True):
+    """Compactación cuando la basura ya está en las esquinas (src/esquinas.py).
+
+    La regla 1 (callejones) ya no hace falta: al ubicar la basura en las esquinas,
+    la de un callejón quedó en su esquina de entrada. Se aplica solo la regla 2
+    (misma calle, <= umbral en ambos sentidos) entre esquinas: dos esquinas muy
+    cercanas de la misma calle se atienden en una sola parada.
+
+    Devuelve (clientes_finales, dict_demandas_compactado, mapa_original_a_punto),
+    donde el mapa va de cada punto ORIGINAL del grafo a su cliente final (pasando
+    por su esquina), para validar_cobertura y los mapas.
+    """
+    esquinas = list(dict_demandas_esquinas)
+    lados = identificar_lados_calle(G, esquinas, umbral_metros=umbral_lateral_m,
+                                    solo_un_sentido=solo_un_sentido)
+
+    def rep(n):
+        visto = set()
+        while n in lados and n not in visto:
+            visto.add(n)
+            n = lados[n]
+        return n
+
+    dict_compactado = defaultdict(float)
+    for e, kg in dict_demandas_esquinas.items():
+        dict_compactado[rep(e)] += kg
+    dict_compactado = {p: round(kg, 3) for p, kg in dict_compactado.items()}
+    mapa_c2p = {c: rep(e) for c, e in mapa_punto_a_esquina.items()}
+    if verbose:
+        n_e, n_c = len(esquinas), len(dict_compactado)
+        print(f"  Fusión de esquinas cercanas (misma calle, <= {umbral_lateral_m:.0f} m): "
+              f"{len(lados)} | {n_e} esquinas -> {n_c} clientes "
+              f"(-{(n_e - n_c) / n_e * 100:.1f}%) | {len(mapa_c2p)} puntos originales")
+    return list(dict_compactado), dict_compactado, mapa_c2p
+
+
+# -----------------------------------------------------------------------
 # Entrega dividida para demandas mayores a la capacidad
 # -----------------------------------------------------------------------
 def dividir_demandas_grandes(G, clientes, dict_demandas, capacidad_kg,

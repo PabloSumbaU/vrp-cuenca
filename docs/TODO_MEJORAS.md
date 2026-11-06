@@ -31,6 +31,7 @@ rutas, después la velocidad.
 | 3 | **Simulación única** del camión (H12) | I |
 | 4 | **Rendimiento** (H7–H9), volviendo a perfilar sobre la instancia final | B, C |
 | 5 | **Comparación** programa anterior vs. corregido con los mismos datos | J |
+| 0 | ~~**Basura en las esquinas, tasas con fuente, sin grandes generadores**~~ **hecho** (`18_demanda_esquinas.md`); falta correrlo en el grafo común y presentar con `src/presentacion.py` | A |
 | — | **Datos por confirmar**, en paralelo | A |
 | — | **Sectorización** y solución inicial por sectores: **en pausa** hasta decidir el escenario o ver superposición de rutas en el grafo común | D.2, E |
 
@@ -162,6 +163,19 @@ camiones y ~2,660 km, y varios camiones salen casi vacíos (el último lleva 0.1
 - ~~`repair_chromosome` en varias pasadas~~: **descartada** (la reparación es
   idempotente, 13/13 muestras).
 
+## Bloque K — Demanda en las esquinas (noviembre 2026)
+
+- [x] Basura en las esquinas (`src/esquinas.py`), fusión de esquinas cercanas
+  (`compactar_esquinas`), grandes generadores excluidos y tasas de Puno 2013.
+- [x] Presentación HTML y capas para CARTO (`src/presentacion.py`).
+- [ ] Correr en el grafo común: `python -X utf8 src\presentacion.py` y `main.py`;
+  anotar esquinas, clientes finales y t/día en `18_demanda_esquinas.md`.
+- [ ] Revisar en el mapa algunos barrios: esquinas bien identificadas, nodos de paso
+  en curvas y establecimientos asignados a la calle correcta.
+- [ ] Decidir si los supermercados son grandes generadores (hoy excluidos).
+- [ ] Volver a correr las comparaciones del grafo común (aptitud, split) con la
+  nueva demanda: el número de clientes y las toneladas cambian.
+
 ## Bloque I — Simulación única del camión (H12)
 
 - [ ] Una sola función que simule un camión (tiempos, carga, viajes al relleno,
@@ -193,7 +207,11 @@ camiones y ~2,660 km, y varios camiones salen casi vacíos (el último lleva 0.1
 - [x] ~~Meta de basura diaria (60 t provisional)~~: reemplazada por el modelo por
   población (318.4 t/día; explica el 84 % de las ~380.5 t/día urbanas de la EMAC).
   `MAX_BASURA_SUBGRAFO` solo lo usa el modo heredado.
-- [ ] **Tasa de los mercados** (supuesto más sensible, 25 % de la demanda): las tasas
+- [x] ~~**Tasa de los mercados**~~: los mercados y demás grandes generadores se
+  excluyen (servicio aparte de la EMAC, indicación del ingeniero); las tasas de los
+  demás establecimientos salen de Puno 2013 (`18_demanda_esquinas.md`, 3.2). Queda
+  el texto original como referencia:
+- [ ] *(histórico)* **Tasa de los mercados** (supuesto más sensible, 25 % de la demanda): las tasas
   por establecimiento son heredadas y sin fuente. Referencia: la EMAC compostó en
   2020 ~16 t/día de orgánicos de mercados, parques y grandes generadores juntos.
   Confirmar con la EMAC o con un estudio de caracterización. Revisar también las 37
@@ -206,7 +224,10 @@ camiones y ~2,660 km, y varios camiones salen casi vacíos (el último lleva 0.1
 - [ ] **Escenario**: un día de toda la ciudad, o por frecuencias (L-M-V / M-J-S) con
   `--dias-acumulados 2` o `3` sobre la mitad de la ciudad.
 - [ ] **GPC urbana**: confirmar si 0.576 kg/hab/día (EMAC) es urbana o cantonal.
-- [ ] **Fijar los establecimientos de OSM en un archivo** (p. ej. `data/pois_osm.gpkg`)
+- [x] **Fijar los establecimientos de OSM en un archivo**: hecho, `data/pois_osm.geojson`
+  (`demanda.cargar_pois`; `main.py --actualizar-pois` los renueva). Falta versionarlo
+  cuando quede fijado. Texto original:
+- [ ] *(histórico)* Fijar los establecimientos de OSM en un archivo (p. ej. `data/pois_osm.gpkg`)
   y reutilizarlo en todas las corridas, con reintentos y servidores alternativos
   solo para la primera descarga. Motivos: (a) Overpass falla con 502 cuando está
   saturado; (b) OSM cambia entre días y la demanda con él: las corridas del 25 oct

@@ -28,8 +28,9 @@ import osmnx as ox
 from src.config import CONFIG
 from src.accesibilidad import verificar_accesibilidad
 from src.pipeline_demanda import calcular_demanda
-from src.demanda import calcular_demanda_poblacion
-from src.compactacion import compactar, dividir_demandas_grandes, validar_cobertura
+from src.demanda import calcular_demanda_poblacion, cargar_pois
+from src.compactacion import (compactar, compactar_esquinas, dividir_demandas_grandes,
+                              validar_cobertura)
 from src.vrp_problem import VRPSystem
 # Versión numba validada como idéntica al original (tests/test_cw_numba.py).
 # El original sigue en src/clarke_wright.py como referencia de validación.
@@ -60,6 +61,17 @@ def parse_args():
     parser.add_argument("--demanda", choices=["poblacion", "heredada"], default="poblacion",
                          help="'poblacion': modelo por población (docs/13). 'heredada': reparto "
                               "del programa anterior, con su compactación, para comparar")
+    parser.add_argument("--ubicacion", choices=["esquinas", "puntos"], default="esquinas",
+                         help="'esquinas': la basura de cada calle se reparte entre sus dos "
+                              "esquinas (docs/18). 'puntos': en los nodos de OSM, con la "
+                              "compactación anterior (docs/13 y 14)")
+    parser.add_argument("--no-domiciliaria", choices=["fuentes", "heredada"], default="fuentes",
+                         help="'fuentes': sin grandes generadores (servicio aparte de la EMAC) y "
+                              "tasas con fuente (docs/18). 'heredada': tasas heredadas con "
+                              "mercados y centros educativos (docs/13)")
+    parser.add_argument("--actualizar-pois", action="store_true",
+                         help="Volver a descargar los establecimientos de OSM (por defecto se "
+                              "leen de CONFIG['POIS_PATH'] si existe)")
     parser.add_argument("--dias-acumulados", type=float, default=1.0,
                          help="Días de generación que se recogen en una visita (solo modelo por población)")
     parser.add_argument("--aptitud", choices=["costo", "heredada"], default=CONFIG['APTITUD'],
@@ -86,7 +98,8 @@ def guardar_checkpoint(ruta, gen, fitness, rutas, args, desglose_costo=None):
         json.dump({'generacion': gen, 'fitness': fitness, 'aptitud': args.aptitud,
                    'camiones': len(rutas), 'desglose': desglose_costo,
                    'semilla': args.seed, 'poblacion': args.population,
-                   'demanda': args.demanda, 'rutas': [[str(n) for n in r] for r in rutas]},
+                   'demanda': args.demanda, 'ubicacion': args.ubicacion,
+                   'no_domiciliaria': args.no_domiciliaria, 'rutas': [[str(n) for n in r] for r in rutas]},
                   f, ensure_ascii=False)
     os.replace(tmp, ruta)
 
@@ -144,8 +157,10 @@ def main():
         import geopandas as gpd
         G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
         limite = gpd.read_file(CONFIG['POLIGONO_ZONA_PATH'])
+        pois = cargar_pois(limite, CONFIG.get('POIS_PATH'), actualizar=args.actualizar_pois)
         dict_demandas, stats_demanda = calcular_demanda_poblacion(
-            G, limite, dias_acumulados=args.dias_acumulados)
+            G, limite, pois=pois, dias_acumulados=args.dias_acumulados,
+            no_domiciliaria=args.no_domiciliaria, ubicacion=args.ubicacion)
 
     marcar("demanda (incluye descarga de POIs)")
     # Paso 4: compactación
@@ -154,6 +169,11 @@ def main():
         # Reproduce la compactación del programa anterior (v2).
         clientes_finales, dict_demandas, mapa_compactacion = compactar(
             G, dict_demandas, exigir_destino_cliente=False, devolver_mapa=True)
+    elif args.ubicacion == "esquinas":
+        clientes_finales, dict_demandas, mapa_compactacion = compactar_esquinas(
+            G, dict_demandas, stats_demanda['mapa_punto'])
+        clientes_finales, dict_demandas = dividir_demandas_grandes(
+            G, clientes_finales, dict_demandas, CONFIG['MAX_CAPACITY'] * 1000)
     else:
         clientes_finales, dict_demandas, mapa_compactacion = compactar(
             G, dict_demandas, devolver_mapa=True)

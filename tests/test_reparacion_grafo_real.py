@@ -27,7 +27,7 @@ from src.operators_genetic import (repair_chromosome, repair_chromosome_heredado
 
 G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
 limite = gpd.read_file(CONFIG['POLIGONO_ZONA_PATH'])
-dem, _ = calcular_demanda_poblacion(G, limite, verbose=False)
+dem, _ = calcular_demanda_poblacion(G, limite, ubicacion='puntos', no_domiciliaria='heredada', verbose=False)
 cf, dc = compactar(G, dem)
 cf, dc = dividir_demandas_grandes(G, cf, dc, CONFIG['MAX_CAPACITY'] * 1000)
 g = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'estacion')

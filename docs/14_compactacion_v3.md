@@ -1,5 +1,13 @@
 # Paso 4 (v3) — Compactación corregida (`src/compactacion.py`)
 
+> **Actualizado (noviembre 2026).** Con la basura en las esquinas
+> (`docs/18_demanda_esquinas.md`), la regla de callejones ya no hace falta: la
+> basura de un callejón va a su esquina de entrada al ubicarla. Se mantiene la regla
+> "misma calle, ≤ 80 m en ambos sentidos", ahora entre esquinas
+> (`compactar_esquinas`). La entrega dividida (sección 4), la cobertura (5) y las
+> aristas paralelas (6) siguen igual. La compactación descrita aquí se usa con
+> `main.py --ubicacion puntos`.
+
 **Entregado** como corrección 3 del informe integrado (26 oct).
 
 Corrige parte del hallazgo **H10** (velocidad) y dos defectos no documentados

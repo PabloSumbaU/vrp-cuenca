@@ -26,6 +26,13 @@ Resumen del modelo
      'residual': el total no domiciliario se fija en recolección EMAC -
                 domiciliaria urbana - domiciliaria rural, y se reparte con los
                 pesos como proporciones.
+   Desde noviembre de 2026 (no_domiciliaria='fuentes', por defecto, docs/18): los
+   grandes generadores (mercados, universidades, escuelas, hospitales, centros
+   comerciales, supermercados) se excluyen porque la EMAC los atiende aparte, y las
+   tasas de los demás salen de un estudio con fuente (Puno 2013). Las tasas
+   heredadas se conservan con no_domiciliaria='heredada'.
+   Ubicación: con ubicacion='esquinas' (por defecto) la basura de cada calle va a
+   sus dos esquinas (src/esquinas.py); con 'puntos', a los nodos de OSM.
 3. Opcionalmente, se multiplica por los días acumulados entre dos recolecciones.
    No se aplica a los grandes generadores (mercados, centros educativos), que la
    EMAC atiende todos los días con un servicio aparte.
@@ -143,18 +150,101 @@ def _union(geoseries):
     return geoseries.union_all() if hasattr(geoseries, "union_all") else geoseries.unary_union
 
 
+def clasificar_poi_fuentes(row, area_m2):
+    """Tipo de establecimiento (versión con fuentes, docs/18), o None si no aplica.
+
+    Los grandes generadores (P.GRANDES_GENERADORES_EXCLUIDOS) se clasifican para
+    poder contarlos y mostrarlos, pero no suman demanda.
+    """
+    def val(k):
+        x = row.get(k)
+        return None if x is None or (isinstance(x, float) and math.isnan(x)) else x
+    amenity, tourism, shop = val('amenity'), val('tourism'), val('shop')
+    if amenity == 'marketplace':
+        return 'mercado'
+    if amenity == 'university':
+        return 'universidad'
+    if amenity in ('school', 'college', 'kindergarten'):
+        return 'escuela'
+    if amenity in ('hospital', 'clinic'):
+        return 'hospital'
+    if shop in ('mall', 'department_store'):
+        return 'centro_comercial'
+    if shop == 'supermarket':
+        return 'supermercado'
+    if amenity in ('restaurant', 'fast_food', 'cafe'):
+        return 'restaurante'
+    if amenity in ('bar', 'pub'):
+        return 'bar'
+    if tourism in ('hotel', 'hostel', 'guest_house'):
+        return 'hotel'
+    if shop in ('bakery', 'pastry'):
+        return 'panaderia'
+    if shop is not None:
+        return 'comercio'
+    return None
+
+
+def cargar_pois(limite_gdf, ruta=None, actualizar=False, verbose=True):
+    """Establecimientos de OSM, guardados en un archivo para que todas las corridas
+    usen los mismos (TODO_MEJORAS, Bloque A: OSM cambia entre días y la demanda con
+    él). Si `ruta` existe y no se pide actualizar, se lee; si no, se descarga y se
+    guarda. Con ruta=None se descarga sin guardar.
+    """
+    if ruta and os.path.exists(ruta) and not actualizar:
+        pois = gpd.read_file(ruta)
+        if verbose:
+            print(f"  Establecimientos leídos de {ruta} ({len(pois):,}); "
+                  "para volver a descargarlos: --actualizar-pois")
+        return pois
+    pois = descargar_pois(limite_gdf)
+    if ruta and len(pois):
+        cols = [c for c in ('amenity', 'shop', 'tourism', 'name') if c in pois.columns]
+        g = pois[cols + ['geometry']].copy()
+        for c in cols:
+            g[c] = g[c].map(lambda x: None if x is None or (isinstance(x, float) and math.isnan(x))
+                            else str(x))
+        if isinstance(pois.index, pd.MultiIndex):
+            g['osm_tipo'] = [str(i[0]) for i in pois.index]
+            g['osm_id'] = [str(i[1]) for i in pois.index]
+        g = g.reset_index(drop=True)
+        os.makedirs(os.path.dirname(ruta) or ".", exist_ok=True)
+        g.to_file(ruta, driver="GeoJSON")
+        if verbose:
+            print(f"  Establecimientos descargados y guardados en {ruta} ({len(g):,})")
+        return g
+    return pois
+
+
 # ---------------------------------------------------------------------------
 # Modelo completo
 # ---------------------------------------------------------------------------
 def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
-                               modo_no_domiciliario='tasas',
-                               campo="parroquia", verbose=True):
+                               modo_no_domiciliario='tasas', no_domiciliaria='fuentes',
+                               ubicacion='esquinas', campo="parroquia", verbose=True):
     """Devuelve (dict_demandas_kg, stats). No modifica G salvo 'demanda_kg'.
 
     pois: GeoDataFrame de OSM ya descargado (para pruebas o reproducibilidad).
           Si es None, se descarga.
     dias_acumulados: días de generación que se recogen en una visita (1 = un día).
+    no_domiciliaria:
+        'fuentes'  (por defecto, docs/18): se excluyen los grandes generadores
+                   (servicio aparte de la EMAC) y se usan tasas con fuente.
+        'heredada' (docs/13): tasas heredadas; mercados y centros educativos
+                   entran con servicio diario.
+    ubicacion:
+        'esquinas' (por defecto, docs/18): la basura de cada calle se reparte entre
+                   las dos esquinas que la limitan; los establecimientos, según su
+                   posición en la calle. Las claves del resultado son esquinas, y
+                   stats['mapa_punto'] dice qué esquina atiende cada punto original.
+        'puntos'   (docs/13): cada nodo cliente recibe la basura de la mitad de los
+                   tramos que llegan a él; cada establecimiento va al nodo cliente
+                   más cercano.
     """
+    if no_domiciliaria not in ('fuentes', 'heredada'):
+        raise ValueError("no_domiciliaria debe ser 'fuentes' o 'heredada'.")
+    if ubicacion not in ('esquinas', 'puntos'):
+        raise ValueError("ubicacion debe ser 'esquinas' o 'puntos'.")
     clientes = [n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'cliente']
     if not clientes:
         raise RuntimeError("El grafo no tiene nodos 'cliente'.")
@@ -172,10 +262,24 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
     L_parr = defaultdict(float)
     for n in clientes:
         L_parr[G.nodes[n][campo]] += L[n]
-    dom = {}
-    for n in clientes:
-        p = G.nodes[n][campo]
-        dom[n] = pob[p] * P.GPC_URBANA_KG * L[n] / L_parr[p]
+    # Tasa por metro de calle de cada parroquia (kg/m/día): población x GPC / calle.
+    kg_m_parr = {p: pob[p] * P.GPC_URBANA_KG / L_parr[p] for p in L_parr}
+
+    red = None
+    if ubicacion == 'esquinas':
+        from src.esquinas import construir_red, repartir_domiciliaria, ubicar_puntos
+        red = construir_red(G, verbose=verbose)
+
+        def kg_por_metro(n):
+            d = G.nodes[n]
+            return kg_m_parr[d[campo]] if d.get('tipo_nodo') == 'cliente' else 0.0
+        dom = repartir_domiciliaria(red, G, kg_por_metro)
+        destinos = sorted(red['receptores'], key=str)
+    else:
+        # Misma fórmula (y mismo orden de operaciones) que la versión del 26 de octubre.
+        dom = {n: pob[G.nodes[n][campo]] * P.GPC_URBANA_KG * L[n] / L_parr[G.nodes[n][campo]]
+               for n in clientes}
+        destinos = clientes
     total_dom = sum(dom.values())
 
     # --- 2. No domiciliaria ------------------------------------------------
@@ -187,40 +291,66 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
     if modo_no_domiciliario == 'residual' and residual_emac < 0:
         raise RuntimeError("El total no domiciliario resultó negativo: revisar fuentes.")
 
+    if no_domiciliaria == 'fuentes':
+        clasificar, tasas = clasificar_poi_fuentes, P.TASAS_NO_DOMICILIARIAS
+        excluidos, diarios = P.GRANDES_GENERADORES_EXCLUIDOS, set()
+    else:
+        clasificar, tasas = clasificar_poi, P.PESOS_NO_DOMICILIARIOS
+        excluidos, diarios = set(), P.GRANDES_GENERADORES
+
     if pois is None:
         pois = descargar_pois(limite_gdf)
 
     no_dom = defaultdict(float)        # se acumula entre días de recolección
-    no_dom_diaria = defaultdict(float) # grandes generadores: servicio diario
+    no_dom_diaria = defaultdict(float) # grandes generadores incluidos (modo heredado)
     conteo = defaultdict(int)
+    conteo_excluidos = defaultdict(int)
     peso_tipo = defaultdict(float)
+    detalle = []                       # para mapas: un registro por establecimiento
     n_descartados = 0
     if len(pois):
         pm = pois.to_crs(CRS_METRICO)
         areas = pm.geometry.area.values
         centroides = pm.geometry.centroid.to_crs("EPSG:4326")
-        tipos = [clasificar_poi(row, a) for (_, row), a in zip(pois.iterrows(), areas)]
-        idx = [i for i, t in enumerate(tipos) if t is not None]
-        n_descartados = len(tipos) - len(idx)
+        tipos = [clasificar(row, a) for (_, row), a in zip(pois.iterrows(), areas)]
+        n_descartados = sum(1 for t in tipos if t is None)
+        nombres = (pois['name'].tolist() if 'name' in pois.columns else [None] * len(pois))
+        for i, t in enumerate(tipos):
+            if t in excluidos:
+                conteo_excluidos[t] += 1
+                detalle.append(dict(lon=centroides.iloc[i].x, lat=centroides.iloc[i].y,
+                                    tipo=t, kg=0.0, incluido=False, nombre=nombres[i]))
+        idx = [i for i, t in enumerate(tipos) if t is not None and t not in excluidos]
         if idx:
-            # Nodo cliente más cercano (solo entre clientes, no tránsito/garaje).
-            from scipy.spatial import cKDTree
-            xy_cli = np.array([[G.nodes[n]['x'], G.nodes[n]['y']] for n in clientes])
-            lat0 = math.radians(np.mean(xy_cli[:, 1]))
-            esc = np.array([math.cos(lat0), 1.0])
-            arbol = cKDTree(xy_cli * esc)
-            xy_poi = np.array([[centroides.iloc[i].x, centroides.iloc[i].y] for i in idx])
-            _, cerc = arbol.query(xy_poi * esc)
-            pesos = np.array([P.PESOS_NO_DOMICILIARIOS[tipos[i]] for i in idx])
+            pesos = np.array([tasas[tipos[i]] for i in idx])
             factor = (residual_emac / pesos.sum() if modo_no_domiciliario == 'residual'
                       else 1.0)
+            xy_poi = [(centroides.iloc[i].x, centroides.iloc[i].y) for i in idx]
+            if ubicacion == 'esquinas':
+                ubic = ubicar_puntos(red, xy_poi)
+                repartos = [u['reparto'] for u in ubic]
+            else:
+                # Nodo cliente más cercano (solo entre clientes, no tránsito/garaje).
+                from scipy.spatial import cKDTree
+                xy_cli = np.array([[G.nodes[n]['x'], G.nodes[n]['y']] for n in clientes])
+                lat0 = math.radians(np.mean(xy_cli[:, 1]))
+                esc = np.array([math.cos(lat0), 1.0])
+                arbol = cKDTree(xy_cli * esc)
+                _, cerc = arbol.query(np.array(xy_poi) * esc)
+                ubic = [None] * len(idx)
+                repartos = [{clientes[c]: 1.0} for c in cerc]
             for j, i in enumerate(idx):
-                n = clientes[cerc[j]]
-                destino = no_dom_diaria if tipos[i] in P.GRANDES_GENERADORES else no_dom
-                destino[n] += pesos[j] * factor
+                kg = pesos[j] * factor
+                destino = no_dom_diaria if tipos[i] in diarios else no_dom
+                for n, f in repartos[j].items():
+                    destino[n] += kg * f
                 conteo[tipos[i]] += 1
-                peso_tipo[tipos[i]] += pesos[j] * factor
-    else:
+                peso_tipo[tipos[i]] += kg
+                detalle.append(dict(lon=xy_poi[j][0], lat=xy_poi[j][1], tipo=tipos[i],
+                                    kg=float(kg), incluido=True, nombre=nombres[i],
+                                    reparto={str(n): float(f) for n, f in repartos[j].items()},
+                                    t=None if ubic[j] is None else ubic[j]['t']))
+    if not len(pois):
         raise RuntimeError("No hay establecimientos: no se puede repartir la demanda "
                            "no domiciliaria (revisar la descarga de OSM).")
 
@@ -229,9 +359,14 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
     total_no_dom = total_no_dom_acum + total_no_dom_diaria
 
     # --- 3. Total y días acumulados ------------------------------------------
-    demandas = {n: round((dom[n] + no_dom.get(n, 0.0)) * dias_acumulados
+    demandas = {n: round((dom.get(n, 0.0) + no_dom.get(n, 0.0)) * dias_acumulados
                          + no_dom_diaria.get(n, 0.0), 3)
-                for n in clientes}
+                for n in destinos}
+    if ubicacion == 'esquinas':
+        demandas = {n: kg for n, kg in demandas.items() if kg > 0}
+        sin_destino = {p for p, r in red['mapa_punto'].items() if r not in demandas}
+        if sin_destino:
+            raise RuntimeError(f"{len(sin_destino)} puntos asignados a una esquina sin basura.")
 
     # --- Validaciones -------------------------------------------------------
     vmin = min(demandas.values())
@@ -247,12 +382,19 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
 
     stats = {
         'n_clientes': len(clientes),
+        'n_destinos': len(demandas),
+        'ubicacion': ubicacion,
+        'no_domiciliaria': no_domiciliaria,
         'poblacion_urbana': info_pob['poblacion_urbana'],
         'poblacion_densidad_x_area': info_pob['poblacion_densidad_x_area'],
         'poblacion_por_parroquia': pob,
+        'area_ha_por_parroquia': info_pob['area_ha'],
+        'calle_m_por_parroquia': dict(L_parr),
+        'kg_m_por_parroquia': kg_m_parr,
         'total_domiciliario_kg': total_dom * dias_acumulados,
         'total_no_domiciliario_kg': total_no_dom_acum * dias_acumulados + total_no_dom_diaria,
         'total_grandes_generadores_kg': total_no_dom_diaria,
+        'grandes_generadores_excluidos': dict(conteo_excluidos),
         'total_rural_descontado_kg': total_rural,
         'modo_no_domiciliario': modo_no_domiciliario,
         'recoleccion_emac_urbana_estimada_kg': (P.RECOLECCION_EMAC_T_DIA * 1000 - total_rural),
@@ -260,12 +402,16 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
         'total_kg': total,
         'dias_acumulados': dias_acumulados,
         'pois_por_tipo': dict(conteo),
-        'kg_por_tipo': {t: v * (1 if t in P.GRANDES_GENERADORES else dias_acumulados)
+        'kg_por_tipo': {t: v * (1 if t in diarios else dias_acumulados)
                         for t, v in peso_tipo.items()},
         'pois_descartados': n_descartados,
+        'pois_detalle': detalle,
         'demanda_min_kg': vmin,
         'demanda_max_kg': max(demandas.values()),
     }
+    if red is not None:
+        stats['red'] = red
+        stats['mapa_punto'] = red['mapa_punto']
     if verbose:
         imprimir_resumen(stats)
     return demandas, stats
@@ -289,7 +435,12 @@ def imprimir_resumen(s):
         kg = s['kg_por_tipo'][tipo]
         print(f"    {tipo:16s}: {n:5d} establecimientos | {kg / 1000:8.2f} t "
               f"({kg / t * 100:5.1f} % del total)")
+    if s.get('grandes_generadores_excluidos'):
+        exc = ", ".join(f"{t} {n}" for t, n in sorted(s['grandes_generadores_excluidos'].items()))
+        print(f"  Grandes generadores excluidos (servicio aparte de la EMAC): {exc}")
     print(f"  Establecimientos descartados (sin tipo): {s['pois_descartados']}")
+    print(f"  Ubicación: {s['ubicacion']} ({s['n_destinos']:,} puntos con basura de "
+          f"{s['n_clientes']:,} nodos cliente) | tasas: {s['no_domiciliaria']}")
     print(f"  Demanda por nodo: mín {s['demanda_min_kg']:.2f} kg | "
           f"máx {s['demanda_max_kg']:,.1f} kg")
 

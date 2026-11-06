@@ -28,6 +28,7 @@ s = construir()
 ruta = os.path.join(tempfile.mkdtemp(), "grafo_sintetico.graphml")
 ox.save_graphml(s['G'], ruta)
 CONFIG['GRAFO_ZONA_PATH'] = ruta
+CONFIG['POIS_PATH'] = None                              # no guardar los inventados
 demanda.descargar_pois = lambda limite: s['pois']      # establecimientos inventados, sin red
 
 import main  # noqa: E402

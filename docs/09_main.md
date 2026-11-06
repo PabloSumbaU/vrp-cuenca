@@ -42,6 +42,9 @@ python -X utf8 main.py --population 20 --generations 30
 # Corrida real completa, con exportación de mapas al final
 python -X utf8 main.py --population 60 --generations 2500 --export
 
+# Programa del 26 de octubre (puntos de OSM, tasas heredadas, compactación v3)
+python -X utf8 main.py --ubicacion puntos --no-domiciliaria heredada
+
 # Programa anterior (demanda de 60 t, compactación v2 y aptitud km + penalizaciones), para comparar
 python -X utf8 main.py --demanda heredada --aptitud heredada --decodificacion heredada
 
@@ -57,6 +60,9 @@ python -X utf8 main.py --population 20 --generations 30 --check-accesibilidad
 | `--population`, `--generations` | 20, 50 (`config.py`) | Tamaño del GA |
 | `--seed` | 42 | Fija `random` y `numpy` |
 | `--demanda` | `poblacion` | `poblacion` (modelo nuevo) o `heredada` |
+| `--ubicacion` | `esquinas` | `esquinas` (la basura de cada calle a sus dos esquinas, `docs/18_demanda_esquinas.md`) o `puntos` (nodos de OSM y compactación v3) |
+| `--no-domiciliaria` | `fuentes` | `fuentes` (sin grandes generadores, tasas de Puno 2013) o `heredada` (tasas del programa anterior) |
+| `--actualizar-pois` | no | Volver a descargar los establecimientos (si no, se leen de `data/pois_osm.geojson`) |
 | `--dias-acumulados` | 1 | Días de basura por visita (solo modelo por población) |
 | `--aptitud` | `costo` | `costo` (USD, `docs/16_aptitud_costo.md`) o `heredada` (km + penalizaciones) |
 | `--decodificacion` | `split` | `split` (corte óptimo en camiones, `docs/17_split.md`) o `heredada` (llenar mientras quepa) |

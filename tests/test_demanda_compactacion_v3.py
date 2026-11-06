@@ -48,7 +48,7 @@ random.seed(2)
 
 # ---------------------------------------------------------------------------
 print("\n1. Demanda por población")
-dem, st = calcular_demanda_poblacion(G, limite, pois=pois, verbose=False)
+dem, st = calcular_demanda_poblacion(G, limite, pois=pois, ubicacion='puntos', no_domiciliaria='heredada', verbose=False)
 check("ninguna demanda <= 0", min(dem.values()) > 0, f"mín {min(dem.values()):.3f} kg")
 pob_u = P.POBLACION_CANTON_2022 * P.PROPORCION_URBANA
 check("domiciliaria = población urbana x GPC",
@@ -67,7 +67,7 @@ por_parr = {}
 for n, kg in dem.items():
     por_parr[G.nodes[n]['parroquia']] = por_parr.get(G.nodes[n]['parroquia'], 0) + kg
 # Sin establecimientos, cada parroquia debe recibir población x GPC exactamente.
-dem_sin, st_sin = calcular_demanda_poblacion(G, limite, pois=pois.iloc[-1:], verbose=False)
+dem_sin, st_sin = calcular_demanda_poblacion(G, limite, pois=pois.iloc[-1:], ubicacion='puntos', no_domiciliaria='heredada', verbose=False)
 err = max(abs(sum(kg for n, kg in dem_sin.items() if G.nodes[n]['parroquia'] == p)
               - st_sin['poblacion_por_parroquia'][p] * P.GPC_URBANA_KG)
           for p in st_sin['poblacion_por_parroquia'] if p in por_parr)
@@ -82,13 +82,13 @@ for (u, v), Lk in pares.items():
     ref += Lk / 2 * ((u in dem) + (v in dem))
 check("longitud cubierta: ida y vuelta contadas una vez, paralela más corta",
       abs(sum(L.values()) - ref) < 1e-6, f"{sum(L.values()) / 1000:.1f} km")
-dem2, st2 = calcular_demanda_poblacion(G, limite, pois=pois, dias_acumulados=2.0, verbose=False)
+dem2, st2 = calcular_demanda_poblacion(G, limite, pois=pois, dias_acumulados=2.0, ubicacion='puntos', no_domiciliaria='heredada', verbose=False)
 gg = st['total_grandes_generadores_kg']
 check("dos días acumulados duplican todo salvo los grandes generadores (servicio diario)",
       abs(st2['total_kg'] - (2 * (st['total_kg'] - gg) + gg)) < 1 and gg > 0,
       f"grandes generadores {gg:.0f} kg")
 dem_r, st_r = calcular_demanda_poblacion(G, limite, pois=pois, modo_no_domiciliario='residual',
-                                         verbose=False)
+                                         ubicacion='puntos', no_domiciliaria='heredada', verbose=False)
 check("modo residual: total = 475 t - rural",
       abs(st_r['total_kg'] - (P.RECOLECCION_EMAC_T_DIA * 1000 - st_r['total_rural_descontado_kg'])) < 1,
       f"{st_r['total_kg'] / 1000:.1f} t")

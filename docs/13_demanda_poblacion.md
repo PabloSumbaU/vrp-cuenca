@@ -1,5 +1,13 @@
 # Paso 3 (v2) — Modelo de demanda por población (`src/demanda.py`)
 
+> **Actualizado (noviembre 2026), `docs/18_demanda_esquinas.md`.** La población y
+> la GPC (secciones 2.1 y 3) no cambian. Cambian tres cosas: la basura se ubica en
+> las esquinas, los grandes generadores (mercados, universidades, escuelas,
+> hospitales y similares) se excluyen porque tienen servicio aparte, y las tasas de
+> los demás establecimientos tienen fuente (Puno 2013). Este documento describe la
+> versión del 26 de octubre, que se reproduce con
+> `main.py --ubicacion puntos --no-domiciliaria heredada`.
+
 **Entregado** como corrección 2 del informe integrado (26 oct). Es el modelo que
 usa el programa por defecto.
 

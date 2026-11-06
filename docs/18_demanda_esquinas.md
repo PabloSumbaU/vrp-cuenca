@@ -1,0 +1,276 @@
+# Demanda en las esquinas, tasas con fuente y sin grandes generadores
+
+**Noviembre de 2026**, para la entrega del 25 de noviembre. Cambia el paso 3
+(demanda, `docs/13_demanda_poblacion.md`) y el paso 4 (compactación,
+`docs/14_compactacion_v3.md`). Código: `src/esquinas.py` (nuevo), `src/demanda.py`,
+`src/parametros_demanda.py`, `src/compactacion.py` (`compactar_esquinas`) y
+`src/presentacion.py` (nuevo). Pruebas: `python -X utf8 tests\test_esquinas.py`
+(33 pruebas).
+
+Hay tres cambios, que responden a lo que pidió el ingeniero:
+
+1. **La basura se pone en las esquinas.** La basura de cada calle se reparte entre
+   las dos esquinas que la limitan, también en las calles largas.
+2. **Se excluyen los grandes generadores**: mercados, universidades, escuelas y
+   colegios, hospitales y similares, porque tienen su propio plan de recolección.
+3. **Las tasas de los establecimientos que quedan tienen fuente.** Antes eran
+   heredadas y no tenían ninguna.
+
+El programa anterior se reproduce con
+`main.py --ubicacion puntos --no-domiciliaria heredada`. La prueba 6 de
+`tests/test_esquinas.py` verifica que da la misma demanda que el commit
+`c8e3af4`, nodo por nodo.
+
+Para presentar: `python -X utf8 src\presentacion.py` genera
+`resultados/presentacion/presentacion_demanda.html`. Es una página con siete
+secciones: mapas, gráficos, el razonamiento de cada paso y las fuentes. En
+`resultados/presentacion/capas/` deja las capas en GeoJSON para CARTO o QGIS.
+
+---
+
+## 1. Identificación de los nodos
+
+El grafo común trae, del recorte (`src/recorte.py`), un `tipo_nodo` por nodo:
+
+| Tipo | Qué es |
+|---|---|
+| `cliente` | Dentro del límite oficial de las 15 parroquias urbanas |
+| `transito` | Fuera del límite; solo es parte del camino al relleno |
+| `estacion`, `relleno` | Garaje y Pichacay |
+
+Pero un nodo `cliente` de OSM no es necesariamente una esquina. OSM agrega nodos en
+medio de una calle para dibujar curvas y para marcar dónde cambia un atributo de
+la vía (nombre, número de carriles, sentido). `src/esquinas.py` clasifica cada nodo
+cliente por el número de **vecinos distintos** en la red no dirigida. Una calle de
+doble sentido tiene dos aristas en el grafo dirigido, pero se cuenta una vez.
+
+| Clase | Vecinos | Recibe basura |
+|---|---|---|
+| Esquina | 3 o más | Sí |
+| Nodo de paso | 2 | No: su basura va a las esquinas de su calle |
+| Fin de calle | 1 (fondo de una calle sin salida) | No: va a la esquina de entrada |
+
+Una **calle** es la cadena de tramos entre dos nodos que no son de paso: esquinas,
+fines de calle o nodos que no son clientes. Cada tramo de OSM pertenece a
+exactamente una calle (prueba 1).
+
+Los conteos en el grafo común se ven al correr `main.py` o `src/presentacion.py`.
+El mapa de la sección 1 de la presentación permite revisar la clasificación barrio
+por barrio.
+
+## 2. Reglas de reparto a las esquinas
+
+| Caso | Basura domiciliaria | Establecimiento a una fracción *t* del largo desde la esquina A |
+|---|---|---|
+| Calle entre dos esquinas A y B | 50 % a A y 50 % a B | (1 − *t*) a A y *t* a B |
+| Calle con una sola esquina (callejón, o calle que termina en un nodo que no es cliente) | Toda a esa esquina | Todo a esa esquina |
+| Calle sin esquinas (un callejón colgado de un nodo de tránsito) | Queda como punto propio, en su fondo | Igual |
+| Ciclo formado solo por nodos de paso | Uno de sus nodos se toma como esquina | Igual |
+
+La tercera regla es la corrección C4 de la compactación: la basura nunca va a un
+nodo de tránsito, al garaje ni al relleno.
+
+- **Por qué 50 % y 50 %:** a lo largo de una calle de una misma parroquia la basura
+  domiciliaria es uniforme, porque se reparte por metro de calle. Si cada vecino
+  lleva su basura a la esquina más cercana, la mitad de la calle va a cada lado.
+- **Por qué los establecimientos según su posición:** un restaurante a 10 m de la
+  esquina A no tiene por qué dejar la mitad de su basura en B. El reparto lineal
+  es la versión continua de "a la esquina más cercana" y conserva la masa.
+- **Masa:** cada tramo aporta L/2 × la tasa (kg por metro) de la parroquia de cada
+  uno de sus dos nodos clientes. Es exactamente la masa del modelo por puntos, de
+  modo que cada parroquia recibe población × GPC antes del traslado, y el traslado
+  no crea ni pierde basura (prueba 5).
+- **Cobertura:** cada punto original queda atendido por la esquina más cercana a lo
+  largo de su calle (`stats['mapa_punto']`), y `validar_cobertura` lo comprueba al
+  final de cada corrida.
+
+## 3. Cuánta basura y de dónde sale
+
+### 3.1 Total
+
+| Paso | t/día | Fuente |
+|---|---|---|
+| Recolección de la EMAC, todo el cantón | 475.0 | EMAC EP, página del servicio de recolección |
+| − Parte rural: 234,566 hab × 0.403 kg | −94.5 | INEC 2022; Fiallo (2020), UDA |
+| = Zona urbana | 380.5 | |
+| **Domiciliaria**: 596,101 × 60.64 % × 0.576 kg | **208.2** | INEC 2022; Cuenca Cómo Vamos 2025; EMAC, Plan Estratégico 2024-2053 |
+| **Restaurantes, hoteles, bares y comercios** de OSM × tasa (3.2) | **≈ 15** | Sección 3.2 |
+| Lo demás: grandes generadores (servicio aparte), barrido, locales que OSM no registra | ≈ 157 | — |
+
+Con un día de generación, la basura que entra en las rutas es de **unas 223 t/día**.
+La cifra exacta depende de los establecimientos que haya en OSM; con los conteos
+del 16 de octubre: 1,552 restaurantes, 246 hoteles, 80 bares y ~3,700 comercios. El
+programa la imprime al correr.
+
+**Por qué baja de 318.4 t.** De la diferencia, unas 92 t eran los mercados
+(79.8 t), las escuelas (7.6 t) y las universidades (4.1 t), que ahora se excluyen.
+El resto viene del cambio de tasas de los demás establecimientos.
+
+### 3.2 Tasas de los establecimientos que entran
+
+**Fuente principal:** Municipalidad Provincial de Puno (2013), *Estudio de
+caracterización física de residuos sólidos en el distrito de Puno*, cuadros 14 y
+17, publicado en el SINIA del MINAM del Perú.
+<https://sinia.minam.gob.pe/sites/default/files/siar-puno/archivos/public/docs/907.pdf>
+
+**Por qué esa fuente:**
+- Es un estudio de caracterización con la metodología oficial del MINAM, con
+  muestreo de 8 días por tipo y por tamaño de local.
+- Puno es una ciudad andina con una generación domiciliaria parecida a la de
+  Cuenca: 0.53 frente a 0.576 kg/hab/día.
+- Reporta todos los tipos que usa el modelo en un mismo estudio y con el mismo
+  método.
+
+La tasa es el promedio ponderado por número de locales: total kg/día del tipo
+dividido entre el número de locales.
+
+| Tipo (etiquetas de OSM) | Cálculo con los datos de Puno | Tasa (kg/día) | Rango en Puno por tamaño | Heredada |
+|---|---|---|---|---|
+| Restaurante (`restaurant`, `cafe`, `fast_food`) | 4,660.49 kg / 686 locales (24 muestras) | **6.79** | 4.15 – 24.80 | 8.50 |
+| Hotel (`hotel`, `hostel`, `guest_house`) | 1,716.65 kg / 296 hospedajes (11 muestras) | **5.80** | 2.68 – 17.65 | 5.69 |
+| Bar (`bar`, `pub`) | Bar, karaoke, video pub (1 muestra) | **5.32** | — | 4.06 |
+| Panadería (`shop=bakery`, `pastry`) | (309.12 + 246.00) kg / 63 locales | **8.81** | 6.44 – 16.40 | 1.00 (como comercio) |
+| Comercio (otro `shop=*`) | Bodegas, cabinas, locutorios y peluquerías: 721.36 kg / 1,795 locales | **0.40** | 0.32 – 0.76 | 1.00 |
+
+**Contraste con otros estudios:**
+
+| Estudio | Restaurante | Comercio |
+|---|---|---|
+| Segunda Jerusalén, Perú, 2019 (SINIA) | 8.87 (9 locales) | 1.35 (bodegas, 22 locales) |
+| Riobamba, Ecuador, 2025 (Saeteros-Hernández et al., *Biomass* 5(2):18) | 18.48 (13 restaurantes turísticos; todo el residuo) | — |
+| Tasa heredada | 8.50 | 1.00 |
+
+- Las tasas heredadas de restaurante, hotel y bar caen dentro de los rangos medidos,
+  así que su magnitud era razonable aunque no tuviera fuente.
+- La de comercio era 2.5 veces la de Puno, pero está dentro del rango si se
+  considera también Segunda Jerusalén.
+- Se adopta Puno por coherencia: un solo estudio, un solo método, todos los tipos.
+
+**Control de arriba hacia abajo.** EMASEO (Quito, 2012) midió una generación
+comercial de 0.138 kg/hab/día, frente a 0.525 domiciliaria. Aplicado a Cuenca
+serían unas 50 t/día de comercio. Los establecimientos de OSM suman ≈ 15 t, así
+que **OSM no registra buena parte de los locales**: muchas tiendas de barrio no
+están mapeadas. Esa diferencia queda en "no modelado".
+- Como la basura domiciliaria es ~93 % de la de las rutas, el efecto sobre el
+  reparto es pequeño.
+- Si se quisiera completar, `modo_no_domiciliario='residual'` permite fijar el
+  total y usar las tasas solo como pesos. No se recomienda: concentraría la basura
+  de locales no mapeados en los locales mapeados.
+
+### 3.3 Grandes generadores: excluidos
+
+| Tipo | Etiquetas de OSM |
+|---|---|
+| Mercado | `amenity=marketplace` |
+| Universidad | `amenity=university` |
+| Escuela y colegio | `amenity=school`, `college`, `kindergarten` |
+| Hospital y clínica | `amenity=hospital`, `clinic` |
+| Centro comercial | `shop=mall`, `department_store` |
+| Supermercado | `shop=supermarket` |
+
+**Fundamento:**
+- Es la indicación del ingeniero.
+- La EMAC atiende a los grandes generadores con un servicio aparte, todos los días
+  y con contenedores en sus predios (página del servicio de recolección), así que
+  los camiones de las rutas domiciliarias no los recogen.
+- La ordenanza municipal de 2003 (art. 9) exige a los locales que generan
+  cantidades significativas un espacio propio de almacenamiento. No define un
+  umbral.
+
+Se descargan igual de OSM, para contarlos y mostrarlos en el mapa como excluidos.
+La lista está en `P.GRANDES_GENERADORES_EXCLUIDOS`.
+
+**Decisión a revisar: los supermercados.** En OSM, algunos locales pequeños
+(minimercados) están etiquetados como `supermarket`. Si el equipo prefiere
+contarlos como comercio, basta con quitar `'supermercado'` de la lista.
+
+**Días acumulados.** Como los grandes generadores ya no entran, con
+`--dias-acumulados 2` toda la demanda se multiplica por 2.
+
+## 4. Compactación sobre las esquinas
+
+`compactar_esquinas` aplica a las esquinas la regla 2 de la compactación v3: dos
+esquinas de la **misma calle** a ≤ 80 m **por la red, en ambos sentidos**, se
+atienden en una sola parada. La regla 1 (callejones) ya no hace falta, porque la
+basura de un callejón quedó en su esquina de entrada.
+
+El mapa que devuelve va de cada punto original del grafo a su cliente final,
+pasando por su esquina, y lo usan `validar_cobertura` y los mapas. Después se
+aplica la entrega dividida, igual que antes.
+
+El número de clientes finales en el grafo común se sabrá al correrlo. Será menor
+que los 10,586 puntos y, previsiblemente, del orden de los 4,511 de la
+compactación anterior: los nodos de paso desaparecen, y las esquinas cercanas se
+fusionan igual que antes.
+
+## 5. Frente al reparto uniforme por nodo
+
+La alternativa propuesta en clase es fijar un total y repartirlo igual entre
+todos los nodos. El problema es que en OSM los nodos siguen a las calles, no a la
+gente:
+- El número de habitantes por nodo varía mucho entre parroquias: en las de baja
+  densidad, como Machángara, hay muchas calles y pocos habitantes. La presentación
+  calcula el valor de cada parroquia con el grafo común.
+- Con el reparto uniforme, el mismo total implicaría que un habitante de una
+  parroquia de baja densidad genera varias veces más basura que uno del centro. La
+  EMAC mide un solo valor, 0.576 kg/hab/día.
+- El modelo respeta ese valor en cada parroquia y solo se aparta donde hay
+  establecimientos.
+
+La sección 7 de la presentación lo muestra parroquia por parroquia con el grafo
+común.
+
+Dentro de una parroquia, el modelo **sí** reparte de forma pareja: por metro de
+calle. La diferencia con la propuesta está en dos puntos:
+- La cantidad por parroquia sale del censo y no del número de nodos.
+- Se suma lo que generan los establecimientos.
+
+## 6. Uso
+
+```powershell
+python -X utf8 main.py                                   # esquinas + tasas con fuente (por defecto)
+python -X utf8 main.py --ubicacion puntos --no-domiciliaria heredada   # programa del 26 de octubre
+python -X utf8 main.py --actualizar-pois                 # volver a descargar los establecimientos
+python -X utf8 src\presentacion.py                       # página y capas para presentar
+python -X utf8 tests\test_esquinas.py                    # 33 pruebas, sin conexión
+```
+
+**Establecimientos guardados.** La primera corrida descarga los establecimientos y
+los guarda en `data/pois_osm.geojson` (`CONFIG['POIS_PATH']`). Las siguientes
+corridas los leen de ahí, así que dos corridas ya no difieren porque OSM cambió
+entre días (pendiente del Bloque A). Conviene versionar ese archivo cuando quede
+fijado.
+
+## 7. Limitaciones
+
+- Poner la basura en las esquinas es un supuesto pedido por el ingeniero. En Cuenca
+  el camión recoge a lo largo de la calle.
+- Las tasas son de Puno, no de Cuenca. Lo ideal sería un dato de la EMAC o un
+  estudio de caracterización local.
+- La tasa de bares se basa en una sola muestra (efecto mínimo: ~0.4 t/día).
+- OSM no registra todos los locales (sección 3.2).
+
+## Fuentes
+
+1. INEC (2022). Censo de Población y Vivienda. <https://www.censoecuador.gob.ec/>
+2. Universidad del Azuay (2025). *Cuenca Cómo Vamos 2025*, eje 1 Demografía.
+3. EMAC EP. *Plan Estratégico 2024-2053*.
+   <https://emac.gob.ec/wp-content/uploads/2025/07/plan_estraegico_2024_2053_Final.pdf>
+4. EMAC EP. Página del servicio de recolección (consultada en octubre de 2026). <https://emac.gob.ec/>
+5. Fiallo, R. (2020). Generación per cápita y composición de residuos en Cuenca.
+   Universidad del Azuay.
+6. Municipalidad Provincial de Puno (2013). Estudio de caracterización física de
+   residuos sólidos en el distrito de Puno.
+   <https://sinia.minam.gob.pe/sites/default/files/siar-puno/archivos/public/docs/907.pdf>
+7. Municipalidad Distrital de Elías Soplín Vargas (2019). Estudio de
+   caracterización de residuos sólidos municipales (Segunda Jerusalén).
+   <https://sinia.minam.gob.pe/sites/default/files/sial-rioja/archivos/public/docs/estudio_de_caracterizacion_de_residuos_solidos_municipales_2019.pdf>
+8. Saeteros-Hernández, A. et al. (2025). Quantitative and Qualitative
+   Characterization of Food Waste for Circular Economy Strategies in the
+   Restaurant Sector of Riobamba, Ecuador. *Biomass*, 5(2), 18.
+   <https://doi.org/10.3390/biomass5020018>
+9. Castillo, M. para EMASEO EP (2012). Estudio de caracterización de residuos
+   sólidos urbanos domésticos y asimilables a domésticos en el DMQ.
+   <https://www.emaseo.gob.ec/documentos/pdf/Caracterizacion_residuos.pdf>
+10. Concejo Cantonal de Cuenca (2003). Ordenanza que regula la gestión integral de
+    los desechos y residuos sólidos en el cantón Cuenca, art. 9.

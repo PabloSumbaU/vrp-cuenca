@@ -88,6 +88,16 @@ Resultado: el grafo común, 10,652 nodos y 10,586 clientes
 
 ### 3.2 `demanda.py` — cuánta basura genera cada punto
 
+> **Desde noviembre de 2026** (`docs/18_demanda_esquinas.md`): por defecto
+> `ubicacion='esquinas'` y `no_domiciliaria='fuentes'`.
+> - `src/esquinas.py` arma las calles (cadenas de tramos entre esquinas) y reparte
+>   la basura de cada una 50 % y 50 % entre sus dos esquinas; los establecimientos,
+>   según su posición en la calle.
+> - Los grandes generadores se excluyen y las tasas salen de Puno 2013.
+> - La compactación es solo la fusión de esquinas cercanas (`compactar_esquinas`).
+> - Lo de abajo describe el modelo por puntos, que sigue disponible con
+>   `--ubicacion puntos --no-domiciliaria heredada`.
+
 `calcular_demanda_poblacion` (`:149`) separa la basura domiciliaria de la no
 domiciliaria. Todos los datos de entrada están, con su fuente, en
 `src/parametros_demanda.py`. Metodología completa: `docs/13_demanda_poblacion.md`.

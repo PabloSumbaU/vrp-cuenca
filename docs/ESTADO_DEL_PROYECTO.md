@@ -1,6 +1,28 @@
 # Estado del Proyecto — Optimización de Rutas VRP, Zona Urbana de Cuenca
 
-## Estado al 25 de octubre de 2026 (para retomar)
+## Estado al 5 de noviembre de 2026 (para retomar)
+
+**Último avance: demanda en las esquinas** (`docs/18_demanda_esquinas.md`), a pedido
+del ingeniero para la entrega del 25 de noviembre:
+- **Basura en las esquinas.** La basura de cada calle (cadena de tramos de OSM entre
+  dos esquinas) se reparte 50 % y 50 % entre sus dos esquinas. Los callejones van a
+  su esquina de entrada, y los establecimientos según su posición en la calle. Los
+  nodos de paso de OSM (curvas, cambios de atributo) ya no reciben basura.
+- **Grandes generadores excluidos**: mercados, universidades, escuelas, hospitales,
+  centros comerciales y supermercados. Tienen servicio aparte de la EMAC.
+- **Tasas con fuente** para restaurantes, hoteles, bares, panaderías y comercios:
+  Puno 2013, con contraste de Segunda Jerusalén 2019 y Riobamba 2025. Total
+  esperado: ~223 t/día, frente a 318.4.
+- **Establecimientos fijados** en `data/pois_osm.geojson`.
+- **Presentación**: `python -X utf8 src\presentacion.py` genera un HTML con mapas y
+  capas GeoJSON para CARTO o QGIS.
+- **Pendiente**: correrlo en el grafo común y registrar las cifras reales
+  (esquinas, clientes finales, t/día) en `docs/18`, secciones 1, 3 y 4.
+
+El programa del 26 de octubre se reproduce con
+`main.py --ubicacion puntos --no-domiciliaria heredada`.
+
+## Estado al 25 de octubre de 2026
 
 **Último avance (fase 2):** aptitud en costo (D.3) y partición óptima del
 cromosoma (*split*, D.5) terminadas. En el grafo común (25 oct), la aptitud en costo
@@ -31,7 +53,8 @@ El borrador previo de los hallazgos, con más detalle de medición, es
 **La demanda ya está corregida.** El programa usa por defecto el modelo por
 población (`src/demanda.py`, detalle en `docs/13_demanda_poblacion.md`):
 **318.4 t/día** (65 % domiciliaria, 25 % mercados), mínimo 0.14 kg por punto, sin
-valores negativos. El reparto heredado de 60 t (`src/pipeline_demanda.py`) solo se
+valores negativos. *(Desde el 5 de noviembre: esquinas, sin grandes generadores,
+~223 t/día; ver arriba.)* El reparto heredado de 60 t (`src/pipeline_demanda.py`) solo se
 usa con `main.py --demanda heredada`, para comparar con el programa anterior.
 
 **Siguiente entrega: punto 4, 25 de noviembre.** Corresponde a la fase 2 (sección 6
@@ -129,7 +152,9 @@ vrp-cuenca/
 │   ├── parametros_demanda.py         # datos del modelo de demanda, con fuente
 │   ├── demanda.py                    # demanda por población (por defecto)
 │   ├── pipeline_demanda.py           # reparto heredado (solo --demanda heredada)
-│   ├── compactacion.py               # compactación v3, entrega dividida, cobertura
+│   ├── esquinas.py                   # calles y esquinas; reparto de la basura a las esquinas
+│   ├── compactacion.py               # compactación v3, fusión de esquinas, entrega dividida, cobertura
+│   ├── presentacion.py               # página HTML con mapas y capas GeoJSON para presentar
 │   ├── vrp_problem.py                # matrices de distancias y predecesores (scipy)
 │   ├── clarke_wright.py              # original, referencia de validación
 │   ├── clarke_wright_numba.py        # versión usada por main.py
@@ -246,6 +271,7 @@ antes de decidir qué acelerar.
 | `15_correcciones_ga_fase1.md` | Reparación por camión, flota, parámetros y robustez (correcciones 4–7) |
 | `16_aptitud_costo.md` | Fase 2, D.3: aptitud en costo y emisiones |
 | `17_split.md` | Fase 2, D.5: partición óptima del cromosoma |
+| `18_demanda_esquinas.md` | Basura en las esquinas, tasas con fuente, grandes generadores excluidos, presentación |
 | `CORRECCIONES_PUNTO3.md` | Índice de correcciones con su evidencia |
 | `GUIA_DEL_CODIGO.md` | Cómo funciona el código corregido, con referencias a líneas |
 | `GRAFO_URBANO_CUENCA.md` | Descripción del grafo común |

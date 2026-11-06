@@ -38,7 +38,7 @@ def check(nombre, cond, detalle=""):
 
 s = construir()
 G = s['G']
-dem, _ = calcular_demanda_poblacion(G, s['limite'], pois=s['pois'], verbose=False)
+dem, _ = calcular_demanda_poblacion(G, s['limite'], pois=s['pois'], ubicacion='puntos', no_domiciliaria='heredada', verbose=False)
 cf, dc = compactar(G, dem, verbose=False)
 cf, dc = dividir_demandas_grandes(G, cf, dc, CONFIG['MAX_CAPACITY'] * 1000, verbose=False)
 print("Instancia sintética:", len(cf), "clientes,", round(sum(dc.values()) / 1000, 1), "t")

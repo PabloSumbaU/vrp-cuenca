@@ -11,6 +11,9 @@ CONFIG = {
     # --- Rutas de archivos ---
     'GRAFO_ZONA_PATH': "data/grafo_urbano_cuenca.graphml",
     'POLIGONO_ZONA_PATH': "data/limite_urbano_oficial.json",
+    # Establecimientos de OSM guardados la primera vez que se descargan, para que
+    # todas las corridas usen los mismos (main.py --actualizar-pois los renueva).
+    'POIS_PATH': "data/pois_osm.geojson",
 
     # --- Capacidad, jornada y flota ---
     'MAX_CAPACITY': 12.0,          # toneladas por camión (heredado; ver docs/14: 7.6-11.5 t estimado)
