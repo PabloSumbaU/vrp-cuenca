@@ -180,9 +180,18 @@ def clasificar_poi_fuentes(row, area_m2):
         return 'hotel'
     if shop in ('bakery', 'pastry'):
         return 'panaderia'
-    if shop is not None:
+    if shop is not None or amenity == 'pharmacy':
         return 'comercio'
     return None
+
+
+def etiqueta_osm(row):
+    """La etiqueta de OSM que identifica al establecimiento, p. ej. 'amenity=pharmacy'."""
+    for k in ('amenity', 'shop', 'tourism'):
+        x = row.get(k)
+        if x is not None and not (isinstance(x, float) and math.isnan(x)):
+            return f"{k}={x}"
+    return ""
 
 
 def cargar_pois(limite_gdf, ruta=None, actualizar=False, verbose=True):
@@ -315,11 +324,19 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
         tipos = [clasificar(row, a) for (_, row), a in zip(pois.iterrows(), areas)]
         n_descartados = sum(1 for t in tipos if t is None)
         nombres = (pois['name'].tolist() if 'name' in pois.columns else [None] * len(pois))
-        for i, t in enumerate(tipos):
-            if t in excluidos:
-                conteo_excluidos[t] += 1
-                detalle.append(dict(lon=centroides.iloc[i].x, lat=centroides.iloc[i].y,
-                                    tipo=t, kg=0.0, incluido=False, nombre=nombres[i]))
+        etiquetas = [etiqueta_osm(row) for _, row in pois.iterrows()]
+        i_exc = [i for i, t in enumerate(tipos) if t in excluidos]
+        # Los excluidos no suman basura, pero se ubican igual en su calle para poder
+        # decir, en los mapas, junto a qué esquina está cada gran generador.
+        ubic_exc = (ubicar_puntos(red, [(centroides.iloc[i].x, centroides.iloc[i].y) for i in i_exc])
+                    if ubicacion == 'esquinas' and i_exc else [None] * len(i_exc))
+        for i, u in zip(i_exc, ubic_exc):
+            conteo_excluidos[tipos[i]] += 1
+            detalle.append(dict(lon=centroides.iloc[i].x, lat=centroides.iloc[i].y,
+                                tipo=tipos[i], kg=0.0, incluido=False, nombre=nombres[i],
+                                osm=etiquetas[i],
+                                reparto={} if u is None else {str(n): float(f) for n, f in u['reparto'].items()},
+                                t=None if u is None else u['t']))
         idx = [i for i, t in enumerate(tipos) if t is not None and t not in excluidos]
         if idx:
             pesos = np.array([tasas[tipos[i]] for i in idx])
@@ -348,6 +365,7 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
                 peso_tipo[tipos[i]] += kg
                 detalle.append(dict(lon=xy_poi[j][0], lat=xy_poi[j][1], tipo=tipos[i],
                                     kg=float(kg), incluido=True, nombre=nombres[i],
+                                    osm=etiquetas[i],
                                     reparto={str(n): float(f) for n, f in repartos[j].items()},
                                     t=None if ubic[j] is None else ubic[j]['t']))
     if not len(pois):

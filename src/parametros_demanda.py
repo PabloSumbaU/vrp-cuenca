@@ -146,11 +146,13 @@ GRANDES_GENERADORES = {'mercado_grande', 'mercado_pequeno', 'universidad', 'escu
 AREA_MERCADO_GRANDE_M2 = 2000.0
 
 # Etiquetas de OSM a descargar. hospital, clinic y kindergarten se agregaron en
-# noviembre de 2026 solo para identificar grandes generadores excluidos; el modo
-# heredado no los clasifica (cuentan como descartados), así que su demanda no cambia.
+# noviembre de 2026 para identificar grandes generadores excluidos, y pharmacy
+# porque en OSM las farmacias son amenity (no shop): cuentan como comercio. El modo
+# heredado no las clasifica (cuentan como descartadas), así que su demanda no cambia.
 TAGS_POI = {
     'amenity': ['restaurant', 'cafe', 'fast_food', 'bar', 'pub', 'marketplace',
-                'school', 'college', 'university', 'kindergarten', 'hospital', 'clinic'],
+                'school', 'college', 'university', 'kindergarten', 'hospital', 'clinic',
+                'pharmacy'],
     'shop': True,
     'tourism': ['hotel', 'hostel', 'guest_house'],
 }

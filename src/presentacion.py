@@ -53,6 +53,53 @@ ETIQUETA_TIPO = {
 }
 CLASES = ['esquina', 'paso', 'fin_calle', 'punto_propio', 'transito', 'estacion', 'relleno']
 
+# Nombre en español de las etiquetas de OSM más comunes, para identificar cada local.
+ETIQUETAS_OSM = {
+    'amenity=restaurant': 'Restaurante', 'amenity=cafe': 'Cafetería', 'amenity=fast_food': 'Comida rápida',
+    'amenity=bar': 'Bar', 'amenity=pub': 'Bar', 'amenity=marketplace': 'Mercado',
+    'amenity=school': 'Escuela o colegio', 'amenity=college': 'Instituto', 'amenity=university': 'Universidad',
+    'amenity=kindergarten': 'Educación inicial', 'amenity=hospital': 'Hospital', 'amenity=clinic': 'Clínica',
+    'amenity=pharmacy': 'Farmacia', 'tourism=hotel': 'Hotel', 'tourism=hostel': 'Hostal',
+    'tourism=guest_house': 'Casa de huéspedes', 'shop=supermarket': 'Supermercado',
+    'shop=convenience': 'Tienda de barrio', 'shop=bakery': 'Panadería', 'shop=pastry': 'Pastelería',
+    'shop=clothes': 'Ropa', 'shop=shoes': 'Calzado', 'shop=hardware': 'Ferretería',
+    'shop=doityourself': 'Ferretería', 'shop=mobile_phone': 'Celulares', 'shop=electronics': 'Electrónica',
+    'shop=beauty': 'Salón de belleza', 'shop=hairdresser': 'Peluquería', 'shop=butcher': 'Carnicería',
+    'shop=greengrocer': 'Frutas y verduras', 'shop=car_repair': 'Taller mecánico', 'shop=car_parts': 'Repuestos',
+    'shop=furniture': 'Muebles', 'shop=optician': 'Óptica', 'shop=jewelry': 'Joyería', 'shop=books': 'Librería',
+    'shop=stationery': 'Papelería', 'shop=florist': 'Floristería', 'shop=variety_store': 'Bazar',
+    'shop=gift': 'Regalos', 'shop=cosmetics': 'Cosméticos', 'shop=alcohol': 'Licorería',
+    'shop=beverages': 'Bebidas', 'shop=deli': 'Delicatessen', 'shop=chemist': 'Droguería',
+    'shop=pet': 'Mascotas', 'shop=bicycle': 'Bicicletas', 'shop=car': 'Concesionario de autos',
+    'shop=motorcycle': 'Motos', 'shop=tyres': 'Llantas', 'shop=mall': 'Centro comercial',
+    'shop=department_store': 'Tienda por departamentos', 'shop=kiosk': 'Kiosco', 'shop=laundry': 'Lavandería',
+    'shop=dry_cleaning': 'Tintorería', 'shop=copyshop': 'Copias', 'shop=computer': 'Computadoras',
+    'shop=sports': 'Deportes', 'shop=toys': 'Juguetes', 'shop=tailor': 'Sastrería', 'shop=paint': 'Pinturas',
+    'shop=music': 'Música', 'shop=art': 'Arte', 'shop=craft': 'Artesanías', 'shop=photo': 'Fotografía',
+    'shop=travel_agency': 'Agencia de viajes', 'shop=tobacco': 'Tabaco', 'shop=dairy': 'Lácteos',
+    'shop=seafood': 'Mariscos', 'shop=wine': 'Vinos', 'shop=fabric': 'Telas',
+    'shop=interior_decoration': 'Decoración', 'shop=houseware': 'Artículos del hogar',
+    'shop=appliance': 'Electrodomésticos', 'shop=medical_supply': 'Insumos médicos',
+    'shop=funeral_directors': 'Funeraria', 'shop=yes': 'Comercio sin tipo',
+}
+
+
+def etiqueta_es(osm):
+    if osm in ETIQUETAS_OSM:
+        return ETIQUETAS_OSM[osm]
+    return osm.split('=', 1)[-1].replace('_', ' ').capitalize() if osm else 'Sin etiqueta'
+
+
+def nombres_de_calles(G, n):
+    nombres = set()
+    for _, _, d in list(G.out_edges(n, data=True)) + list(G.in_edges(n, data=True)):
+        x = d.get('name')
+        if isinstance(x, list):
+            nombres.update(str(v) for v in x)
+        elif x is not None and not (isinstance(x, float) and math.isnan(x)):
+            nombres.add(str(x))
+    return sorted(nombres)
+
 FUENTES = [
     ("censo", "INEC (2022). Censo de Población y Vivienda: cantón Cuenca, 596,101 habitantes.",
      "https://www.censoecuador.gob.ec/"),
@@ -147,12 +194,22 @@ def calcular(G, limite, pois, verbose=True):
         n_esq_fin[mapa[e]] += 1
         n_pts_fin[mapa[e]] += n_pts[e]
 
+    tabla_calles, i_calle = [], {}
+    def ids_calles(n):
+        out = []
+        for nom in nombres_de_calles(G, n):
+            if nom not in i_calle:
+                i_calle[nom] = len(tabla_calles)
+                tabla_calles.append(nom)
+            out.append(i_calle[nom])
+        return out
+    i_pto = {n: i for i, n in enumerate(clientes)}
     puntos = [[*xy(n), idx_clase(n), round(dem_pts.get(n, 0.0), 2),
-               i_esq.get(st['mapa_punto'].get(n), -1)] for n in clientes]
+               i_esq.get(st['mapa_punto'].get(n), -1), ids_calles(n)] for n in clientes]
     otros = [[*xy(n), idx_clase(n)] for n, d in G.nodes(data=True)
              if d.get('tipo_nodo') != 'cliente' and not d.get('virtual_de')]
     esquinas = [[*xy(e), round(dem[e], 2), round(nodom.get(e, 0.0), 2), n_pts[e], n_calles[e],
-                 i_fin[mapa[e]]] for e in ids_esq]
+                 i_fin[mapa[e]], i_pto.get(e, -1)] for e in ids_esq]
     finales = [[*xy(f), round(dc[f], 2), n_esq_fin[f], n_pts_fin[f]] for f in ids_fin]
     calles = []
     for c in red['calles']:
@@ -164,12 +221,12 @@ def calcular(G, limite, pois, verbose=True):
                        'r': [i_esq[r] for r in c['receptores'] if r in i_esq]})
     establecimientos = []
     for p in st['pois_detalle']:
-        destinos = ([[i_esq[por_str[k]], round(f, 3)] for k, f in p['reparto'].items()
-                     if por_str[k] in i_esq] if p['incluido'] else [])
+        destinos = [[i_esq[por_str[k]], round(f, 3)] for k, f in p.get('reparto', {}).items()
+                    if por_str.get(k) in i_esq]
         establecimientos.append([_r(p['lon']), _r(p['lat']), p['tipo'], round(p['kg'], 2),
                                  1 if p['incluido'] else 0,
                                  (p['nombre'] or '')[:60] if isinstance(p['nombre'], str) else '',
-                                 destinos])
+                                 destinos, etiqueta_es(p.get('osm', '')), p.get('osm', '')])
     anteriores = [[*xy(n), round(kg, 2)] for n, kg in dc_old.items()]
 
     # Por parroquia: población, basura del modelo y reparto uniforme por nodo.
@@ -213,7 +270,7 @@ def calcular(G, limite, pois, verbose=True):
                            esquinas=esquinas, finales=finales,
                            establecimientos=establecimientos, anteriores=anteriores,
                            parroquias={'type': 'FeatureCollection', 'features': feats},
-                           etiquetas=ETIQUETA_TIPO,
+                           etiquetas=ETIQUETA_TIPO, nombres_calles=tabla_calles,
                            cifras=dict(puntos=len(clientes), esquinas=len(dem), finales=len(cf),
                                        t_dia=round(st['total_kg'] / 1000, 1),
                                        anteriores=len(cf_old))),
@@ -499,7 +556,8 @@ def pagina(r):
     <tbody>{filas_tasas}</tbody>
   </table>
   <p class="nota">Control de arriba hacia abajo: en Quito, la generación comercial medida es 0.138 kg por habitante y día {ref('quito')}, lo que en Cuenca serían unas {_fmt(com_quito)} t. Los comercios de OSM suman {_fmt(com, 1)} t, es decir, OSM registra solo una parte de los locales de la ciudad. El resto queda dentro de lo no modelado. Como lo domiciliario es el {dom / tot * 100:.0f} % de la basura de las rutas, esto cambia poco el reparto.</p>
-  {_ver('establecimientos,excluidos,parroquias', 'centro', 'Ver los establecimientos en el mapa')}
+  <p>En el mapa, al hacer clic en una esquina o en un cliente final se listan los establecimientos que le aportan basura, con su nombre, su tipo en OSM (farmacia, panadería, ferretería…) y cuántos kg aporta cada uno. Los grandes generadores que están junto a esa esquina aparecen aparte, sin sumar.</p>
+  {_ver('establecimientos,excluidos,esquinas,parroquias', 'centro', 'Ver los establecimientos en el mapa')}
 </section>
 
 <section class="panel" id="p-esquinas" role="tabpanel" aria-labelledby="t-esquinas" hidden>
@@ -623,6 +681,12 @@ h2 { font-size: 28px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01e
 .info dl { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 3px 10px; margin: 6px 0; }
 .info dt { color: var(--tenue); } .info dd { margin: 0; text-align: right; font-weight: 600; }
 .vacio { color: var(--tenue); }
+.info h5 { font-size: 13px; margin: 10px 0 2px; color: var(--tenue); font-weight: 600; }
+.lista { list-style: none; margin: 0; padding: 0; }
+.lista li { display: flex; justify-content: space-between; gap: 8px; border-top: 1px solid var(--linea); padding: 4px 0; }
+.lista small { display: block; color: var(--tenue); font-size: 12px; }
+.lista b { white-space: nowrap; }
+.info dd small { color: var(--tenue); font-weight: 400; }
 .ver { font: 600 15px "Public Sans", sans-serif; color: var(--blanco); background: var(--domo);
   border: 0; border-radius: 4px; padding: 10px 16px; cursor: pointer; margin: 8px 0 16px; }
 .ver:hover { background: #244C8C; }
@@ -747,6 +811,36 @@ function escalaHtml(q) {
   return '<div class="escala">' + ESCALA.map((c, i) => `<span style="--c:${c}">${i < 4 ? '≤ ' + fmt(lim[i + 1], 0) : '> ' + fmt(lim[4], 0)}</span>`).join('') + '</div>';
 }
 
+// ---------- Qué hay en cada esquina ----------
+const porEsquina = D.esquinas.map(() => []);
+D.establecimientos.forEach((e, k) => e[6].forEach(([ie, f]) => porEsquina[ie].push([k, f])));
+const callesDe = ip => (ip >= 0 ? D.puntos[ip][5] : []).map(i => D.nombres_calles[i]);
+function textoCalles(lista) {
+  const u = [...new Set(lista)];
+  if (!u.length) return 'sin nombre en OSM';
+  return u.length === 1 ? u[0] : u.slice(0, -1).join(', ') + ' y ' + u[u.length - 1];
+}
+// Lista de establecimientos [[índice, fracción], ...] de una o varias esquinas.
+function listaEstab(pares, x, y) {
+  const suma = new Map();
+  pares.forEach(([k, f]) => suma.set(k, (suma.get(k) || 0) + f));
+  const inc = [], exc = [];
+  suma.forEach((f, k) => { const e = D.establecimientos[k]; (e[4] ? inc : exc).push([e, f]);
+    linea(ll(x, y), ll(e[0], e[1]), e[4] ? C.ocre : C.excl, e[4] ? 1.5 : 1); });
+  inc.sort((a, b) => b[0][3] * b[1] - a[0][3] * a[1]);
+  const fila = ([e, f], kg) => `<li><span>${esc(e[5] || 'Sin nombre')}<small>${esc(e[7])}` +
+    (kg ? (f < 0.999 ? ` · ${Math.round(f * 100)} % de su basura` : '') : '') + '</small></span>' +
+    (kg ? `<b>${fmt(e[3] * f, 2)} kg</b>` : '') + '</li>';
+  let h = '';
+  if (inc.length) h += `<h5>Establecimientos que aportan basura (${inc.length})</h5><ul class="lista">` +
+    inc.slice(0, 15).map(p => fila(p, true)).join('') +
+    (inc.length > 15 ? `<li><span class="vacio">y ${inc.length - 15} más</span></li>` : '') + '</ul>';
+  else h += '<p class="vacio">Ningún establecimiento de OSM aporta basura a este punto: es solo domiciliaria.</p>';
+  if (exc.length) h += `<h5>Grandes generadores junto a este punto (no suman, servicio aparte)</h5><ul class="lista">` +
+    exc.map(p => fila(p, false)).join('') + '</ul>';
+  return h;
+}
+
 // ---------- Mapa y capas ----------
 let lienzo, resalte, info, AYUDA;
 const ll = (x, y) => [y, x];
@@ -763,28 +857,33 @@ function clicPunto(i) {
   if (ie >= 0) { const e = D.esquinas[ie]; linea(ll(x, y), ll(e[0], e[1]), C.excl, 3); anillo(ll(e[0], e[1]), C.excl, radio(e[2]) + 4);
     dest = c === 'esquina' || c === 'punto_propio' ? 'ella misma' : 'la resaltada'; }
   verInfo(`<h4>Punto de OSM: ${NOMBRE_CLASE[c].toLowerCase()}</h4>` + filas([
+    ['Calles', esc(textoCalles(callesDe(i)))],
     ['Basura antes de llevarla a la esquina', fmt(kg, 2) + ' kg/día'],
     ['Esquina que lo atiende', dest]]) +
     (c === 'paso' ? '<p class="vacio">Un nodo de paso no recibe basura: la de su calle va a las dos esquinas.</p>' : ''));
 }
 function clicEsquina(i) {
-  limpiar(); const [x, y, kg, nd, np, nc, jf] = D.esquinas[i];
+  limpiar(); const [x, y, kg, nd, np, nc, jf, ip] = D.esquinas[i];
   anillo(ll(x, y), C.excl, radio(kg) + 4);
   D.puntos.forEach(p => { if (p[4] === i && (p[0] !== x || p[1] !== y)) linea(ll(x, y), ll(p[0], p[1]), C.excl, 1.5); });
   const f = D.finales[jf]; const fus = f[0] !== x || f[1] !== y;
   if (fus) linea(ll(x, y), ll(f[0], f[1]), C.tinta, 3);
-  verInfo('<h4>Esquina</h4>' + filas([
+  verInfo(`<h4>Esquina de ${esc(textoCalles(callesDe(ip)))}</h4>` + filas([
     ['Basura total', fmt(kg, 1) + ' kg/día'], ['Domiciliaria', fmt(kg - nd, 1) + ' kg'],
     ['De establecimientos', fmt(nd, 1) + ' kg'], ['Puntos de OSM que atiende', np],
     ['Calles que le dan basura', nc],
-    ['Cliente final', fus ? 'fusionada con otra esquina (línea negra)' : 'es su propio cliente']]));
+    ['Cliente final', fus ? 'fusionada con otra esquina (línea negra)' : 'es su propio cliente']]) +
+    listaEstab(porEsquina[i], x, y));
 }
 function clicFinal(j) {
   limpiar(); const [x, y, kg, ne, np] = D.finales[j];
   anillo(ll(x, y), C.excl, radio(kg) + 4);
-  D.esquinas.forEach(e => { if (e[6] === j && (e[0] !== x || e[1] !== y)) linea(ll(x, y), ll(e[0], e[1]), C.excl, 3); });
-  verInfo('<h4>Cliente final</h4>' + filas([['Basura', fmt(kg, 1) + ' kg/día'],
-    ['Esquinas que reúne', ne], ['Puntos de OSM que atiende', np]]));
+  const pares = [], calles = [];
+  D.esquinas.forEach((e, i) => { if (e[6] !== j) return;
+    if (e[0] !== x || e[1] !== y) linea(ll(x, y), ll(e[0], e[1]), C.excl, 3);
+    pares.push(...porEsquina[i]); calles.push(...callesDe(e[7])); });
+  verInfo(`<h4>Cliente final en ${esc(textoCalles(calles))}</h4>` + filas([['Basura', fmt(kg, 1) + ' kg/día'],
+    ['Esquinas que reúne', ne], ['Puntos de OSM que atiende', np]]) + listaEstab(pares, x, y));
 }
 function clicCalle(c) {
   limpiar(); L.polyline(c.c.map(p => ll(...p)), { renderer: lienzo, color: C.excl, weight: 6, opacity: .7 }).addTo(resalte);
@@ -794,12 +893,13 @@ function clicCalle(c) {
     ['Reparto', c.r.length === 2 ? `${fmt(c.kg / 2, 2)} kg a cada esquina` : 'todo a su única esquina']]));
 }
 function clicEstab(e) {
-  limpiar(); const [x, y, t, kg, inc, nom, dest] = e; const etq = D.etiquetas[t] || t;
+  limpiar(); const [x, y, t, kg, inc, nom, dest, etqOsm, osm] = e; const etq = D.etiquetas[t] || t;
   anillo(ll(x, y), inc ? C.ocre : C.excl, 7);
-  dest.forEach(([ie, f]) => { const q = D.esquinas[ie]; linea(ll(x, y), ll(q[0], q[1]), C.ocre, 1 + 4 * f); });
-  verInfo(`<h4>${esc(nom || etq)}</h4>` + filas(inc ? [['Tipo', etq], ['Basura', fmt(kg, 2) + ' kg/día'],
-      ['Reparto', dest.map(d => Math.round(d[1] * 100) + ' %').join(' y ') || '—']]
-    : [['Tipo', etq], ['Basura en las rutas', 'no entra: gran generador con servicio aparte']]));
+  dest.forEach(([ie, f]) => { const q = D.esquinas[ie]; linea(ll(x, y), ll(q[0], q[1]), inc ? C.ocre : C.excl, inc ? 1 + 4 * f : 1.5); });
+  const base = [['Qué es en OSM', `${esc(etqOsm)} <small>(${esc(osm)})</small>`], ['Grupo del modelo', etq]];
+  verInfo(`<h4>${esc(nom || 'Sin nombre en OSM')}</h4>` + filas(inc ? [...base, ['Basura', fmt(kg, 2) + ' kg/día'],
+      ['Reparto entre esquinas', dest.map(d => Math.round(d[1] * 100) + ' %').join(' y ') || '—']]
+    : [...base, ['Basura en las rutas', 'no entra: gran generador con servicio aparte']]));
 }
 
 function puntos(filtro, estilo, clic) {
@@ -973,9 +1073,17 @@ def exportar_capas(r, carpeta):
     os.makedirs(carpeta, exist_ok=True)
     d, ids = r['datos'], r['ids']
     cls = d['clases']
+    nc = d['nombres_calles']
+    calles_de = lambda ip: " y ".join(nc[i] for i in d['puntos'][ip][5]) if ip >= 0 else ""
+    estab_de = defaultdict(list)
+    for e in d['establecimientos']:
+        for ie, f in e[6]:
+            if e[4]:
+                estab_de[ie].append(f"{e[5] or 'Sin nombre'} ({e[7]}, {e[3] * f:.2f} kg)")
     capas = {
         'puntos_osm': gpd.GeoDataFrame(
             {'id': ids['puntos'], 'clase': [cls[p[2]] for p in d['puntos']],
+             'calles': [" y ".join(nc[i] for i in p[5]) for p in d['puntos']],
              'kg_dia_antes': [p[3] for p in d['puntos']],
              'esquina_id': [ids['esquinas'][p[4]] if p[4] >= 0 else None for p in d['puntos']]},
             geometry=[Point(p[0], p[1]) for p in d['puntos']], crs="EPSG:4326"),
@@ -985,13 +1093,18 @@ def exportar_capas(r, carpeta):
             geometry=[LineString(c['c']) if len(c['c']) > 1 else Point(c['c'][0]) for c in d['calles']],
             crs="EPSG:4326"),
         'esquinas': gpd.GeoDataFrame(
-            {'id': ids['esquinas'], 'kg_dia': [e[2] for e in d['esquinas']],
+            {'id': ids['esquinas'], 'calles': [calles_de(e[7]) for e in d['esquinas']],
+             'establecimientos': ["; ".join(estab_de[i]) for i in range(len(d['esquinas']))],
+             'kg_dia': [e[2] for e in d['esquinas']],
              'kg_establecimientos': [e[3] for e in d['esquinas']], 'puntos': [e[4] for e in d['esquinas']],
-             'calles': [e[5] for e in d['esquinas']],
+             'n_calles': [e[5] for e in d['esquinas']],
              'cliente_final_id': [ids['finales'][e[6]] for e in d['esquinas']]},
             geometry=[Point(e[0], e[1]) for e in d['esquinas']], crs="EPSG:4326"),
         'establecimientos': gpd.GeoDataFrame(
-            {'tipo': [e[2] for e in d['establecimientos']], 'kg_dia': [e[3] for e in d['establecimientos']],
+            {'tipo': [e[2] for e in d['establecimientos']], 'etiqueta_osm': [e[8] for e in d['establecimientos']],
+             'que_es': [e[7] for e in d['establecimientos']],
+             'esquinas_id': [", ".join(ids['esquinas'][ie] for ie, _ in e[6]) for e in d['establecimientos']],
+             'kg_dia': [e[3] for e in d['establecimientos']],
              'incluido': [bool(e[4]) for e in d['establecimientos']],
              'nombre': [e[5] for e in d['establecimientos']]},
             geometry=[Point(e[0], e[1]) for e in d['establecimientos']], crs="EPSG:4326"),

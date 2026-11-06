@@ -5,7 +5,7 @@
 `docs/14_compactacion_v3.md`). Código: `src/esquinas.py` (nuevo), `src/demanda.py`,
 `src/parametros_demanda.py`, `src/compactacion.py` (`compactar_esquinas`) y
 `src/presentacion.py` (nuevo). Pruebas: `python -X utf8 tests\test_esquinas.py`
-(33 pruebas).
+(36 pruebas).
 
 Hay tres cambios, que responden a lo que pidió el ingeniero:
 
@@ -37,6 +37,19 @@ La página tiene pestañas:
   establecimientos, esquinas, compactación, comparación con el reparto uniforme y
   fuentes. Cada una tiene un botón "Ver en el mapa" que activa las capas que le
   corresponden.
+
+**Qué hay en cada esquina.** Al hacer clic en una esquina o en un cliente final,
+la tarjeta muestra:
+- Las calles que se cruzan ahí, con el nombre de OSM.
+- Cada establecimiento que le aporta basura: su nombre, su tipo en español según
+  la etiqueta de OSM (farmacia, panadería, ferretería, tienda de barrio…), la
+  fracción de su basura que deja ahí y los kg que aporta.
+- Aparte, los grandes generadores que están junto a esa esquina. No suman basura,
+  pero se ubican en su calle para poder identificarlos.
+
+La capa `esquinas.geojson` trae esas mismas listas en los campos `calles` y
+`establecimientos`. La capa `establecimientos.geojson` trae `etiqueta_osm`,
+`que_es` y `esquinas_id`.
 
 Fondos del mapa:
 - **Esri, gris claro:** el fondo por defecto. Carga siempre, sin clave.
@@ -156,7 +169,7 @@ dividido entre el número de locales.
 | Hotel (`hotel`, `hostel`, `guest_house`) | 1,716.65 kg / 296 hospedajes (11 muestras) | **5.80** | 2.68 – 17.65 | 5.69 |
 | Bar (`bar`, `pub`) | Bar, karaoke, video pub (1 muestra) | **5.32** | — | 4.06 |
 | Panadería (`shop=bakery`, `pastry`) | (309.12 + 246.00) kg / 63 locales | **8.81** | 6.44 – 16.40 | 1.00 (como comercio) |
-| Comercio (otro `shop=*`) | Bodegas, cabinas, locutorios y peluquerías: 721.36 kg / 1,795 locales | **0.40** | 0.32 – 0.76 | 1.00 |
+| Comercio (otro `shop=*`, y `amenity=pharmacy`) | Bodegas, cabinas, locutorios y peluquerías: 721.36 kg / 1,795 locales | **0.40** | 0.32 – 0.76 | 1.00 |
 
 **Contraste con otros estudios:**
 
@@ -205,6 +218,12 @@ están mapeadas. Esa diferencia queda en "no modelado".
 
 Se descargan igual de OSM, para contarlos y mostrarlos en el mapa como excluidos.
 La lista está en `P.GRANDES_GENERADORES_EXCLUIDOS`.
+
+**Farmacias.** En OSM son `amenity=pharmacy`, no `shop`, así que hasta el 5 de
+noviembre no se descargaban. Ahora cuentan como comercio (0.40 kg/día). Para
+incluirlas hay que volver a descargar los establecimientos una vez, con
+`--actualizar-pois`. El modo heredado no las clasifica, así que su demanda no
+cambia.
 
 **Decisión a revisar: los supermercados.** En OSM, algunos locales pequeños
 (minimercados) están etiquetados como `supermarket`. Si el equipo prefiere
@@ -260,7 +279,7 @@ python -X utf8 main.py --actualizar-pois                 # volver a descargar lo
 python -X utf8 src\presentacion.py --servir              # página y capas; la abre en el navegador
 python -X utf8 src\presentacion.py --solo-servir         # abrir la página ya generada
 python -X utf8 src\presentacion.py --solo-servir --carto-key TU_CLAVE   # con el fondo de CARTO
-python -X utf8 tests\test_esquinas.py                    # 33 pruebas, sin conexión
+python -X utf8 tests\test_esquinas.py                    # 36 pruebas, sin conexión
 ```
 
 **Establecimientos guardados.** La primera corrida descarga los establecimientos y

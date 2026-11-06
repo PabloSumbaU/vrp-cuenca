@@ -163,6 +163,17 @@ check("no domiciliaria = 40 restaurantes x 6.79 + 60 comercios x 0.40",
       abs(st['total_no_domiciliario_kg'] - esperado) < 0.01, f"{esperado:.1f} kg")
 check("cada establecimiento se reparte en fracciones que suman 1",
       all(abs(sum(p['reparto'].values()) - 1) < 1e-9 for p in st['pois_detalle'] if p['incluido']))
+exc = [p for p in st['pois_detalle'] if not p['incluido']]
+check("los excluidos no suman basura, pero se ubican junto a una esquina (para los mapas)",
+      all(p['kg'] == 0 and abs(sum(p['reparto'].values()) - 1) < 1e-9 for p in exc) and len(exc) == 2)
+check("cada establecimiento guarda su etiqueta de OSM",
+      all(p['osm'] in ('amenity=marketplace', 'amenity=restaurant', 'shop=convenience')
+          for p in st['pois_detalle']))
+from src.demanda import clasificar_poi_fuentes, clasificar_poi, etiqueta_osm
+check("farmacia (amenity=pharmacy) cuenta como comercio; en el modo heredado se descarta",
+      clasificar_poi_fuentes({'amenity': 'pharmacy'}, 0) == 'comercio'
+      and clasificar_poi({'amenity': 'pharmacy'}, 0) is None
+      and etiqueta_osm({'amenity': 'pharmacy', 'shop': None}) == 'amenity=pharmacy')
 dem2, st2 = calcular_demanda_poblacion(G, limite, pois=pois, dias_acumulados=2.0, verbose=False)
 check("dos días acumulados duplican todo (ya no hay grandes generadores con servicio diario)",
       abs(st2['total_kg'] - 2 * st['total_kg']) < 2)
