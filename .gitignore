@@ -48,3 +48,5 @@ desktop.ini
 
 # --- Secretos ---
 .env
+# Clave de los mapas base de CARTO (src/presentacion.py --carto-key)
+clave_carto.js

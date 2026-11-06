@@ -427,7 +427,12 @@ def pagina(r):
     <fieldset class="fondos">
       <legend>Fondo del mapa</legend>
       <div id="fondos"></div>
-      <p class="aviso" id="aviso-fondo" hidden>Este fondo no carga cuando la página se abre como archivo suelto. Ábrela desde el proyecto con <code>python -X utf8 src\\presentacion.py --solo-servir</code>, o elige el fondo de Esri.</p>
+      <form id="clave-form" class="clave">
+        <label for="clave-carto">Clave de CARTO</label>
+        <div><input id="clave-carto" type="password" autocomplete="off" placeholder="Pega tu clave"><button type="submit">Usar</button></div>
+        <small>Gratuita para uso no comercial: <a href="https://carto.com/basemaps/apikey" target="_blank" rel="noopener">carto.com/basemaps/apikey</a>. Queda guardada en este navegador.</small>
+      </form>
+      <p class="aviso" id="aviso-fondo" hidden>Este fondo no está cargando. Revisa la clave de CARTO o, para OpenStreetMap, abre la página con <code>python -X utf8 src\\presentacion.py --solo-servir</code>. El fondo de Esri siempre carga.</p>
     </fieldset>
   </aside>
   <div class="zona-mapa">
@@ -603,6 +608,12 @@ h2 { font-size: 28px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01e
 .fondos legend { font-size: 13px; font-weight: 600; color: var(--tenue); padding: 0; margin-bottom: 4px; }
 .fondos label { display: block; padding: 2px 0; cursor: pointer; }
 .fondos small { color: var(--tenue); }
+.clave { margin: 8px 0 4px; }
+.clave label { font-size: 13px; font-weight: 600; color: var(--tenue); }
+.clave div { display: flex; gap: 6px; margin: 3px 0; }
+.clave input { flex: 1; min-width: 0; font: inherit; padding: 4px 6px; border: 1px solid var(--linea); border-radius: 4px; }
+.clave button { font: 600 13px "Public Sans", sans-serif; border: 0; border-radius: 4px; background: var(--domo); color: #fff; padding: 4px 10px; cursor: pointer; }
+.clave small { display: block; font-size: 12px; color: var(--tenue); }
 .aviso { background: #FBF3E2; border-left: 3px solid var(--ocre); padding: 6px 8px; font-size: 13px; }
 .info { position: absolute; z-index: 1000; top: 12px; right: 12px; width: 290px; max-height: calc(100% - 60px);
   overflow-y: auto; background: rgba(255,255,255,.97); border: 1px solid var(--linea); border-radius: 6px;
@@ -681,6 +692,7 @@ th { font-weight: 600; color: var(--tenue); border-bottom: 2px solid var(--tinta
 <body>
 __CUERPO__
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="clave_carto.js"></script>
 <script>
 const D = __DATOS__;
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
@@ -876,19 +888,41 @@ const FONDOS = [
     o: { attribution: 'Esri, HERE, Garmin, &copy; colaboradores de OpenStreetMap', maxNativeZoom: 16, maxZoom: 20 } },
   { id: 'osm', nombre: 'OpenStreetMap', servidor: true, url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
     o: { attribution: '&copy; colaboradores de OpenStreetMap', maxNativeZoom: 19, maxZoom: 20 } },
-  { id: 'voyager', nombre: 'CARTO Voyager (calles y lugares)', url: 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
-    o: { attribution: '&copy; colaboradores de OpenStreetMap &copy; CARTO', subdomains: 'abcd', maxZoom: 20 }, servidor: true },
-  { id: 'carto', nombre: 'CARTO claro', servidor: true, url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-    o: { attribution: '&copy; colaboradores de OpenStreetMap &copy; CARTO', subdomains: 'abcd', maxZoom: 20 } },
+  { id: 'voyager', nombre: 'CARTO Voyager (calles y lugares)', carto: true,
+    url: 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=',
+    o: { attribution: '&copy; colaboradores de OpenStreetMap &copy; CARTO', maxZoom: 20 } },
+  { id: 'carto', nombre: 'CARTO claro', carto: true,
+    url: 'https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}{r}.png?key=',
+    o: { attribution: '&copy; colaboradores de OpenStreetMap &copy; CARTO', maxZoom: 20 } },
   { id: 'ninguno', nombre: 'Sin fondo' },
 ];
-let fondo = null;
+let fondo = null, claveManual = null;
+// La clave de CARTO (gratuita para uso no comercial) se pega en el panel y queda en
+// este navegador, o la deja el script en clave_carto.js junto a la página.
+function claveCarto() {
+  if (claveManual !== null) return claveManual;
+  try { const k = localStorage.getItem('carto_key'); if (k) return k; } catch (e) {}
+  return window.CARTO_KEY || '';
+}
+function listaFondos() {
+  const hayClave = !!claveCarto();
+  // OpenStreetMap no carga desde un archivo suelto; CARTO pide clave desde sept. 2026.
+  const archivo = location.protocol === 'file:';
+  const inicio = hayClave ? 'voyager' : 'esri';
+  document.getElementById('fondos').innerHTML = FONDOS.map(f => {
+    const falta = f.carto && !hayClave ? 'requiere clave de CARTO' : (f.servidor && archivo ? 'requiere --servir' : '');
+    return `<label><input type="radio" name="fondo" value="${f.id}" ${f.id === inicio ? 'checked' : ''} ${f.carto && !hayClave ? 'disabled' : ''}> ${f.nombre}` +
+      (falta ? ` <small>(${falta})</small>` : '') + '</label>'; }).join('');
+  document.querySelectorAll('input[name="fondo"]').forEach(r => r.addEventListener('change', () => ponerFondo(r.value)));
+  document.getElementById('clave-carto').value = claveCarto();
+  ponerFondo(inicio);
+}
 function ponerFondo(id) {
   if (fondo) mapa.removeLayer(fondo); fondo = null;
   document.getElementById('aviso-fondo').hidden = true;
   const f = FONDOS.find(k => k.id === id); if (!f.url) return;
   let errores = 0;
-  fondo = L.tileLayer(f.url, f.o).on('tileerror', () => { if (++errores > 3) document.getElementById('aviso-fondo').hidden = false; }).addTo(mapa);
+  fondo = L.tileLayer(f.carto ? f.url + encodeURIComponent(claveCarto()) : f.url, f.o).on('tileerror', () => { if (++errores > 3) document.getElementById('aviso-fondo').hidden = false; }).addTo(mapa);
   fondo.bringToBack();
 }
 const VISTAS = { ciudad: null, centro: [[-2.9035, -79.0110], 15], detalle: [[-2.8985, -79.0045], 17] };
@@ -903,14 +937,13 @@ function iniciarMapa() {
   resalte = L.layerGroup().addTo(mapa);
   info = document.getElementById('info'); AYUDA = info.innerHTML;
   vista('ciudad');
-  // Abierta como archivo suelto, CARTO y OpenStreetMap no cargan: se empieza con Esri.
-  const archivo = location.protocol === 'file:';
-  const inicio = archivo ? 'esri' : 'voyager';
-  document.getElementById('fondos').innerHTML = FONDOS.map(f =>
-    `<label><input type="radio" name="fondo" value="${f.id}" ${f.id === inicio ? 'checked' : ''}> ${f.nombre}` +
-    (archivo && f.servidor ? ' <small>(requiere --servir)</small>' : '') + '</label>').join('');
-  document.querySelectorAll('input[name="fondo"]').forEach(r => r.addEventListener('change', () => ponerFondo(r.value)));
-  ponerFondo(inicio);
+  listaFondos();
+  document.getElementById('clave-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const k = document.getElementById('clave-carto').value.trim();
+    try { if (k) localStorage.setItem('carto_key', k); else localStorage.removeItem('carto_key'); } catch (err) {}
+    claveManual = k; listaFondos();
+  });
   panelCapas();
   CAPAS.forEach(c => { if (c.on) activar(c.id, true); });
 }
@@ -989,6 +1022,16 @@ def generar(G, limite, pois, salida, verbose=True):
     return ruta, r
 
 
+def guardar_clave_carto(carpeta, clave):
+    """Escribe clave_carto.js junto a la página. La carpeta resultados/ no se versiona,
+    así que la clave no llega a GitHub; pero quien reciba la carpeta podrá verla."""
+    os.makedirs(carpeta, exist_ok=True)
+    ruta = os.path.join(carpeta, "clave_carto.js")
+    with open(ruta, "w", encoding="utf-8") as f:
+        f.write(f"window.CARTO_KEY = {json.dumps(clave)};\n")
+    print(f"  Clave de CARTO guardada en {ruta}")
+
+
 def servir(carpeta, archivo="presentacion_demanda.html", puerto=8000):
     """Abre la página desde un servidor local: algunos fondos de mapa (OpenStreetMap,
     CARTO) no cargan cuando la página se abre como archivo suelto."""
@@ -1018,6 +1061,9 @@ if __name__ == "__main__":
     ap.add_argument("--solo-servir", action="store_true",
                     help="No volver a calcular: solo abrir la página ya generada")
     ap.add_argument("--puerto", type=int, default=8000)
+    ap.add_argument("--carto-key", default=os.environ.get("CARTO_API_KEY"),
+                    help="Clave de los mapas base de CARTO (o variable de entorno CARTO_API_KEY). "
+                         "Se guarda en clave_carto.js junto a la página, no en el repositorio")
     a = ap.parse_args()
     for flujo in (sys.stdout, sys.stderr):
         try:
@@ -1029,5 +1075,7 @@ if __name__ == "__main__":
         limite = gpd.read_file(CONFIG['POLIGONO_ZONA_PATH'])
         pois = cargar_pois(limite, CONFIG['POIS_PATH'], actualizar=a.actualizar_pois)
         generar(G, limite, pois, a.salida)
+    if a.carto_key:
+        guardar_clave_carto(a.salida, a.carto_key)
     if a.servir or a.solo_servir:
         servir(os.path.abspath(a.salida), puerto=a.puerto)

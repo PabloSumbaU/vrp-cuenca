@@ -39,12 +39,18 @@ La página tiene pestañas:
   corresponden.
 
 Fondos del mapa:
-- Abierta desde el servidor local (`--servir` o `--solo-servir`), el fondo por
-  defecto es CARTO Voyager, que muestra nombres de calles y lugares.
-- También se puede elegir CARTO claro, OpenStreetMap o Esri.
-- CARTO y OpenStreetMap no piden una clave del usuario, pero rechazan las páginas
-  abiertas como archivo suelto (`file://`). Ese es el mensaje "API key required".
-  Si la página se abre así, empieza con el fondo de Esri, que sí carga.
+- **Esri, gris claro:** el fondo por defecto. Carga siempre, sin clave.
+- **CARTO (Voyager y claro):** desde el 25 de septiembre de 2026 exige una clave.
+  Sin ella, el mapa muestra la marca "API KEY REQUIRED".
+  - La clave es gratuita para uso no comercial, hasta 5 millones de solicitudes al
+    mes. Se obtiene en <https://carto.com/basemaps/apikey>.
+  - Se usa de dos formas: pegándola en el panel del mapa, donde queda guardada en
+    ese navegador, o con `--carto-key`.
+  - Con `--carto-key`, el script escribe `clave_carto.js` junto a la página. Ese
+    archivo está en `.gitignore` y no llega al repositorio, pero quien reciba la
+    carpeta de la presentación podrá ver la clave.
+- **OpenStreetMap:** no pide clave, pero solo carga desde el servidor local
+  (`--servir`).
 
 ---
 
@@ -253,6 +259,7 @@ python -X utf8 main.py --ubicacion puntos --no-domiciliaria heredada   # program
 python -X utf8 main.py --actualizar-pois                 # volver a descargar los establecimientos
 python -X utf8 src\presentacion.py --servir              # página y capas; la abre en el navegador
 python -X utf8 src\presentacion.py --solo-servir         # abrir la página ya generada
+python -X utf8 src\presentacion.py --solo-servir --carto-key TU_CLAVE   # con el fondo de CARTO
 python -X utf8 tests\test_esquinas.py                    # 33 pruebas, sin conexión
 ```
 
