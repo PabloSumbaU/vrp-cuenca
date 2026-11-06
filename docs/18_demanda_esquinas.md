@@ -21,10 +21,27 @@ El programa anterior se reproduce con
 `tests/test_esquinas.py` verifica que da la misma demanda que el commit
 `c8e3af4`, nodo por nodo.
 
-Para presentar: `python -X utf8 src\presentacion.py` genera
-`resultados/presentacion/presentacion_demanda.html`. Es una página con siete
-secciones: mapas, gráficos, el razonamiento de cada paso y las fuentes. En
+Para presentar: `python -X utf8 src\presentacion.py --servir` genera
+`resultados/presentacion/presentacion_demanda.html` y la abre en el navegador. En
 `resultados/presentacion/capas/` deja las capas en GeoJSON para CARTO o QGIS.
+
+La página tiene pestañas:
+- **Mapa:** la zona urbana completa, con un panel de capas.
+  - Puntos de OSM por clase y por basura asignada antes de llevarla a las esquinas.
+  - Calles, esquinas por basura y reparto de cada establecimiento.
+  - Establecimientos incluidos y grandes generadores excluidos.
+  - Clientes finales, esquinas fusionadas y clientes de la compactación del
+    26 de octubre.
+  - Al hacer clic en cualquier elemento se ve su basura y a dónde va.
+- **Pestañas de explicación:** nodos de OSM, basura total, reparto por población,
+  establecimientos, esquinas, compactación, comparación con el reparto uniforme y
+  fuentes. Cada una tiene un botón "Ver en el mapa" que activa las capas que le
+  corresponden.
+
+El fondo del mapa por defecto (Esri, gris claro) carga aunque la página se abra
+como archivo suelto. OpenStreetMap y CARTO piden que la página venga de un
+servidor: si muestran "API key required", hay que abrirla con `--servir` (o con
+`--solo-servir` si ya está generada).
 
 ---
 
@@ -231,7 +248,8 @@ calle. La diferencia con la propuesta está en dos puntos:
 python -X utf8 main.py                                   # esquinas + tasas con fuente (por defecto)
 python -X utf8 main.py --ubicacion puntos --no-domiciliaria heredada   # programa del 26 de octubre
 python -X utf8 main.py --actualizar-pois                 # volver a descargar los establecimientos
-python -X utf8 src\presentacion.py                       # página y capas para presentar
+python -X utf8 src\presentacion.py --servir              # página y capas; la abre en el navegador
+python -X utf8 src\presentacion.py --solo-servir         # abrir la página ya generada
 python -X utf8 tests\test_esquinas.py                    # 33 pruebas, sin conexión
 ```
 

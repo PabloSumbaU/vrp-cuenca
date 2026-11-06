@@ -6,13 +6,19 @@ gráficos cómo se identifican los nodos, cuánta basura se modela, cómo se rep
 entre las esquinas y cómo queda la compactación. Deja además las capas en GeoJSON
 para abrirlas en CARTO o QGIS.
 
-    python -X utf8 src\\presentacion.py
-    python -X utf8 src\\presentacion.py --salida resultados\\presentacion
+    python -X utf8 src\\presentacion.py --servir      # genera la página y la abre en el navegador
+    python -X utf8 src\\presentacion.py --solo-servir # abre la que ya está generada
+
+La página tiene pestañas: un mapa de la zona urbana con todas las capas (puntos de
+OSM antes de compactar, esquinas, clientes finales, establecimientos, basura de
+cada punto) y una pestaña por cada paso del modelo, con sus gráficos y fuentes.
 
 Usa el grafo común (CONFIG['GRAFO_ZONA_PATH']) y los establecimientos guardados
-(CONFIG['POIS_PATH']; si no existen, los descarga y los guarda). Los mapas usan la
-base cartográfica de CARTO y Leaflet desde internet: la página necesita conexión
-para verse completa.
+(CONFIG['POIS_PATH']; si no existen, los descarga y los guarda). Los mapas usan un
+fondo de mapa y Leaflet desde internet: la página necesita conexión
+para verse completa. Con --servir se abre desde un servidor local
+(http://127.0.0.1:8000): algunos fondos de mapa (OpenStreetMap, CARTO) no cargan
+cuando la página se abre como archivo suelto. El fondo por defecto (Esri) sí carga.
 """
 import argparse
 import html
@@ -95,15 +101,18 @@ def _fmt(x, d=1):
 # Cálculo
 # ---------------------------------------------------------------------------
 def calcular(G, limite, pois, verbose=True):
-    """Corre el modelo anterior y el nuevo, y arma todo lo que muestra la página."""
+    """Corre los modelos que se comparan y arma todo lo que muestra la página."""
     campo = 'parroquia'
     clientes = [n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'cliente']
 
+    # Misma demanda nueva, pero en los puntos de OSM: es la basura de cada punto antes
+    # de llevarla a las esquinas.
+    dem_pts, _ = calcular_demanda_poblacion(G, limite, pois=pois, ubicacion='puntos',
+                                            verbose=False)
     # Modelo del 26 de octubre (para comparar): puntos + tasas heredadas + compactación v3.
     dem_old, st_old = calcular_demanda_poblacion(G, limite, pois=pois, ubicacion='puntos',
                                                  no_domiciliaria='heredada', verbose=False)
     cf_old, dc_old = compactar(G, dem_old, verbose=False)
-
     # Modelo nuevo: esquinas + tasas con fuente + fusión de esquinas cercanas.
     dem, st = calcular_demanda_poblacion(G, limite, pois=pois, verbose=verbose)
     red = st['red']
@@ -111,39 +120,56 @@ def calcular(G, limite, pois, verbose=True):
 
     xy = lambda n: (_r(G.nodes[n]['x']), _r(G.nodes[n]['y']))
     por_str = {str(n): n for n in G.nodes}
+    clase = red['clase']
+    idx_clase = lambda n: CLASES.index(clase[n]) if clase[n] in CLASES else CLASES.index('transito')
 
-    # Basura no domiciliaria de cada esquina (para separar en los mapas).
+    ids_esq = list(dem)
+    i_esq = {e: i for i, e in enumerate(ids_esq)}
+    ids_fin = list(dc)
+    i_fin = {f: i for i, f in enumerate(ids_fin)}
+
+    # Basura de establecimientos de cada esquina, puntos que atiende y calles que llegan.
     nodom = defaultdict(float)
     for p in st['pois_detalle']:
         if p['incluido']:
             for k, f in p['reparto'].items():
                 nodom[por_str[k]] += p['kg'] * f
+    n_pts = defaultdict(int)
+    for c in clientes:
+        n_pts[st['mapa_punto'][c]] += 1
+    n_calles = defaultdict(int)
+    for c in red['calles']:
+        for r in set(c['receptores']):
+            n_calles[r] += 1
+    n_esq_fin = defaultdict(int)
+    n_pts_fin = defaultdict(int)
+    for e in ids_esq:
+        n_esq_fin[mapa[e]] += 1
+        n_pts_fin[mapa[e]] += n_pts[e]
 
-    nodos = [[*xy(n), CLASES.index(red['clase'][n]) if red['clase'][n] in CLASES else 4]
-             for n in G.nodes]
+    puntos = [[*xy(n), idx_clase(n), round(dem_pts.get(n, 0.0), 2),
+               i_esq.get(st['mapa_punto'].get(n), -1)] for n in clientes]
+    otros = [[*xy(n), idx_clase(n)] for n, d in G.nodes(data=True)
+             if d.get('tipo_nodo') != 'cliente' and not d.get('virtual_de')]
+    esquinas = [[*xy(e), round(dem[e], 2), round(nodom.get(e, 0.0), 2), n_pts[e], n_calles[e],
+                 i_fin[mapa[e]]] for e in ids_esq]
+    finales = [[*xy(f), round(dc[f], 2), n_esq_fin[f], n_pts_fin[f]] for f in ids_fin]
     calles = []
     for c in red['calles']:
         if not c['receptores']:
             continue
-        coords = [[_r(x), _r(y)] for x, y in c['coords']]
-        calles.append({'c': coords, 'L': round(c['largo'], 1),
+        calles.append({'c': [[_r(x), _r(y)] for x, y in c['coords']], 'L': round(c['largo'], 1),
                        'kg': round(c.get('kg_domiciliaria', 0.0), 2),
-                       'np': sum(1 for n in c['nodos'] if red['clase'][n] == 'paso'),
-                       'r': len(c['receptores'])})
-    esquinas = [[*xy(n), round(kg, 2), round(nodom.get(n, 0.0), 2)] for n, kg in dem.items()]
+                       'np': sum(1 for n in c['nodos'] if clase[n] == 'paso'),
+                       'r': [i_esq[r] for r in c['receptores'] if r in i_esq]})
     establecimientos = []
     for p in st['pois_detalle']:
-        destinos = ([[*xy(por_str[k]), round(f, 3)] for k, f in p['reparto'].items()]
-                    if p['incluido'] else [])
+        destinos = ([[i_esq[por_str[k]], round(f, 3)] for k, f in p['reparto'].items()
+                     if por_str[k] in i_esq] if p['incluido'] else [])
         establecimientos.append([_r(p['lon']), _r(p['lat']), p['tipo'], round(p['kg'], 2),
                                  1 if p['incluido'] else 0,
                                  (p['nombre'] or '')[:60] if isinstance(p['nombre'], str) else '',
                                  destinos])
-    miembros = defaultdict(int)
-    for e in dem:
-        miembros[mapa[e]] += 1
-    finales = [[*xy(n), round(kg, 2), miembros[n]] for n, kg in dc.items()]
-    fusiones = [[list(xy(e)), list(xy(mapa[e]))] for e in dem if mapa[e] != e]
     anteriores = [[*xy(n), round(kg, 2)] for n, kg in dc_old.items()]
 
     # Por parroquia: población, basura del modelo y reparto uniforme por nodo.
@@ -178,16 +204,19 @@ def calcular(G, limite, pois, verbose=True):
                       'geometry': json.loads(gpd.GeoSeries([row.geometry]).to_json())
                       ['features'][0]['geometry']})
 
-    garaje = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'estacion')
-    relleno = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'relleno')
+    n_fusionadas = sum(1 for e in ids_esq if mapa[e] != e)
     return dict(st=st, st_old=st_old, red=red, n_clientes_old=len(cf_old), n_finales=len(cf),
-                n_esquinas=len(dem), n_puntos=len(clientes), n_fusiones=len(fusiones),
-                datos=dict(nodos=nodos, clases=CLASES, calles=calles, esquinas=esquinas,
-                           establecimientos=establecimientos, finales=finales,
-                           fusiones=fusiones, anteriores=anteriores,
+                n_esquinas=len(dem), n_puntos=len(clientes), n_fusiones=n_fusionadas,
+                ids=dict(puntos=[str(n) for n in clientes], esquinas=[str(e) for e in ids_esq],
+                         finales=[str(f) for f in ids_fin]),
+                datos=dict(puntos=puntos, otros=otros, clases=CLASES, calles=calles,
+                           esquinas=esquinas, finales=finales,
+                           establecimientos=establecimientos, anteriores=anteriores,
                            parroquias={'type': 'FeatureCollection', 'features': feats},
-                           garaje=list(xy(garaje)), relleno=list(xy(relleno)),
-                           etiquetas=ETIQUETA_TIPO),
+                           etiquetas=ETIQUETA_TIPO,
+                           cifras=dict(puntos=len(clientes), esquinas=len(dem), finales=len(cf),
+                                       t_dia=round(st['total_kg'] / 1000, 1),
+                                       anteriores=len(cf_old))),
                 parroquias=parroquias)
 
 
@@ -326,6 +355,19 @@ def svg_esquema():
 # ---------------------------------------------------------------------------
 # Página
 # ---------------------------------------------------------------------------
+PESTANAS = [
+    ('mapa', 'Mapa'), ('nodos', 'Nodos de OSM'), ('total', 'Basura total'),
+    ('reparto', 'Reparto por población'), ('establecimientos', 'Establecimientos'),
+    ('esquinas', 'Esquinas'), ('compactacion', 'Compactación'),
+    ('uniforme', 'Frente al reparto uniforme'), ('fuentes', 'Fuentes'),
+]
+
+
+def _ver(capas, vista='ciudad', texto='Ver en el mapa'):
+    return (f'<button type="button" class="ver" data-capas="{capas}" data-vista="{vista}">'
+            f'{texto}</button>')
+
+
 def pagina(r):
     st, st_old = r['st'], r['st_old']
     cl = r['red']['stats']['clases']
@@ -354,43 +396,51 @@ def pagina(r):
                           for t, n in sorted(exc.items(), key=lambda x: -x[1])) or "ninguno"
     fuentes = "\n".join(f'<li id="f-{k}">{html.escape(t)} <a href="{u}">{html.escape(u)}</a></li>'
                         for k, t, u in FUENTES)
-    ref = lambda k: f'<a class="cita" href="#f-{k}">[{[f[0] for f in FUENTES].index(k) + 1}]</a>'
+    claves = [f[0] for f in FUENTES]
+    ref = lambda k: f'<a class="cita" href="#f-{k}" data-ir="fuentes">[{claves.index(k) + 1}]</a>'
     uni = sorted(r['parroquias'].values(), key=lambda p: p['uniforme_kg_hab'])
+    par = r['parroquias']
     datos = json.dumps(r['datos'], ensure_ascii=False, separators=(",", ":"))
+    tabs = "\n".join(
+        f'<button type="button" role="tab" id="t-{k}" aria-controls="p-{k}" '
+        f'aria-selected="{"true" if k == "mapa" else "false"}" tabindex="{0 if k == "mapa" else -1}">'
+        f'{t}</button>' for k, t in PESTANAS)
 
     cuerpo = f"""
-<header class="portada">
-  <p class="proyecto">Optimización de rutas de recolección · zona urbana de Cuenca</p>
-  <h1>Dónde se pone la basura y cuánta es</h1>
-  <p class="bajada">El modelo de demanda, paso a paso: qué nodos identifica OpenStreetMap, de dónde sale cada tonelada y cómo se reparte entre las esquinas de cada calle.</p>
-  <figure class="esquema">{svg_esquema()}
-    <figcaption>La regla que pidió el ingeniero: los vecinos sacan la basura a la esquina. La basura de cada calle se reparte entre las dos esquinas que la limitan, aunque la calle sea larga y tenga varios nodos en medio.</figcaption>
-  </figure>
-  <dl class="resumen">
-    <div><dt>Puntos de OSM en la zona urbana</dt><dd>{r['n_puntos']:,}</dd></div>
-    <div><dt>Esquinas que reciben basura</dt><dd>{r['n_esquinas']:,}</dd></div>
-    <div><dt>Clientes para el algoritmo</dt><dd>{r['n_finales']:,}</dd></div>
-    <div><dt>Basura en las rutas, por día</dt><dd>{_fmt(tot)} t</dd></div>
-  </dl>
+<header class="barra">
+  <div class="titulo">
+    <h1>Dónde se pone la basura y cuánta es</h1>
+    <p>Modelo de demanda de la zona urbana de Cuenca</p>
+  </div>
+  <nav class="pestanas" role="tablist" aria-label="Secciones">{tabs}</nav>
 </header>
 
-<nav class="indice" aria-label="Secciones">
-  <ol>
-    <li><a href="#nodos">Nodos de OSM</a></li>
-    <li><a href="#total">Basura total</a></li>
-    <li><a href="#domiciliaria">Reparto por población</a></li>
-    <li><a href="#establecimientos">Establecimientos</a></li>
-    <li><a href="#esquinas">Basura en las esquinas</a></li>
-    <li><a href="#compactacion">Compactación</a></li>
-    <li><a href="#uniforme">Frente al reparto uniforme</a></li>
-    <li><a href="#fuentes">Fuentes</a></li>
-  </ol>
-</nav>
+<section class="panel panel-mapa" id="p-mapa" role="tabpanel" aria-labelledby="t-mapa">
+  <aside class="lateral" aria-label="Capas del mapa">
+    <dl class="cifras">
+      <div><dt>Puntos de OSM</dt><dd>{r['n_puntos']:,}</dd></div>
+      <div><dt>Esquinas con basura</dt><dd>{r['n_esquinas']:,}</dd></div>
+      <div><dt>Clientes finales</dt><dd>{r['n_finales']:,}</dd></div>
+      <div><dt>Basura por día</dt><dd>{_fmt(tot)} t</dd></div>
+    </dl>
+    <div id="capas"></div>
+    <fieldset class="fondos">
+      <legend>Fondo del mapa</legend>
+      <div id="fondos"></div>
+      <p class="aviso" id="aviso-fondo" hidden>Este fondo no carga desde un archivo suelto. Elige otro o abre la página con <code>python -X utf8 src\\presentacion.py --servir</code>.</p>
+    </fieldset>
+  </aside>
+  <div class="zona-mapa">
+    <div id="mapa" class="mapa-grande" tabindex="0" aria-label="Mapa de la zona urbana"></div>
+    <div class="info" id="info" aria-live="polite">
+      <p class="vacio">Haz clic en un punto, una esquina, un cliente, una calle o un establecimiento para ver su basura y a dónde va.</p>
+    </div>
+  </div>
+</section>
 
-<main>
-<section id="nodos">
-  <h2><span class="paso-n">1</span>Qué identifica OpenStreetMap en el grafo</h2>
-  <p>El grafo común sale de la red vial de OpenStreetMap, recortada con el límite oficial de las 15 parroquias urbanas {ref('gad')}. Cada nodo trae una etiqueta del recorte (<em>cliente</em> si está dentro del límite, <em>tránsito</em> si solo es parte del camino al relleno, más el garaje y Pichacay) y su parroquia.</p>
+<section class="panel" id="p-nodos" role="tabpanel" aria-labelledby="t-nodos" hidden>
+  <h2>Qué identifica OpenStreetMap en el grafo</h2>
+  <p>El grafo común sale de la red vial de OpenStreetMap {ref('osm')}, recortada con el límite oficial de las 15 parroquias urbanas {ref('gad')}. Cada nodo trae una etiqueta del recorte (<em>cliente</em> si está dentro del límite, <em>tránsito</em> si solo es parte del camino al relleno, más el garaje y Pichacay) y su parroquia.</p>
   <p>No todos los nodos de OSM son esquinas. OSM agrega nodos para dibujar curvas y para marcar dónde cambia un atributo de la vía. Por eso cada nodo cliente se clasifica por el número de calles distintas que llegan a él:</p>
   <ul class="clases">
     <li><i class="k k-esquina"></i><b>Esquina</b>, 3 o más vecinos: {cl.get('esquina', 0):,} nodos.</li>
@@ -398,17 +448,17 @@ def pagina(r):
     <li><i class="k k-fin_calle"></i><b>Fin de calle</b>, 1 vecino (fondo de una calle sin salida): {cl.get('fin_calle', 0):,}.</li>
     <li><i class="k k-transito"></i><b>Tránsito, garaje y relleno</b>: {cl.get('transito', 0) + cl.get('estacion', 0) + cl.get('relleno', 0):,}, fuera del servicio.</li>
   </ul>
-  <p class="nota">Las calles de doble sentido tienen dos aristas en el grafo dirigido; para contar vecinos se toman una sola vez. Activa y desactiva cada clase en el mapa para revisar la identificación en cualquier barrio.</p>
-  <div class="mapa" id="mapa-nodos" data-mapa="nodos"></div>
+  <p class="nota">Las calles de doble sentido tienen dos aristas en el grafo dirigido; para contar vecinos se toman una sola vez.</p>
+  {_ver('puntos_clase,parroquias,especiales', 'centro', 'Ver la clasificación en el mapa')}
 </section>
 
-<section id="total">
-  <h2><span class="paso-n">2</span>Cuánta basura entra en las rutas</h2>
+<section class="panel" id="p-total" role="tabpanel" aria-labelledby="t-total" hidden>
+  <h2>Cuánta basura entra en las rutas</h2>
   <p>El punto de partida es un dato medido: la EMAC recolecta en promedio {P.RECOLECCION_EMAC_T_DIA:.0f} t por día en todo el cantón {ref('emac_serv')}. A eso se le resta la parte rural, estimada con la generación rural medida en 2018 {ref('fiallo')}. Quedan unas {_fmt(st['recoleccion_emac_urbana_estimada_kg'] / 1000)} t para la zona urbana.</p>
   <p>De ese total, el modelo calcula de abajo hacia arriba solo lo que recogen las rutas domiciliarias:</p>
   <ul>
     <li><b>Domiciliaria: {_fmt(dom)} t.</b> Son 596,101 habitantes del cantón {ref('censo')} por 60.64 % urbano {ref('cvc')}, por 0.576 kg por habitante y día, la generación per cápita de la EMAC {ref('emac_pe')}.</li>
-    <li><b>Restaurantes, hoteles, bares y comercios: {_fmt(com, 2)} t.</b> Son {sum(st['pois_por_tipo'].values()):,} establecimientos de OSM por su tasa de generación (sección 4).</li>
+    <li><b>Restaurantes, hoteles, bares y comercios: {_fmt(com, 2)} t.</b> Son {sum(st['pois_por_tipo'].values()):,} establecimientos de OSM por su tasa de generación (pestaña Establecimientos).</li>
   </ul>
   <p>Los grandes generadores quedan fuera: mercados, universidades, escuelas y colegios, hospitales, centros comerciales y supermercados. La EMAC los atiende con un servicio aparte, con contenedores en sus predios, y la ordenanza les exige su propio espacio de almacenamiento {ref('ordenanza')}. Así lo indicó el ingeniero. OSM registra {n_exc:,} de ellos en la zona: {filas_exc}.</p>
   <figure class="grafico">{svg_cascada(r)}
@@ -417,26 +467,23 @@ def pagina(r):
   <p class="nota">El modelo del 26 de octubre daba {_fmt(old_tot)} t. De la diferencia con las {_fmt(tot)} t de ahora, {_fmt(old_gg)} t son los mercados, universidades y centros educativos que hoy se excluyen (los mercados con una tasa heredada sin fuente de 7.2 t por mercado grande). El resto, {_fmt(old_tot - tot - old_gg, 1)} t, es el cambio de las tasas de los demás establecimientos.</p>
 </section>
 
-<section id="domiciliaria">
-  <h2><span class="paso-n">3</span>Cómo se reparte la basura domiciliaria</h2>
+<section class="panel" id="p-reparto" role="tabpanel" aria-labelledby="t-reparto" hidden>
+  <h2>Cómo se reparte la basura domiciliaria</h2>
   <p>La basura de los hogares sigue a la gente, así que se reparte en dos pasos con datos oficiales:</p>
   <ol class="pasos">
     <li><b>Entre parroquias</b>, en proporción a densidad × área. La densidad es la del GAD Municipal de 2024 y el área se mide en la capa oficial {ref('cvc')} {ref('gad')}. Solo se usa como proporción: el total sigue siendo el del censo.</li>
     <li><b>Dentro de cada parroquia</b>, en proporción a los metros de calle. A igual densidad, más calle significa más casas frente a ella. Cada parroquia tiene así una tasa en kg por metro de calle y por día.</li>
   </ol>
-  <p>Con esa tasa, cada calle tiene su basura, y esa basura va a sus esquinas (sección 5). Pasa el cursor sobre una parroquia para ver sus cifras.</p>
-  <div class="mapa" id="mapa-parroquias" data-mapa="parroquias"></div>
-  <details>
-    <summary>Tabla por parroquia</summary>
-    <table>
-      <thead><tr><th>Parroquia</th><th>Área (ha)</th><th>Densidad (hab/ha)</th><th>Población</th><th>Calle (km)</th><th>Domiciliaria (t/día)</th><th>Hab. por nodo</th></tr></thead>
-      <tbody>{filas_par}</tbody>
-    </table>
-  </details>
+  <p>Con esa tasa, cada calle tiene su basura, y esa basura va a sus esquinas (pestaña Esquinas).</p>
+  {_ver('parroquias_color,parroquias', 'ciudad', 'Ver las parroquias en el mapa')}
+  <table>
+    <thead><tr><th>Parroquia</th><th>Área (ha)</th><th>Densidad (hab/ha)</th><th>Población</th><th>Calle (km)</th><th>Domiciliaria (t/día)</th><th>Hab. por nodo</th></tr></thead>
+    <tbody>{filas_par}</tbody>
+  </table>
 </section>
 
-<section id="establecimientos">
-  <h2><span class="paso-n">4</span>Establecimientos: qué tasa tiene cada tipo y de dónde sale</h2>
+<section class="panel" id="p-establecimientos" role="tabpanel" aria-labelledby="t-establecimientos" hidden>
+  <h2>Establecimientos: qué tasa tiene cada tipo y de dónde sale</h2>
   <p>Las tasas por tipo eran heredadas y no tenían fuente. Ahora salen de un estudio de caracterización con muestreo por tipo y por tamaño de local: el de Puno, Perú, de 2013 {ref('puno')}. Es una ciudad andina con una generación domiciliaria parecida a la de Cuenca (0.53 frente a 0.576 kg por habitante y día). La tasa de cada tipo es el promedio ponderado por número de locales.</p>
   <p>Para contrastar se usan otros dos estudios: Segunda Jerusalén, Perú, de 2019 {ref('sj')}, y restaurantes turísticos de Riobamba, de 2025 {ref('riobamba')}. Las tasas heredadas caen dentro de esos rangos, salvo la de comercio, que era {P.REFERENCIAS_TASAS['comercio']['heredada'] / P.TASAS_NO_DOMICILIARIAS['comercio']:.1f} veces la de Puno.</p>
   <figure class="grafico">{svg_tasas()}
@@ -447,22 +494,26 @@ def pagina(r):
     <tbody>{filas_tasas}</tbody>
   </table>
   <p class="nota">Control de arriba hacia abajo: en Quito, la generación comercial medida es 0.138 kg por habitante y día {ref('quito')}, lo que en Cuenca serían unas {_fmt(com_quito)} t. Los comercios de OSM suman {_fmt(com, 1)} t, es decir, OSM registra solo una parte de los locales de la ciudad. El resto queda dentro de lo no modelado. Como lo domiciliario es el {dom / tot * 100:.0f} % de la basura de las rutas, esto cambia poco el reparto.</p>
-  <div class="mapa" id="mapa-establecimientos" data-mapa="establecimientos"></div>
+  {_ver('establecimientos,excluidos,parroquias', 'centro', 'Ver los establecimientos en el mapa')}
 </section>
 
-<section id="esquinas">
-  <h2><span class="paso-n">5</span>La basura en las esquinas</h2>
+<section class="panel" id="p-esquinas" role="tabpanel" aria-labelledby="t-esquinas" hidden>
+  <h2>La basura en las esquinas</h2>
+  <figure class="esquema">{svg_esquema()}
+    <figcaption>La regla que pidió el ingeniero: los vecinos sacan la basura a la esquina. La basura de cada calle se reparte entre las dos esquinas que la limitan, aunque la calle sea larga y tenga varios nodos en medio.</figcaption>
+  </figure>
   <p>Una <b>calle</b> es la cadena de tramos de OSM entre dos esquinas, sin importar cuántos nodos de paso tenga. La basura se reparte así:</p>
   <ul>
     <li><b>Domiciliaria:</b> mitad y mitad entre las dos esquinas de la calle. En las calles sin salida, toda va a la esquina de entrada; los recolectores caminan el tramo.</li>
     <li><b>Establecimientos:</b> se ubican en su calle y se reparten según su posición. Un restaurante a la cuarta parte del largo desde la esquina A deja 75 % en A y 25 % en B.</li>
   </ul>
-  <p>Resultado: {r['n_esquinas']:,} esquinas reciben basura, y ningún nodo de paso ni fin de calle la recibe. La masa se conserva exactamente: lo que sale de esos nodos llega a las esquinas. Haz clic en una calle para ver su basura y su reparto, o en una esquina para ver lo que recibe.</p>
-  <div class="mapa alto" id="mapa-esquinas" data-mapa="esquinas"></div>
+  <p>Resultado: {r['n_esquinas']:,} esquinas reciben basura, y ningún nodo de paso ni fin de calle la recibe. La masa se conserva exactamente: lo que sale de esos nodos llega a las esquinas.</p>
+  <p>En el mapa, compara la capa <b>Puntos de OSM por basura</b> (antes) con <b>Esquinas por basura</b> (después). Haz clic en un punto para ver qué esquina lo atiende.</p>
+  {_ver('calles,puntos_kg,esquinas,reparto', 'detalle', 'Ver el reparto en el mapa')}
 </section>
 
-<section id="compactacion">
-  <h2><span class="paso-n">6</span>Compactación: de esquinas a clientes</h2>
+<section class="panel" id="p-compactacion" role="tabpanel" aria-labelledby="t-compactacion" hidden>
+  <h2>Compactación: de esquinas a clientes</h2>
   <p>Con la basura ya en las esquinas, la regla de los callejones sobra: su basura ya está en la esquina de entrada. Se mantiene la fusión de paradas: dos esquinas de la <b>misma calle</b> a 80 m o menos <b>por la red, en ambos sentidos</b>, se atienden en una sola parada. La demanda se suma en una de ellas.</p>
   <dl class="embudo">
     <div><dt>Puntos de OSM</dt><dd>{r['n_puntos']:,}</dd></div>
@@ -470,25 +521,25 @@ def pagina(r):
     <div><dt>Esquinas fusionadas</dt><dd>{r['n_fusiones']:,}</dd></div>
     <div><dt>Clientes finales</dt><dd>{r['n_finales']:,}</dd></div>
   </dl>
-  <p>Cada punto original queda atendido por un cliente final, y el programa lo verifica al terminar cada corrida. La compactación del 26 de octubre dejaba {r['n_clientes_old']:,} clientes y se puede activar en el mapa para comparar.</p>
-  <div class="mapa" id="mapa-clientes" data-mapa="clientes"></div>
+  <p>Cada punto original queda atendido por un cliente final, y el programa lo verifica al terminar cada corrida. La compactación del 26 de octubre dejaba {r['n_clientes_old']:,} clientes; en el mapa se puede activar para comparar.</p>
+  {_ver('finales,fusiones,parroquias', 'centro', 'Ver los clientes finales en el mapa')}
 </section>
 
-<section id="uniforme">
-  <h2><span class="paso-n">7</span>Por qué no repartir lo mismo en cada nodo</h2>
-  <p>La alternativa propuesta en clase es fijar un total y darle la misma cantidad a cada nodo. Pero en OSM los nodos siguen a las calles, no a la gente. En Machángara hay {_fmt(r['parroquias'].get('MACHANGARA', {}).get('hab_por_nodo', 0), 0)} habitantes por nodo; en Cañaribamba, {_fmt(r['parroquias'].get('CANARIBAMBA', {}).get('hab_por_nodo', 0), 0)}.</p>
+<section class="panel" id="p-uniforme" role="tabpanel" aria-labelledby="t-uniforme" hidden>
+  <h2>Por qué no repartir lo mismo en cada nodo</h2>
+  <p>La alternativa propuesta en clase es fijar un total y darle la misma cantidad a cada nodo. Pero en OSM los nodos siguen a las calles, no a la gente. En Machángara hay {_fmt(par.get('MACHANGARA', {}).get('hab_por_nodo', 0), 0)} habitantes por nodo; en Cañaribamba, {_fmt(par.get('CANARIBAMBA', {}).get('hab_por_nodo', 0), 0)}.</p>
   <p>Con el reparto uniforme, el mismo total haría que un habitante de {html.escape(uni[-1]['nombre'])} genere {uni[-1]['uniforme_kg_hab']:.2f} kg por día y uno de {html.escape(uni[0]['nombre'])}, {uni[0]['uniforme_kg_hab']:.2f} kg. La EMAC mide 0.576 kg para toda la ciudad. El modelo respeta ese valor en cada parroquia y solo se aparta donde hay comercios.</p>
   <figure class="grafico">{svg_uniforme(r)}
     <figcaption>Basura por habitante y día en cada parroquia, con el mismo total. <span class="ley l-uni"></span> reparto uniforme por nodo <span class="ley l-mod"></span> modelo por población y establecimientos.</figcaption>
   </figure>
+  {_ver('puntos_clase,parroquias', 'ciudad', 'Ver la densidad de nodos en el mapa')}
 </section>
 
-<section id="fuentes">
+<section class="panel" id="p-fuentes" role="tabpanel" aria-labelledby="t-fuentes" hidden>
   <h2>Fuentes</h2>
   <ol class="fuentes">{fuentes}</ol>
-  <p class="nota">Página generada por <code>src/presentacion.py</code> con el grafo común y los establecimientos guardados en <code>data/pois_osm.geojson</code>. Las capas de cada mapa están en la carpeta <code>capas/</code>, en GeoJSON, para abrirlas en CARTO o QGIS. Metodología completa: <code>docs/18_demanda_esquinas.md</code>.</p>
+  <p class="nota">Página generada por <code>src/presentacion.py</code> con el grafo común y los establecimientos guardados en <code>data/pois_osm.geojson</code>. Las capas del mapa están en la carpeta <code>capas/</code>, en GeoJSON, para abrirlas en CARTO o QGIS. Metodología completa: <code>docs/18_demanda_esquinas.md</code>.</p>
 </section>
-</main>
 """
     return PLANTILLA.replace("__CUERPO__", cuerpo).replace("__DATOS__", datos)
 
@@ -504,60 +555,87 @@ PLANTILLA = r"""<!doctype html>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root {
-  --papel: #F5F7F8; --tinta: #1C2B36; --tenue: #5B6B76; --linea: #D5DDE2;
+  --papel: #F5F7F8; --blanco: #FFFFFF; --tinta: #1C2B36; --tenue: #5B6B76; --linea: #D5DDE2;
   --domo: #2F5DA8; --rio: #3B8C6E; --ocre: #C08A22; --gris: #9AA4AB; --excl: #A8455A;
-  --fondo-mapa: #E9EEF1;
+  --fondo-mapa: #E9EEF1; --alto-barra: 104px;
 }
 * { box-sizing: border-box; }
-html { scroll-behavior: smooth; }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 body { margin: 0; background: var(--papel); color: var(--tinta);
-  font: 400 17px/1.6 "Public Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+  font: 400 16px/1.6 "Public Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
 a { color: var(--domo); }
-a:focus-visible, summary:focus-visible { outline: 3px solid var(--ocre); outline-offset: 2px; }
-.portada, main > section { max-width: 1080px; margin: 0 auto; padding: 0 24px; }
-.portada { padding-top: 56px; padding-bottom: 24px; }
-.proyecto { color: var(--tenue); margin: 0 0 10px; font-size: 15px; }
-h1 { font-size: clamp(34px, 6vw, 60px); line-height: 1.04; font-weight: 800; letter-spacing: -0.02em;
-  margin: 0 0 16px; max-width: 14ch; }
-.bajada { font-size: 20px; max-width: 58ch; margin: 0 0 28px; color: var(--tenue); }
-h2 { font-size: 28px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01em; margin: 0 0 14px;
-  display: flex; gap: 14px; align-items: baseline; }
-.paso-n { color: var(--domo); font-size: 22px; min-width: 1.2em; }
-main > section { padding-top: 56px; padding-bottom: 8px; border-top: 1px solid var(--linea); margin-top: 40px; }
-section > p, section > ul, section > ol, section > details, section > table, .clases { max-width: 70ch; }
+:focus-visible { outline: 3px solid var(--ocre); outline-offset: 2px; }
+.barra { position: sticky; top: 0; z-index: 1100; background: var(--blanco); border-bottom: 1px solid var(--linea); }
+.titulo { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; padding: 12px 24px 4px; }
+.titulo h1 { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; margin: 0; }
+.titulo p { margin: 0; color: var(--tenue); font-size: 14px; }
+.pestanas { display: flex; gap: 2px; padding: 0 16px; overflow-x: auto; scrollbar-width: thin; }
+.pestanas button { font: 600 14px "Public Sans", sans-serif; color: var(--tenue); background: none;
+  border: 0; border-bottom: 3px solid transparent; padding: 10px 10px 9px; cursor: pointer; white-space: nowrap; }
+.pestanas button:hover { color: var(--tinta); }
+.pestanas button[aria-selected="true"] { color: var(--domo); border-bottom-color: var(--domo); }
+.panel { max-width: 900px; margin: 0 auto; padding: 32px 24px 64px; }
+.panel[hidden] { display: none; }
+.panel > p, .panel > ul, .panel > ol, .clases { max-width: 70ch; }
+h2 { font-size: 28px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01em; margin: 0 0 16px; }
 .nota { color: var(--tenue); font-size: 15px; }
-.esquema { margin: 0 0 28px; }
-.esquema svg { width: 100%; max-width: 760px; display: block; }
-.esquema figcaption, figure.grafico figcaption { font-size: 15px; color: var(--tenue); max-width: 70ch; margin-top: 6px; }
-.e-calle { stroke: var(--linea); stroke-width: 22; stroke-linecap: round; }
-.e-cruce { stroke-width: 18; }
-.e-casas rect { fill: #fff; stroke: var(--gris); }
-.e-flecha { fill: none; stroke: var(--rio); stroke-width: 3; marker-end: none; }
-.e-txt { font: 800 20px "Public Sans", sans-serif; fill: var(--rio); }
-.e-paso { fill: #fff; stroke: var(--gris); stroke-width: 2; }
-.e-esq { fill: var(--domo); }
-.e-lbl { font: 600 14px "Public Sans", sans-serif; fill: var(--tinta); }
-.resumen, .embudo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 0;
-  border-top: 2px solid var(--tinta); }
-.resumen div, .embudo div { padding: 12px 16px 4px 0; }
-dt { font-size: 14px; color: var(--tenue); }
-dd { margin: 2px 0 0; font-size: 30px; font-weight: 800; }
-.embudo { max-width: 760px; margin: 20px 0; }
-.indice { position: sticky; top: 0; z-index: 1000; background: rgba(245,247,248,.95);
-  border-bottom: 1px solid var(--linea); backdrop-filter: blur(4px); }
-.indice ol { list-style: none; display: flex; gap: 4px 20px; flex-wrap: wrap; max-width: 1080px;
-  margin: 0 auto; padding: 10px 24px; font-size: 14px; }
-.indice a { color: var(--tinta); text-decoration: none; }
-.indice a:hover { color: var(--domo); text-decoration: underline; }
+.panel-mapa { max-width: none; padding: 0; display: grid; grid-template-columns: 320px 1fr;
+  height: calc(100vh - var(--alto-barra)); }
+.lateral { overflow-y: auto; background: var(--blanco); border-right: 1px solid var(--linea); padding: 16px; font-size: 14px; }
+.zona-mapa { position: relative; min-height: 0; }
+.mapa-grande { height: 100%; background: var(--fondo-mapa); }
+.mapa-grande:focus-visible { outline: 2px solid var(--ocre); outline-offset: -2px; }
+.cifras { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin: 0 0 14px;
+  padding-bottom: 14px; border-bottom: 1px solid var(--linea); }
+.cifras dt { font-size: 12px; color: var(--tenue); }
+.cifras dd { margin: 0; font-size: 22px; font-weight: 800; }
+.grupo { margin: 0 0 12px; }
+.grupo h3 { font-size: 13px; font-weight: 600; color: var(--tenue); margin: 10px 0 4px; }
+.capa { display: flex; align-items: center; gap: 8px; padding: 3px 0; cursor: pointer; }
+.capa input { margin: 0; accent-color: var(--domo); }
+.capa .n { margin-left: auto; color: var(--tenue); font-size: 12px; }
+.sw { width: 12px; height: 12px; border-radius: 50%; flex: none; }
+.sw.linea { border-radius: 2px; height: 4px; width: 16px; }
+.sw.anillo { background: none !important; border: 2px solid; }
+.escala { display: flex; margin: 2px 0 4px 20px; font-size: 11px; color: var(--tenue); }
+.escala span { flex: 1; text-align: center; padding-top: 12px; position: relative; }
+.escala span::before { content: ""; position: absolute; top: 0; left: 1px; right: 1px; height: 9px; background: var(--c); }
+.fondos { border: 0; padding: 0; margin: 12px 0; }
+.fondos legend { font-size: 13px; font-weight: 600; color: var(--tenue); padding: 0; margin-bottom: 4px; }
+.fondos label { display: block; padding: 2px 0; cursor: pointer; }
+.aviso { background: #FBF3E2; border-left: 3px solid var(--ocre); padding: 6px 8px; font-size: 13px; }
+.info { position: absolute; z-index: 1000; top: 12px; right: 12px; width: 290px; max-height: calc(100% - 60px);
+  overflow-y: auto; background: rgba(255,255,255,.97); border: 1px solid var(--linea); border-radius: 6px;
+  padding: 10px 12px; font-size: 14px; box-shadow: 0 2px 8px rgba(28,43,54,.12); }
+.info .cerrar { float: right; border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: var(--tenue); }
+.info h4 { margin: 0 0 4px; font-size: 15px; }
+.info dl { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 3px 10px; margin: 6px 0; }
+.info dt { color: var(--tenue); } .info dd { margin: 0; text-align: right; font-weight: 600; }
+.vacio { color: var(--tenue); }
+.ver { font: 600 15px "Public Sans", sans-serif; color: var(--blanco); background: var(--domo);
+  border: 0; border-radius: 4px; padding: 10px 16px; cursor: pointer; margin: 8px 0 16px; }
+.ver:hover { background: #244C8C; }
 .clases { list-style: none; padding: 0; }
 .clases li { margin: 4px 0; }
 .k { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 8px; vertical-align: -1px; }
 .k-esquina { background: var(--domo); } .k-paso { background: var(--gris); }
 .k-fin_calle { background: var(--ocre); } .k-transito { background: var(--excl); }
-.mapa { height: 560px; margin: 22px 0 10px; background: var(--fondo-mapa); border-radius: 4px; }
-.mapa.alto { height: 680px; }
-figure.grafico { margin: 22px 0; max-width: 820px; }
+.esquema { margin: 0 0 20px; }
+.esquema svg { width: 100%; max-width: 720px; display: block; }
+figure figcaption { font-size: 15px; color: var(--tenue); max-width: 70ch; margin-top: 6px; }
+.e-calle { stroke: var(--linea); stroke-width: 22; stroke-linecap: round; }
+.e-cruce { stroke-width: 18; }
+.e-casas rect { fill: #fff; stroke: var(--gris); }
+.e-flecha { fill: none; stroke: var(--rio); stroke-width: 3; }
+.e-txt { font: 800 20px "Public Sans", sans-serif; fill: var(--rio); }
+.e-paso { fill: #fff; stroke: var(--gris); stroke-width: 2; }
+.e-esq { fill: var(--domo); }
+.e-lbl { font: 600 14px "Public Sans", sans-serif; fill: var(--tinta); }
+.embudo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 20px 0;
+  border-top: 2px solid var(--tinta); max-width: 760px; }
+.embudo div { padding: 12px 16px 4px 0; }
+.embudo dt { font-size: 14px; color: var(--tenue); }
+.embudo dd { margin: 2px 0 0; font-size: 28px; font-weight: 800; }
+figure.grafico { margin: 22px 0; }
 figure.grafico svg { width: 100%; display: block; }
 svg .lbl { font: 400 13px "Public Sans", sans-serif; fill: var(--tinta); }
 svg .val { font: 600 13px "Public Sans", sans-serif; fill: var(--tinta); }
@@ -568,8 +646,7 @@ svg .ref { stroke: var(--rio); stroke-dasharray: 4 3; stroke-width: 1.5; }
 .b-dom { fill: var(--rio); } .b-com { fill: var(--ocre); } .b-modelo { fill: var(--domo); }
 .rango { stroke: var(--ocre); stroke-width: 8; stroke-linecap: round; opacity: .35; }
 .p-adop { fill: var(--ocre); } .p-otro { fill: #fff; stroke: var(--tinta); stroke-width: 2; }
-.p-her { fill: var(--gris); }
-.p-uni { fill: var(--excl); } .p-mod { fill: var(--rio); }
+.p-her { fill: var(--gris); } .p-uni { fill: var(--excl); } .p-mod { fill: var(--rio); }
 .enlace { stroke: var(--linea); stroke-width: 3; }
 .ley { display: inline-block; width: 12px; height: 12px; margin: 0 4px 0 12px; vertical-align: -1px; }
 .ley:first-child { margin-left: 0; }
@@ -582,25 +659,22 @@ table { border-collapse: collapse; width: 100%; font-size: 15px; margin: 14px 0;
 th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--linea); }
 th:first-child, td:first-child { text-align: left; }
 th { font-weight: 600; color: var(--tenue); border-bottom: 2px solid var(--tinta); }
-details summary { cursor: pointer; color: var(--domo); margin: 10px 0; }
 .cita { text-decoration: none; font-size: 14px; }
 .fuentes { font-size: 15px; padding-left: 24px; }
 .fuentes li { margin-bottom: 8px; }
 .fuentes a { word-break: break-all; }
 .pasos { padding-left: 22px; }
 .leaflet-container { font: 400 13px/1.4 "Public Sans", sans-serif; }
-.leyenda { background: rgba(255,255,255,.94); padding: 8px 10px; border-radius: 4px; line-height: 1.7; }
-.leyenda i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
-.leaflet-tooltip b { font-weight: 600; }
-@media (max-width: 720px) {
-  body { font-size: 16px; }
-  .portada, main > section { padding-left: 16px; padding-right: 16px; }
-  .resumen, .embudo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  dd { font-size: 24px; }
-  .mapa, .mapa.alto { height: 440px; }
+@media (max-width: 760px) {
+  .titulo { padding: 10px 16px 2px; } .titulo h1 { font-size: 18px; }
+  .panel { padding: 24px 16px 48px; }
+  .panel-mapa { display: flex; flex-direction: column-reverse; height: auto; }
+  .zona-mapa, .mapa-grande { height: 62vh; }
+  .info { left: 8px; right: 8px; width: auto; top: auto; bottom: 28px; max-height: 45%; }
+  .lateral { border-right: 0; border-top: 1px solid var(--linea); }
+  .embudo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   table { font-size: 13px; } th, td { padding: 5px 6px; }
 }
-@media print { .indice { position: static; } .mapa { break-inside: avoid; } }
 </style>
 </head>
 <body>
@@ -613,133 +687,238 @@ const C = { domo: css('--domo'), rio: css('--rio'), ocre: css('--ocre'), gris: c
             excl: css('--excl'), tinta: css('--tinta') };
 const COLOR_CLASE = { esquina: C.domo, paso: C.gris, fin_calle: C.ocre, punto_propio: C.rio,
                       transito: C.excl, estacion: C.tinta, relleno: C.tinta };
-const NOMBRE_CLASE = { esquina: 'Esquinas', paso: 'Nodos de paso', fin_calle: 'Fines de calle',
-  punto_propio: 'Puntos propios', transito: 'Tránsito', estacion: 'Garaje', relleno: 'Relleno' };
+const NOMBRE_CLASE = { esquina: 'Esquina', paso: 'Nodo de paso', fin_calle: 'Fin de calle',
+  punto_propio: 'Punto propio', transito: 'Tránsito', estacion: 'Garaje', relleno: 'Relleno' };
 const COLOR_TIPO = { restaurante: '#C08A22', hotel: '#7A5BA6', bar: '#B5662E', panaderia: '#8C6D2C',
   comercio: '#5F7F8F' };
-const fmt = (x, d = 1) => x.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
-const centro = [-2.8974, -79.0045];
+const ESCALA = ['#D3E1F4', '#A2C0E8', '#6E99D4', '#3F6FB8', '#1E4686'];
+const fmt = (x, d = 1) => Number(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-function base(id, zoom = 13, pos) {
-  const m = L.map(id, { preferCanvas: true, scrollWheelZoom: false, zoomSnap: 0.5 })
-    .setView(pos || [-2.9005, -79.0050], zoom);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_nolabels/{z}/{x}/{y}{r}.png', {
-    attribution: '&copy; colaboradores de OpenStreetMap &copy; CARTO', maxZoom: 20, subdomains: 'abcd'
-  }).addTo(m);
-  m.on('focus', () => m.scrollWheelZoom.enable());
-  m.on('blur', () => m.scrollWheelZoom.disable());
-  return m;
+// ---------- Pestañas ----------
+const tabs = [...document.querySelectorAll('[role="tab"]')];
+let mapa = null;
+function mostrar(id, enfocar) {
+  tabs.forEach(t => { const on = t.id === 't-' + id;
+    t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1;
+    document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+    if (on && enfocar) t.focus(); });
+  if (id === 'mapa') { iniciarMapa(); setTimeout(() => mapa.invalidateSize(), 0); }
+  if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
+  window.scrollTo(0, 0);
 }
-function contornos(m, estilo) {
-  return L.geoJSON(D.parroquias, { style: estilo || { color: C.tinta, weight: 1, opacity: .5, fill: false },
-    interactive: false }).addTo(m);
-}
-function leyenda(m, html) {
-  const c = L.control({ position: 'bottomright' });
-  c.onAdd = () => { const d = L.DomUtil.create('div', 'leyenda'); d.innerHTML = html; return d; };
-  c.addTo(m);
-}
-const radio = kg => Math.max(2, Math.sqrt(kg) * 0.55);
+tabs.forEach((t, i) => {
+  t.addEventListener('click', () => mostrar(t.id.slice(2)));
+  t.addEventListener('keydown', e => {
+    const j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : null;
+    if (j === null) return;
+    e.preventDefault(); mostrar(tabs[(j + tabs.length) % tabs.length].id.slice(2), true);
+  });
+});
+document.querySelectorAll('[data-ir]').forEach(a => a.addEventListener('click', () => mostrar(a.dataset.ir)));
 
-const MAPAS = {
-  nodos(id) {
-    const m = base(id, 13);
-    contornos(m);
-    const capas = {};
-    D.clases.forEach(c => capas[c] = L.layerGroup());
-    const r = renderer();
-    D.nodos.forEach(([x, y, k]) => {
-      const c = D.clases[k];
-      L.circleMarker([y, x], { renderer: r, radius: c === 'esquina' ? 2.6 : 2.2, stroke: false,
-        fillColor: COLOR_CLASE[c], fillOpacity: .9 }).addTo(capas[c]);
-    });
-    const ctrl = {};
-    D.clases.forEach(c => { if (capas[c].getLayers().length) {
-      const n = capas[c].getLayers().length.toLocaleString('en-US');
-      ctrl[`<i style="background:${COLOR_CLASE[c]}"></i>${NOMBRE_CLASE[c]} (${n})`] = capas[c];
-      if (c !== 'transito') capas[c].addTo(m); } });
-    L.control.layers(null, ctrl, { collapsed: false, position: 'topright' }).addTo(m);
-    L.marker([D.garaje[1], D.garaje[0]], { title: 'Garaje' }).addTo(m).bindTooltip('Garaje');
-  },
-  parroquias(id) {
-    const m = base(id, 12.5);
-    const vals = D.parroquias.features.map(f => f.properties.dom_t / f.properties.area_ha * 1000);
-    const vmax = Math.max(...vals);
-    L.geoJSON(D.parroquias, {
-      style: f => ({ color: '#fff', weight: 1.5, fillColor: C.rio,
-        fillOpacity: .15 + .7 * (f.properties.dom_t / f.properties.area_ha * 1000) / vmax }),
-      onEachFeature: (f, l) => { const p = f.properties; l.bindTooltip(
-        `<b>${p.nombre}</b><br>${fmt(p.poblacion, 0)} habitantes · ${p.densidad} hab/ha<br>` +
-        `${fmt(p.calle_km)} km de calle · ${fmt(p.dom_t)} t/día domiciliarias<br>` +
-        `${fmt(p.dom_t * 1e6 / (p.calle_km * 1000) / 1000, 3)} kg por metro de calle`, { sticky: true }); }
-    }).addTo(m);
-    leyenda(m, `Basura domiciliaria por hectárea<br><i style="background:${C.rio};opacity:.2"></i>menos · <i style="background:${C.rio}"></i>más`);
-  },
-  establecimientos(id) {
-    const m = base(id, 14, centro);
-    contornos(m);
-    const r = renderer(), dentro = L.layerGroup().addTo(m), fuera = L.layerGroup().addTo(m);
-    D.establecimientos.forEach(([x, y, t, kg, inc, nom]) => {
-      const etq = D.etiquetas[t] || t;
-      if (inc) L.circleMarker([y, x], { renderer: r, radius: t === 'comercio' ? 2.5 : 3.5, stroke: false,
-          fillColor: COLOR_TIPO[t] || C.ocre, fillOpacity: .85 })
-        .bindTooltip(`<b>${nom || etq}</b><br>${etq} · ${fmt(kg, 2)} kg/día`).addTo(dentro);
-      else L.circleMarker([y, x], { renderer: r, radius: 6, color: C.excl, weight: 2, fill: false })
-        .bindTooltip(`<b>${nom || etq}</b><br>${etq}: gran generador, servicio aparte (no entra)`).addTo(fuera);
-    });
-    L.control.layers(null, { 'Establecimientos que entran': dentro, 'Grandes generadores excluidos': fuera },
-      { collapsed: false }).addTo(m);
-    leyenda(m, Object.entries(COLOR_TIPO).map(([t, c]) => `<i style="background:${c}"></i>${D.etiquetas[t]}`).join('<br>') +
-      `<br><i style="border:2px solid ${C.excl};background:none"></i>Excluidos`);
-  },
-  esquinas(id) {
-    const m = base(id, 17, centro);
-    const r = renderer();
-    const calles = L.layerGroup().addTo(m), paso = L.layerGroup().addTo(m),
-          esq = L.layerGroup().addTo(m), enl = L.layerGroup();
-    D.calles.forEach(c => L.polyline(c.c.map(([x, y]) => [y, x]), { renderer: r, color: C.gris,
-        weight: 3, opacity: .55 }).bindPopup(
-        `<b>Calle de ${fmt(c.L, 0)} m</b><br>${c.np} nodo(s) de paso<br>${fmt(c.kg, 2)} kg/día domiciliarios<br>` +
-        (c.r === 2 ? `${fmt(c.kg / 2, 2)} kg a cada una de sus dos esquinas` : 'todo a su única esquina')).addTo(calles));
-    D.nodos.forEach(([x, y, k]) => { if (D.clases[k] === 'paso' || D.clases[k] === 'fin_calle')
-      L.circleMarker([y, x], { renderer: r, radius: 2.5, color: C.gris, weight: 1, fillColor: '#fff',
-        fillOpacity: 1 }).addTo(paso); });
-    D.establecimientos.forEach(([x, y, t, kg, inc, nom, dest]) => { if (!inc) return;
-      dest.forEach(([ex, ey, f]) => L.polyline([[y, x], [ey, ex]], { renderer: r, color: C.ocre,
-        weight: 1 + 2 * f, opacity: .8 }).addTo(enl));
-      L.circleMarker([y, x], { renderer: r, radius: 2.5, stroke: false, fillColor: C.ocre, fillOpacity: 1 })
-        .bindTooltip(`<b>${nom || D.etiquetas[t]}</b><br>${fmt(kg, 2)} kg/día: ` +
-          dest.map(d => `${Math.round(d[2] * 100)} %`).join(' y ')).addTo(enl); });
-    D.esquinas.forEach(([x, y, kg, nd]) => L.circleMarker([y, x], { renderer: r, radius: radio(kg),
-        stroke: false, fillColor: C.domo, fillOpacity: .8 })
-      .bindPopup(`<b>Esquina</b><br>${fmt(kg, 1)} kg/día<br>${fmt(kg - nd, 1)} domiciliarios · ${fmt(nd, 1)} de establecimientos`).addTo(esq));
-    L.control.layers(null, { 'Calles': calles, 'Nodos de paso y fines de calle': paso,
-      'Esquinas (tamaño = kg/día)': esq, 'Establecimientos y su reparto': enl }, { collapsed: false }).addTo(m);
-    m.on('zoomend', () => { if (m.getZoom() >= 16 && !m.hasLayer(enl)) enl.addTo(m); });
-    enl.addTo(m);
-  },
-  clientes(id) {
-    const m = base(id, 15, centro);
-    contornos(m);
-    const r = renderer(), fin = L.layerGroup().addTo(m), fus = L.layerGroup().addTo(m), ant = L.layerGroup();
-    D.fusiones.forEach(([a, b]) => L.polyline([[a[1], a[0]], [b[1], b[0]]], { renderer: r, color: C.excl,
-      weight: 2.5 }).addTo(fus));
-    D.finales.forEach(([x, y, kg, n]) => L.circleMarker([y, x], { renderer: r, radius: radio(kg),
-      stroke: false, fillColor: C.domo, fillOpacity: .8 })
-      .bindTooltip(`${fmt(kg, 1)} kg/día` + (n > 1 ? ` · ${n} esquinas en una parada` : '')).addTo(fin));
-    D.anteriores.forEach(([x, y, kg]) => L.circleMarker([y, x], { renderer: r, radius: radio(kg),
-      color: C.tinta, weight: 1, fill: false }).bindTooltip(`Compactación anterior: ${fmt(kg, 1)} kg/día`).addTo(ant));
-    L.control.layers(null, { 'Clientes finales': fin, 'Esquinas fusionadas (≤ 80 m)': fus,
-      'Clientes de la compactación anterior': ant }, { collapsed: false }).addTo(m);
-  },
+// ---------- Escala de colores por kg (quintiles) ----------
+function quintiles(vals) {
+  const v = vals.filter(x => x > 0).sort((a, b) => a - b);
+  return [0.2, 0.4, 0.6, 0.8].map(q => v[Math.min(v.length - 1, Math.floor(q * v.length))] || 0);
+}
+const colorKg = (kg, q) => ESCALA[q.filter(b => kg > b).length];
+const radio = (kg, k = 0.6) => Math.max(3, Math.sqrt(kg) * k);
+const Q = {
+  puntos: quintiles(D.puntos.map(p => p[3])),
+  esquinas: quintiles(D.esquinas.map(e => e[2])),
+  finales: quintiles(D.finales.map(f => f[2])),
 };
-function renderer() { return L.canvas({ padding: 0.3, tolerance: 4 }); }
+function escalaHtml(q) {
+  const lim = [0, ...q];
+  return '<div class="escala">' + ESCALA.map((c, i) => `<span style="--c:${c}">${i < 4 ? '≤ ' + fmt(lim[i + 1], 0) : '> ' + fmt(lim[4], 0)}</span>`).join('') + '</div>';
+}
 
-const obs = new IntersectionObserver(es => es.forEach(e => {
-  if (e.isIntersecting && !e.target.dataset.listo) {
-    e.target.dataset.listo = 1; e.target.tabIndex = 0; MAPAS[e.target.dataset.mapa](e.target.id);
-  } }), { rootMargin: '300px' });
-document.querySelectorAll('.mapa').forEach(el => obs.observe(el));
+// ---------- Mapa y capas ----------
+let lienzo, resalte, info, AYUDA;
+const ll = (x, y) => [y, x];
+function verInfo(html) { info.innerHTML = '<button type="button" class="cerrar" aria-label="Cerrar" onclick="limpiar();info.innerHTML=AYUDA">×</button>' + html; }
+function filas(pares) { return '<dl>' + pares.map(([a, b]) => `<dt>${a}</dt><dd>${b}</dd>`).join('') + '</dl>'; }
+function limpiar() { resalte.clearLayers(); }
+function linea(a, b, color, peso = 2) { L.polyline([a, b], { renderer: lienzo, color, weight: peso, opacity: .9 }).addTo(resalte); }
+function anillo(p, color, r = 9) { L.circleMarker(p, { renderer: lienzo, radius: r, color, weight: 3, fill: false }).addTo(resalte); }
+
+function clicPunto(i) {
+  limpiar(); const [x, y, k, kg, ie] = D.puntos[i]; const c = D.clases[k];
+  anillo(ll(x, y), C.tinta, 6);
+  let dest = 'ninguna';
+  if (ie >= 0) { const e = D.esquinas[ie]; linea(ll(x, y), ll(e[0], e[1]), C.excl, 3); anillo(ll(e[0], e[1]), C.excl, radio(e[2]) + 4);
+    dest = c === 'esquina' || c === 'punto_propio' ? 'ella misma' : 'la resaltada'; }
+  verInfo(`<h4>Punto de OSM: ${NOMBRE_CLASE[c].toLowerCase()}</h4>` + filas([
+    ['Basura antes de llevarla a la esquina', fmt(kg, 2) + ' kg/día'],
+    ['Esquina que lo atiende', dest]]) +
+    (c === 'paso' ? '<p class="vacio">Un nodo de paso no recibe basura: la de su calle va a las dos esquinas.</p>' : ''));
+}
+function clicEsquina(i) {
+  limpiar(); const [x, y, kg, nd, np, nc, jf] = D.esquinas[i];
+  anillo(ll(x, y), C.excl, radio(kg) + 4);
+  D.puntos.forEach(p => { if (p[4] === i && (p[0] !== x || p[1] !== y)) linea(ll(x, y), ll(p[0], p[1]), C.excl, 1.5); });
+  const f = D.finales[jf]; const fus = f[0] !== x || f[1] !== y;
+  if (fus) linea(ll(x, y), ll(f[0], f[1]), C.tinta, 3);
+  verInfo('<h4>Esquina</h4>' + filas([
+    ['Basura total', fmt(kg, 1) + ' kg/día'], ['Domiciliaria', fmt(kg - nd, 1) + ' kg'],
+    ['De establecimientos', fmt(nd, 1) + ' kg'], ['Puntos de OSM que atiende', np],
+    ['Calles que le dan basura', nc],
+    ['Cliente final', fus ? 'fusionada con otra esquina (línea negra)' : 'es su propio cliente']]));
+}
+function clicFinal(j) {
+  limpiar(); const [x, y, kg, ne, np] = D.finales[j];
+  anillo(ll(x, y), C.excl, radio(kg) + 4);
+  D.esquinas.forEach(e => { if (e[6] === j && (e[0] !== x || e[1] !== y)) linea(ll(x, y), ll(e[0], e[1]), C.excl, 3); });
+  verInfo('<h4>Cliente final</h4>' + filas([['Basura', fmt(kg, 1) + ' kg/día'],
+    ['Esquinas que reúne', ne], ['Puntos de OSM que atiende', np]]));
+}
+function clicCalle(c) {
+  limpiar(); L.polyline(c.c.map(p => ll(...p)), { renderer: lienzo, color: C.excl, weight: 6, opacity: .7 }).addTo(resalte);
+  c.r.forEach(ie => { const e = D.esquinas[ie]; anillo(ll(e[0], e[1]), C.excl, radio(e[2]) + 4); });
+  verInfo('<h4>Calle</h4>' + filas([['Largo', fmt(c.L, 0) + ' m'], ['Nodos de paso', c.np],
+    ['Basura domiciliaria', fmt(c.kg, 2) + ' kg/día'],
+    ['Reparto', c.r.length === 2 ? `${fmt(c.kg / 2, 2)} kg a cada esquina` : 'todo a su única esquina']]));
+}
+function clicEstab(e) {
+  limpiar(); const [x, y, t, kg, inc, nom, dest] = e; const etq = D.etiquetas[t] || t;
+  anillo(ll(x, y), inc ? C.ocre : C.excl, 7);
+  dest.forEach(([ie, f]) => { const q = D.esquinas[ie]; linea(ll(x, y), ll(q[0], q[1]), C.ocre, 1 + 4 * f); });
+  verInfo(`<h4>${esc(nom || etq)}</h4>` + filas(inc ? [['Tipo', etq], ['Basura', fmt(kg, 2) + ' kg/día'],
+      ['Reparto', dest.map(d => Math.round(d[1] * 100) + ' %').join(' y ') || '—']]
+    : [['Tipo', etq], ['Basura en las rutas', 'no entra: gran generador con servicio aparte']]));
+}
+
+function puntos(filtro, estilo, clic) {
+  const g = L.layerGroup();
+  D.puntos.forEach((p, i) => { if (filtro(p)) L.circleMarker(ll(p[0], p[1]), { renderer: lienzo, ...estilo(p) })
+    .on('click', () => clicPunto(i)).addTo(g); });
+  return g;
+}
+const CAPAS = [
+  { grupo: 'Zona urbana', id: 'parroquias', nombre: 'Límite de parroquias', sw: 'linea', color: C.tinta, on: true,
+    crear: () => L.geoJSON(D.parroquias, { style: { color: C.tinta, weight: 1.2, opacity: .6, fill: false }, interactive: false }) },
+  { grupo: 'Zona urbana', id: 'parroquias_color', nombre: 'Basura domiciliaria por hectárea', color: C.rio,
+    crear: () => { const vmax = Math.max(...D.parroquias.features.map(f => f.properties.dom_t / f.properties.area_ha));
+      return L.geoJSON(D.parroquias, { style: f => ({ color: '#fff', weight: 1, fillColor: C.rio,
+          fillOpacity: .12 + .6 * (f.properties.dom_t / f.properties.area_ha) / vmax }),
+        onEachFeature: (f, l) => l.on('click', () => { limpiar(); const p = f.properties;
+          verInfo(`<h4>${esc(p.nombre)}</h4>` + filas([['Población', fmt(p.poblacion, 0)], ['Densidad', p.densidad + ' hab/ha'],
+            ['Calle', fmt(p.calle_km) + ' km'], ['Domiciliaria', fmt(p.dom_t) + ' t/día'],
+            ['Basura por metro de calle', fmt(p.dom_t / p.calle_km, 3) + ' kg'], ['Habitantes por nodo', fmt(p.hab_por_nodo, 0)]])); }) }); } },
+  { grupo: 'Antes de llevar la basura a las esquinas', id: 'puntos_clase', nombre: 'Puntos de OSM por clase', color: C.gris,
+    n: D.puntos.length, leyenda: () => ['esquina', 'paso', 'fin_calle'].map(c => `<span class="capa"><i class="sw" style="background:${COLOR_CLASE[c]}"></i>${NOMBRE_CLASE[c]}</span>`).join(''),
+    crear: () => puntos(() => true, p => ({ radius: 3, stroke: false, fillColor: COLOR_CLASE[D.clases[p[2]]], fillOpacity: .9 })) },
+  { grupo: 'Antes de llevar la basura a las esquinas', id: 'puntos_kg', nombre: 'Puntos de OSM por basura (kg/día)', color: ESCALA[3],
+    n: D.puntos.length, leyenda: () => escalaHtml(Q.puntos),
+    crear: () => puntos(p => p[3] > 0, p => ({ radius: 3.5, stroke: false, fillColor: colorKg(p[3], Q.puntos), fillOpacity: .95 })) },
+  { grupo: 'Antes de llevar la basura a las esquinas', id: 'calles', nombre: 'Calles (clic: su basura y reparto)', sw: 'linea', color: C.gris,
+    n: D.calles.length, crear: () => { const g = L.layerGroup(); D.calles.forEach(c => L.polyline(c.c.map(p => ll(...p)),
+      { renderer: lienzo, color: C.gris, weight: 3, opacity: .5 }).on('click', () => clicCalle(c)).addTo(g)); return g; } },
+  { grupo: 'Basura en las esquinas', id: 'esquinas', nombre: 'Esquinas por basura (kg/día)', color: C.domo, on: true,
+    n: D.esquinas.length, leyenda: () => escalaHtml(Q.esquinas),
+    crear: () => { const g = L.layerGroup(); D.esquinas.forEach((e, i) => L.circleMarker(ll(e[0], e[1]), { renderer: lienzo,
+      radius: radio(e[2]), stroke: false, fillColor: colorKg(e[2], Q.esquinas), fillOpacity: .9 }).on('click', () => clicEsquina(i)).addTo(g)); return g; } },
+  { grupo: 'Basura en las esquinas', id: 'reparto', nombre: 'Reparto de cada establecimiento', sw: 'linea', color: C.ocre,
+    crear: () => { const g = L.layerGroup(); D.establecimientos.forEach(e => { if (!e[4]) return;
+      e[6].forEach(([ie, f]) => { const q = D.esquinas[ie]; L.polyline([ll(e[0], e[1]), ll(q[0], q[1])], { renderer: lienzo, color: C.ocre, weight: 1 + 2 * f, opacity: .7 }).addTo(g); }); }); return g; } },
+  { grupo: 'Establecimientos', id: 'establecimientos', nombre: 'Que entran en la demanda', color: C.ocre,
+    n: D.establecimientos.filter(e => e[4]).length,
+    leyenda: () => Object.entries(COLOR_TIPO).map(([t, c]) => `<span class="capa"><i class="sw" style="background:${c}"></i>${D.etiquetas[t]}</span>`).join(''),
+    crear: () => { const g = L.layerGroup(); D.establecimientos.forEach(e => { if (e[4]) L.circleMarker(ll(e[0], e[1]), { renderer: lienzo,
+      radius: e[2] === 'comercio' ? 3 : 4, stroke: false, fillColor: COLOR_TIPO[e[2]] || C.ocre, fillOpacity: .9 }).on('click', () => clicEstab(e)).addTo(g); }); return g; } },
+  { grupo: 'Establecimientos', id: 'excluidos', nombre: 'Grandes generadores excluidos', sw: 'anillo', color: C.excl,
+    n: D.establecimientos.filter(e => !e[4]).length,
+    crear: () => { const g = L.layerGroup(); D.establecimientos.forEach(e => { if (!e[4]) L.circleMarker(ll(e[0], e[1]), { renderer: lienzo,
+      radius: 7, color: C.excl, weight: 2.5, fill: true, fillOpacity: 0 }).on('click', () => clicEstab(e)).addTo(g); }); return g; } },
+  { grupo: 'Compactación', id: 'finales', nombre: 'Clientes finales por basura (kg/día)', color: ESCALA[4],
+    n: D.finales.length, leyenda: () => escalaHtml(Q.finales),
+    crear: () => { const g = L.layerGroup(); D.finales.forEach((f, j) => L.circleMarker(ll(f[0], f[1]), { renderer: lienzo,
+      radius: radio(f[2]), color: '#fff', weight: f[3] > 1 ? 1.5 : 0, fillColor: colorKg(f[2], Q.finales), fillOpacity: .9 })
+      .on('click', () => clicFinal(j)).addTo(g)); return g; } },
+  { grupo: 'Compactación', id: 'fusiones', nombre: 'Esquinas fusionadas (≤ 80 m)', sw: 'linea', color: C.excl,
+    n: D.esquinas.filter(e => { const f = D.finales[e[6]]; return f[0] !== e[0] || f[1] !== e[1]; }).length,
+    crear: () => { const g = L.layerGroup(); D.esquinas.forEach(e => { const f = D.finales[e[6]];
+      if (f[0] !== e[0] || f[1] !== e[1]) L.polyline([ll(e[0], e[1]), ll(f[0], f[1])], { renderer: lienzo, color: C.excl, weight: 3 }).addTo(g); }); return g; } },
+  { grupo: 'Compactación', id: 'anteriores', nombre: 'Clientes de la compactación del 26 oct', sw: 'anillo', color: C.tinta,
+    n: D.anteriores.length,
+    crear: () => { const g = L.layerGroup(); D.anteriores.forEach(a => L.circleMarker(ll(a[0], a[1]), { renderer: lienzo,
+      radius: radio(a[2], 0.4), color: C.tinta, weight: 1, fill: false }).bindTooltip(`26 oct: ${fmt(a[2], 1)} kg/día`).addTo(g)); return g; } },
+  { grupo: 'Compactación', id: 'especiales', nombre: 'Garaje, relleno y tránsito', color: C.excl, on: true, n: D.otros.length,
+    crear: () => { const g = L.layerGroup(); D.otros.forEach(o => { const c = D.clases[o[2]];
+      L.circleMarker(ll(o[0], o[1]), { renderer: lienzo, radius: c === 'transito' ? 2.5 : 8, stroke: c !== 'transito',
+        color: '#fff', weight: 2, fillColor: COLOR_CLASE[c], fillOpacity: 1 }).bindTooltip(NOMBRE_CLASE[c]).addTo(g); }); return g; } },
+];
+function activar(id, on) {
+  const c = CAPAS.find(k => k.id === id); if (!c) return;
+  if (on && !c.layer) c.layer = c.crear();
+  if (on) c.layer.addTo(mapa); else if (c.layer) mapa.removeLayer(c.layer);
+  const cb = document.getElementById('c-' + id); if (cb) cb.checked = on;
+  const lg = document.getElementById('l-' + id); if (lg) lg.hidden = !on;
+}
+function panelCapas() {
+  let html = '', g = null;
+  CAPAS.forEach(c => {
+    if (c.grupo !== g) { html += (g ? '</div>' : '') + `<div class="grupo"><h3>${c.grupo}</h3>`; g = c.grupo; }
+    const sw = c.sw === 'linea' ? `<i class="sw linea" style="background:${c.color}"></i>`
+      : c.sw === 'anillo' ? `<i class="sw anillo" style="border-color:${c.color}"></i>`
+      : `<i class="sw" style="background:${c.color}"></i>`;
+    html += `<label class="capa"><input type="checkbox" id="c-${c.id}">${sw}${c.nombre}` +
+      (c.n !== undefined ? `<span class="n">${c.n.toLocaleString('en-US')}</span>` : '') + '</label>';
+    if (c.leyenda) html += `<div id="l-${c.id}" hidden>${c.leyenda()}</div>`;
+  });
+  document.getElementById('capas').innerHTML = html + '</div>';
+  CAPAS.forEach(c => document.getElementById('c-' + c.id).addEventListener('change', e => activar(c.id, e.target.checked)));
+}
+const FONDOS = [
+  { id: 'esri', nombre: 'Gris claro (Esri)', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    o: { attribution: 'Esri, HERE, Garmin, &copy; colaboradores de OpenStreetMap', maxNativeZoom: 16, maxZoom: 20 } },
+  { id: 'osm', nombre: 'OpenStreetMap', url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    o: { attribution: '&copy; colaboradores de OpenStreetMap', maxNativeZoom: 19, maxZoom: 20 } },
+  { id: 'carto', nombre: 'CARTO claro', url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+    o: { attribution: '&copy; colaboradores de OpenStreetMap &copy; CARTO', subdomains: 'abcd', maxZoom: 20 } },
+  { id: 'ninguno', nombre: 'Sin fondo' },
+];
+let fondo = null;
+function ponerFondo(id) {
+  if (fondo) mapa.removeLayer(fondo); fondo = null;
+  document.getElementById('aviso-fondo').hidden = true;
+  const f = FONDOS.find(k => k.id === id); if (!f.url) return;
+  let errores = 0;
+  fondo = L.tileLayer(f.url, f.o).on('tileerror', () => { if (++errores > 3) document.getElementById('aviso-fondo').hidden = false; }).addTo(mapa);
+  fondo.bringToBack();
+}
+const VISTAS = { ciudad: null, centro: [[-2.9035, -79.0110], 15], detalle: [[-2.8985, -79.0045], 17] };
+function vista(v) {
+  if (v === 'ciudad' || !VISTAS[v]) mapa.fitBounds(L.geoJSON(D.parroquias).getBounds(), { padding: [10, 10] });
+  else mapa.setView(...VISTAS[v]);
+}
+function iniciarMapa() {
+  if (mapa) return;
+  mapa = L.map('mapa', { preferCanvas: true, zoomSnap: 0.5 });
+  lienzo = L.canvas({ padding: 0.3, tolerance: 5 });
+  resalte = L.layerGroup().addTo(mapa);
+  info = document.getElementById('info'); AYUDA = info.innerHTML;
+  vista('ciudad');
+  document.getElementById('fondos').innerHTML = FONDOS.map((f, i) =>
+    `<label><input type="radio" name="fondo" value="${f.id}" ${i === 0 ? 'checked' : ''}> ${f.nombre}</label>`).join('');
+  document.querySelectorAll('input[name="fondo"]').forEach(r => r.addEventListener('change', () => ponerFondo(r.value)));
+  ponerFondo('esri');
+  panelCapas();
+  CAPAS.forEach(c => { if (c.on) activar(c.id, true); });
+}
+document.querySelectorAll('.ver').forEach(b => b.addEventListener('click', () => {
+  mostrar('mapa'); limpiar(); info.innerHTML = AYUDA;
+  const quiero = b.dataset.capas.split(',');
+  CAPAS.forEach(c => activar(c.id, quiero.includes(c.id)));
+  vista(b.dataset.vista);
+}));
+const barra = document.querySelector('.barra');
+function altoBarra() { document.documentElement.style.setProperty('--alto-barra', barra.offsetHeight + 'px');
+  if (mapa) mapa.invalidateSize(); }
+window.addEventListener('resize', altoBarra); altoBarra();
+const inicial = location.hash.slice(1);
+mostrar(tabs.some(t => t.id === 't-' + inicial) ? inicial : 'mapa');
 </script>
 </body>
 </html>
@@ -750,21 +929,26 @@ document.querySelectorAll('.mapa').forEach(el => obs.observe(el));
 # Capas para CARTO / QGIS
 # ---------------------------------------------------------------------------
 def exportar_capas(r, carpeta):
-    import pandas as pd
     from shapely.geometry import Point, LineString
     os.makedirs(carpeta, exist_ok=True)
-    d = r['datos']
+    d, ids = r['datos'], r['ids']
+    cls = d['clases']
     capas = {
-        'nodos_clasificados': gpd.GeoDataFrame(
-            {'clase': [d['clases'][k] for _, _, k in d['nodos']]},
-            geometry=[Point(x, y) for x, y, _ in d['nodos']], crs="EPSG:4326"),
+        'puntos_osm': gpd.GeoDataFrame(
+            {'id': ids['puntos'], 'clase': [cls[p[2]] for p in d['puntos']],
+             'kg_dia_antes': [p[3] for p in d['puntos']],
+             'esquina_id': [ids['esquinas'][p[4]] if p[4] >= 0 else None for p in d['puntos']]},
+            geometry=[Point(p[0], p[1]) for p in d['puntos']], crs="EPSG:4326"),
         'calles': gpd.GeoDataFrame(
             {'largo_m': [c['L'] for c in d['calles']], 'kg_domiciliaria': [c['kg'] for c in d['calles']],
-             'nodos_paso': [c['np'] for c in d['calles']], 'esquinas': [c['r'] for c in d['calles']]},
+             'nodos_paso': [c['np'] for c in d['calles']], 'esquinas': [len(c['r']) for c in d['calles']]},
             geometry=[LineString(c['c']) if len(c['c']) > 1 else Point(c['c'][0]) for c in d['calles']],
             crs="EPSG:4326"),
-        'esquinas_demanda': gpd.GeoDataFrame(
-            {'kg_dia': [e[2] for e in d['esquinas']], 'kg_establecimientos': [e[3] for e in d['esquinas']]},
+        'esquinas': gpd.GeoDataFrame(
+            {'id': ids['esquinas'], 'kg_dia': [e[2] for e in d['esquinas']],
+             'kg_establecimientos': [e[3] for e in d['esquinas']], 'puntos': [e[4] for e in d['esquinas']],
+             'calles': [e[5] for e in d['esquinas']],
+             'cliente_final_id': [ids['finales'][e[6]] for e in d['esquinas']]},
             geometry=[Point(e[0], e[1]) for e in d['esquinas']], crs="EPSG:4326"),
         'establecimientos': gpd.GeoDataFrame(
             {'tipo': [e[2] for e in d['establecimientos']], 'kg_dia': [e[3] for e in d['establecimientos']],
@@ -772,11 +956,14 @@ def exportar_capas(r, carpeta):
              'nombre': [e[5] for e in d['establecimientos']]},
             geometry=[Point(e[0], e[1]) for e in d['establecimientos']], crs="EPSG:4326"),
         'clientes_finales': gpd.GeoDataFrame(
-            {'kg_dia': [f[2] for f in d['finales']], 'esquinas': [f[3] for f in d['finales']]},
+            {'id': ids['finales'], 'kg_dia': [f[2] for f in d['finales']],
+             'esquinas': [f[3] for f in d['finales']], 'puntos': [f[4] for f in d['finales']]},
             geometry=[Point(f[0], f[1]) for f in d['finales']], crs="EPSG:4326"),
+        'clientes_26oct': gpd.GeoDataFrame(
+            {'kg_dia': [a[2] for a in d['anteriores']]},
+            geometry=[Point(a[0], a[1]) for a in d['anteriores']], crs="EPSG:4326"),
     }
-    par = gpd.GeoDataFrame.from_features(d['parroquias']['features'], crs="EPSG:4326")
-    capas['parroquias'] = par
+    capas['parroquias'] = gpd.GeoDataFrame.from_features(d['parroquias']['features'], crs="EPSG:4326")
     for nombre, g in capas.items():
         g.to_file(os.path.join(carpeta, f"{nombre}.geojson"), driver="GeoJSON")
     return list(capas)
@@ -795,19 +982,45 @@ def generar(G, limite, pois, salida, verbose=True):
     return ruta, r
 
 
+def servir(carpeta, archivo="presentacion_demanda.html", puerto=8000):
+    """Abre la página desde un servidor local: algunos fondos de mapa (OpenStreetMap,
+    CARTO) no cargan cuando la página se abre como archivo suelto."""
+    import functools
+    import http.server
+    import webbrowser
+    manejador = functools.partial(http.server.SimpleHTTPRequestHandler, directory=carpeta)
+    with http.server.ThreadingHTTPServer(("127.0.0.1", puerto), manejador) as srv:
+        url = f"http://127.0.0.1:{puerto}/{archivo}"
+        print(f"\n  Abriendo {url}  (Ctrl+C para cerrar el servidor)")
+        webbrowser.open(url)
+        try:
+            srv.serve_forever()
+        except KeyboardInterrupt:
+            pass
+
+
 if __name__ == "__main__":
     import osmnx as ox
     from src.config import CONFIG
     ap = argparse.ArgumentParser(description="Presentación HTML de la demanda y la compactación")
     ap.add_argument("--salida", default=os.path.join("resultados", "presentacion"))
-    ap.add_argument("--actualizar-pois", action="store_true")
+    ap.add_argument("--actualizar-pois", action="store_true",
+                    help="Volver a descargar los establecimientos de OSM")
+    ap.add_argument("--servir", action="store_true",
+                    help="Abrir la página en el navegador desde un servidor local (al terminar)")
+    ap.add_argument("--solo-servir", action="store_true",
+                    help="No volver a calcular: solo abrir la página ya generada")
+    ap.add_argument("--puerto", type=int, default=8000)
     a = ap.parse_args()
     for flujo in (sys.stdout, sys.stderr):
         try:
             flujo.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, ValueError):
             pass
-    G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
-    limite = gpd.read_file(CONFIG['POLIGONO_ZONA_PATH'])
-    pois = cargar_pois(limite, CONFIG['POIS_PATH'], actualizar=a.actualizar_pois)
-    generar(G, limite, pois, a.salida)
+    if not a.solo_servir:
+        G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
+        limite = gpd.read_file(CONFIG['POLIGONO_ZONA_PATH'])
+        pois = cargar_pois(limite, CONFIG['POIS_PATH'], actualizar=a.actualizar_pois)
+        generar(G, limite, pois, a.salida)
+    if a.servir or a.solo_servir:
+        servir(os.path.abspath(a.salida), puerto=a.puerto)

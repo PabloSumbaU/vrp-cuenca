@@ -14,8 +14,9 @@ del ingeniero para la entrega del 25 de noviembre:
   Puno 2013, con contraste de Segunda Jerusalén 2019 y Riobamba 2025. Total
   esperado: ~223 t/día, frente a 318.4.
 - **Establecimientos fijados** en `data/pois_osm.geojson`.
-- **Presentación**: `python -X utf8 src\presentacion.py` genera un HTML con mapas y
-  capas GeoJSON para CARTO o QGIS.
+- **Presentación**: `python -X utf8 src\presentacion.py --servir` genera un HTML con
+  pestañas (un mapa central con todas las capas y una pestaña por paso del modelo),
+  más capas GeoJSON para CARTO o QGIS.
 - **Pendiente**: correrlo en el grafo común y registrar las cifras reales
   (esquinas, clientes finales, t/día) en `docs/18`, secciones 1, 3 y 4.
 
