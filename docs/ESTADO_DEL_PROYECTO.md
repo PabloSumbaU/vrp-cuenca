@@ -17,6 +17,10 @@ del ingeniero para la entrega del 25 de noviembre:
 - **Presentación**: `python -X utf8 src\presentacion.py --servir` genera un HTML con
   pestañas (un mapa central con todas las capas y una pestaña por paso del modelo),
   más capas GeoJSON para CARTO o QGIS.
+- **Reparto equitativo** (propuesta del profesor): *B<sub>p</sub>* / *Q<sub>p</sub>* por
+  parroquia, en la página (selector y pestaña) y en `main.py --reparto equitativo`
+  (`docs/18`, sección 5). Falta correr las rutas con las dos versiones en el grafo
+  común y comparar costos.
 - **Reproducibilidad**: con los mismos archivos (`grafo_urbano_cuenca.graphml`,
   `pois_osm.geojson`) y la misma `--seed`, dos corridas dan el mismo resultado
   (verificado el 6 de noviembre; `docs/18`, sección 7). Falta versionar

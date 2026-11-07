@@ -5,7 +5,7 @@
 `docs/14_compactacion_v3.md`). Código: `src/esquinas.py` (nuevo), `src/demanda.py`,
 `src/parametros_demanda.py`, `src/compactacion.py` (`compactar_esquinas`) y
 `src/presentacion.py` (nuevo). Pruebas: `python -X utf8 tests\test_esquinas.py`
-(38 pruebas).
+(41 pruebas).
 
 Hay tres cambios, que responden a lo que pidió el ingeniero:
 
@@ -264,48 +264,60 @@ que los 10,586 puntos y, previsiblemente, del orden de los 4,511 de la
 compactación anterior: los nodos de paso desaparecen, y las esquinas cercanas se
 fusionan igual que antes.
 
-## 5. Frente al reparto uniforme por nodo
+## 5. Reparto equitativo (propuesta del profesor)
 
-Repartir la misma basura en cada nodo equivale a dar a cada parroquia la parte del
-total que corresponde a su parte de los nodos: *B<sub>p</sub>* = *B* × *N<sub>p</sub>* / *N*.
-El modelo le da *P<sub>p</sub>* × *g* + *E<sub>p</sub>*, es decir, según su población y sus locales.
+**Definición** (acordada el 6 de noviembre): la basura total de cada parroquia se
+divide en partes iguales entre sus esquinas:
 
-**A escala de parroquia los dos repartos se parecen.** En el grafo común, el % de
-nodos y el % de población de cada parroquia están cerca en la mayoría de los casos.
-Unas 8 % de la basura cambiaría de parroquia (estimado a partir del gráfico del 6
-de noviembre; la presentación da la cifra exacta). Las diferencias se concentran
-en pocas parroquias:
-- Reciben menos con el reparto uniforme: Gil Ramírez Dávalos (≈ −64 %),
-  El Sagrario (≈ −44 %) y El Vecino (≈ −30 %).
-- Reciben más: Huayna Cápac (≈ +60 %) y Machángara (≈ +28 %).
+*B<sub>A</sub>* = *B<sub>p</sub>* / *Q<sub>p</sub>*
 
-**A escala de esquina la diferencia es mayor**, porque el modelo reparte por metro
-de calle y suma los locales, mientras que el uniforme da lo mismo a cada nodo sin
-importar el largo de sus calles. La pestaña "Frente al reparto uniforme" calcula
-qué parte de la basura cambiaría de esquina, y la capa "Modelo frente a reparto
-uniforme, por esquina" lo muestra en el mapa.
+- *B<sub>p</sub>* es la misma basura total que el modelo da a la parroquia: la
+  domiciliaria más la de sus locales. Por eso el total de la ciudad y el de cada
+  parroquia no cambian, y la comparación aísla solo el reparto dentro de la
+  parroquia.
+- *Q<sub>p</sub>* es el número de esquinas con basura de la parroquia. Son las
+  mismas esquinas que en el modelo, así que la compactación y la cobertura son
+  iguales.
 
-**Qué compara y qué no.** La comparación por parroquia es entre nodos y población,
-no entre tipos de local. Los establecimientos son aparte: suman ≈ 15 t (≈ 7 % del
-total) y se concentran en pocas esquinas.
+Se eligió repartir entre esquinas y no entre nodos de OSM porque la propuesta del
+profesor no parte de OSM.
 
-**Argumentos para el modelo:**
-- Usa datos medidos: censo, densidades del GAD y la generación per cápita de la
-  EMAC. El reparto uniforme depende de cómo esté dibujada la red en OSM.
-- Dentro de cada parroquia también reparte parejo, por metro de calle.
-- Corrige las parroquias donde los nodos y la gente no coinciden, y ubica la
-  basura de los locales donde están.
+**Uso:**
+- `calcular_demanda_poblacion(..., reparto='equitativo')`.
+- `main.py --reparto equitativo` corre las rutas con esta demanda y guarda el
+  resultado en `resultados/mejor_solucion_equitativo_seed{N}.json`, sin pisar el
+  del modelo.
+- En la presentación, el selector "Reparto de la basura" del mapa cambia entre las
+  dos versiones. La pestaña "Esquinas: equitativo" muestra *B<sub>p</sub>* /
+  *Q<sub>p</sub>* por parroquia.
+
+**Comparación** (pestaña "Comparación"):
+- Dos esquinas reales de la misma parroquia, con lo que les da cada versión.
+- Un gráfico de cuántas esquinas reciben, con el modelo, menos de la mitad, algo
+  parecido o más de 1.5 veces lo que les da el reparto equitativo.
+- Las toneladas que cambian de esquina al pasar de una versión a otra.
+- Una capa del mapa con la diferencia en cada esquina.
+
+Los costos de las rutas se comparan corriendo `main.py` y
+`main.py --reparto equitativo` con la misma semilla.
+
+**Comparación anterior (reparto uniforme por nodo de OSM, entre parroquias).**
+Con la misma basura en cada nodo, el 9 % de la basura cambiaba de parroquia y el
+27 % de esquina (grafo común, 6 de noviembre). Las mayores diferencias por
+parroquia eran Gil Ramírez Dávalos (−75 %) y Huayna Cápac (+41 %). Se reemplazó por
+la definición de arriba.
 
 ## 6. Uso
 
 ```powershell
 python -X utf8 main.py                                   # esquinas + tasas con fuente (por defecto)
+python -X utf8 main.py --reparto equitativo              # propuesta del profesor (sección 5)
 python -X utf8 main.py --ubicacion puntos --no-domiciliaria heredada   # programa del 26 de octubre
 python -X utf8 main.py --actualizar-pois                 # volver a descargar los establecimientos
 python -X utf8 src\presentacion.py --servir              # página y capas; la abre en el navegador
 python -X utf8 src\presentacion.py --solo-servir         # abrir la página ya generada
 python -X utf8 src\presentacion.py --solo-servir --carto-key TU_CLAVE   # con el fondo de CARTO
-python -X utf8 tests\test_esquinas.py                    # 38 pruebas, sin conexión
+python -X utf8 tests\test_esquinas.py                    # 41 pruebas, sin conexión
 ```
 
 **Establecimientos guardados.** La primera corrida descarga los establecimientos y

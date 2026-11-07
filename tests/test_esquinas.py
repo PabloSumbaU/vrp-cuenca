@@ -178,6 +178,22 @@ check("cada tasa es kg / locales de Puno 2013, redondeada a 2 decimales",
       all(round(P.PUNO_2013[t]['kg_dia'] / P.PUNO_2013[t]['locales'], 2) == P.TASAS_NO_DOMICILIARIAS[t]
           for t in P.TASAS_NO_DOMICILIARIAS),
       ", ".join(f"{t} {P.PUNO_2013[t]['kg_dia'] / P.PUNO_2013[t]['locales']:.3f}" for t in P.TASAS_NO_DOMICILIARIAS))
+deq, steq = calcular_demanda_poblacion(G, limite, pois=pois, reparto='equitativo', verbose=False)
+from collections import defaultdict as _dd
+tm, te, vals = _dd(float), _dd(float), _dd(set)
+for n in dem:
+    pq = G.nodes[n]['parroquia']; tm[pq] += dem[n]; te[pq] += deq[n]; vals[pq].add(deq[n])
+check("equitativo: mismas esquinas y el mismo total por parroquia que el modelo",
+      set(deq) == set(dem) and max(abs(tm[q] - te[q]) for q in tm) < 0.01 * len(dem))
+check("equitativo: todas las esquinas de una parroquia reciben lo mismo (B_p / Q_p)",
+      all(len(v) == 1 for v in vals.values())
+      and all(abs(steq['equitativo_por_parroquia'][q]['kg_esquina'] - next(iter(vals[q]))) < 0.001 for q in vals))
+try:
+    calcular_demanda_poblacion(G, limite, pois=pois, ubicacion='puntos', reparto='equitativo', verbose=False)
+    ok_err = False
+except ValueError:
+    ok_err = True
+check("equitativo requiere la basura en esquinas", ok_err)
 dem2, st2 = calcular_demanda_poblacion(G, limite, pois=pois, dias_acumulados=2.0, verbose=False)
 check("dos días acumulados duplican todo (ya no hay grandes generadores con servicio diario)",
       abs(st2['total_kg'] - 2 * st['total_kg']) < 2)
