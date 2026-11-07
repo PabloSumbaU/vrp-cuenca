@@ -209,8 +209,9 @@ def compactar_esquinas(G, dict_demandas_esquinas, mapa_punto_a_esquina,
     por su esquina), para validar_cobertura y los mapas.
     """
     esquinas = list(dict_demandas_esquinas)
-    lados = identificar_lados_calle(G, esquinas, umbral_metros=umbral_lateral_m,
-                                    solo_un_sentido=solo_un_sentido)
+    lados = (identificar_lados_calle(G, esquinas, umbral_metros=umbral_lateral_m,
+                                     solo_un_sentido=solo_un_sentido)
+             if umbral_lateral_m > 0 else {})       # 0: cada esquina es su propio cliente
 
     def rep(n):
         visto = set()

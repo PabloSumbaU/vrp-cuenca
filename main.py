@@ -69,6 +69,9 @@ def parse_args():
                          help="'fuentes': sin grandes generadores (servicio aparte de la EMAC) y "
                               "tasas con fuente (docs/18). 'heredada': tasas heredadas con "
                               "mercados y centros educativos (docs/13)")
+    parser.add_argument("--fusion-m", type=float, default=80.0,
+                         help="Con --ubicacion esquinas: distancia máxima (m) para unir dos esquinas "
+                              "de la misma calle en una sola parada; 0 = cada esquina es un cliente")
     parser.add_argument("--actualizar-pois", action="store_true",
                          help="Volver a descargar los establecimientos de OSM (por defecto se "
                               "leen de CONFIG['POIS_PATH'] si existe)")
@@ -171,7 +174,7 @@ def main():
             G, dict_demandas, exigir_destino_cliente=False, devolver_mapa=True)
     elif args.ubicacion == "esquinas":
         clientes_finales, dict_demandas, mapa_compactacion = compactar_esquinas(
-            G, dict_demandas, stats_demanda['mapa_punto'])
+            G, dict_demandas, stats_demanda['mapa_punto'], umbral_lateral_m=args.fusion_m)
         clientes_finales, dict_demandas = dividir_demandas_grandes(
             G, clientes_finales, dict_demandas, CONFIG['MAX_CAPACITY'] * 1000)
     else:
