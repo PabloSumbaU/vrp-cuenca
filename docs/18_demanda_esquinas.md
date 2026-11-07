@@ -328,6 +328,32 @@ Con la misma basura en cada nodo, el 9 % de la basura cambiaba de parroquia y el
 parroquia eran Gil Ramírez Dávalos (−75 %) y Huayna Cápac (+41 %). Se reemplazó por
 la definición de arriba.
 
+### 5.1 ¿Se puede cumplir el plan si la basura real es otra?
+
+Las rutas se planifican con una demanda supuesta y se ejecutan con la basura que
+de verdad hay en cada esquina. `src/evaluar_plan.py` toma un plan ya optimizado
+(el JSON que guarda `main.py`) y lo evalúa con otra demanda, sin volver a
+optimizar. Usa las mismas reglas de distancia, velocidad y tiempo de servicio que
+el reporte de `main.py`: evaluado con su propia demanda, da el mismo costo que
+`main.py` (comprobado).
+
+```powershell
+python -X utf8 src\evaluar_plan.py      # plan equitativo (seed 42) con la basura del modelo
+python -X utf8 src\evaluar_plan.py --plan resultados\mejor_solucion_seed42.json --real equitativo
+```
+
+Hace dos evaluaciones:
+1. **Plan tal cual:** mismas paradas, en el mismo orden y con las mismas descargas.
+   Cuenta los viajes que pasan de 12 t y los camiones que pasan de 8 h.
+2. **Operación ajustada:** el camión descarga cuando la siguiente parada no cabe.
+   Cuenta los viajes al relleno de más o de menos, los km extra y las horas fuera
+   de la jornada.
+
+En el grafo sintético, el plan equitativo ejecutado con la basura del modelo
+tuvo 4 de 21 viajes por encima de 12 t (exceso máximo de 104 kg) y, ajustado,
+2 viajes más al relleno (+68 km, +66 USD). El resultado del grafo común queda en
+`resultados/evaluacion_<plan>_con_<real>.json`.
+
 ## 6. Uso
 
 ```powershell
