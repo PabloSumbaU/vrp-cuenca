@@ -893,9 +893,10 @@ def pagina(r):
   <h2>Basura de cada esquina</h2>
   {ficha_esq}
   <table class="tasas">
-    <thead><tr><th>Ejemplo: esquina de {html.escape(nom_ej)}</th><th><i>s</i> o <i>f</i></th><th><i>L</i> (m)</th><th><i>k<sub>p</sub></i> (kg/m) o <i>t<sub>i</sub></i></th><th>Aporta (kg/día)</th></tr></thead>
+    <thead><tr><th>Ejemplo: esquina de {html.escape(nom_ej)}</th><th>Parte para esta esquina (<i>s</i> o <i>f</i>)</th><th><i>L</i> (m)</th><th><i>k<sub>p</sub></i> (kg/m) o <i>t<sub>i</sub></i></th><th>Aporta (kg/día)</th></tr></thead>
     <tbody>{detalle_ej}<tr class="suma"><td>Total de la esquina</td><td></td><td></td><td></td><td>{e_ej[2]:.3f}</td></tr></tbody>
   </table>
+  <p class="nota">½: la calle va de esta esquina a otra y su basura se reparte mitad para cada una. 1: calle sin salida, toda para esta esquina. En los locales, la fracción de su basura que va a esta esquina según dónde está en la calle.</p>
   <button type="button" class="ver" data-capas="calles,esquinas,establecimientos,reparto" data-vista="esquina:{i_ej}">Ver esta esquina en el mapa</button>
   <p class="siguiente">Todas las esquinas se calculan igual; en el mapa, haz clic en cualquiera para ver su basura y sus locales. Si dos esquinas cercanas se unen en una sola parada, la parada suma las dos: <a href="#compactacion" data-ir="compactacion">pestaña Compactación</a>.</p>
   <details><summary>Más detalle</summary>
@@ -1236,7 +1237,7 @@ function tramoHasta(c, i) {
 // Tabla del cálculo del modelo para la esquina i (igual que en la pestaña Esquinas).
 function tablaModelo(i) {
   const e = D.esquinas[i];
-  let h = '<table class="calc"><thead><tr><th>Calle o local</th><th><i>s</i>/<i>f</i></th><th><i>L</i> (m)</th>' +
+  let h = '<table class="calc"><thead><tr><th>Calle o local</th><th>Parte</th><th><i>L</i> (m)</th>' +
     '<th><i>k</i> o <i>t</i></th><th>kg</th></tr></thead><tbody>';
   callesEsq[i].forEach(c => { const s = 1 / c.r.length;
     h += `<tr><td>${esc(tramoHasta(c, i))}</td><td>${c.r.length === 2 ? '½' : '1'}</td><td>${fmt(c.L, 1)}</td>` +
@@ -1244,7 +1245,8 @@ function tablaModelo(i) {
   porEsquina[i].forEach(([k, f]) => { const q = D.establecimientos[k]; if (!q[4]) return;
     h += `<tr><td>${esc(q[5] || 'Sin nombre')} <small>(${esc(q[7].toLowerCase())})</small></td><td>${fmt(f, 2)}</td><td></td>` +
       `<td>${fmt(q[3], 2)}</td><td>${fmt(f * q[3], 3)}</td></tr>`; });
-  return h + `<tr class="suma"><td>Total</td><td></td><td></td><td></td><td>${fmt(e[2], 3)}</td></tr></tbody></table>`;
+  return h + `<tr class="suma"><td>Total</td><td></td><td></td><td></td><td>${fmt(e[2], 3)}</td></tr></tbody></table>` +
+    '<p class="vacio" style="font-size:12px">Parte: ½ si la calle se reparte con la esquina del otro extremo, 1 si es sin salida; en los locales, según su posición en la calle.</p>';
 }
 function excluidosCerca(i) {
   const ex = porEsquina[i].map(([k]) => D.establecimientos[k]).filter(q => !q[4]);
