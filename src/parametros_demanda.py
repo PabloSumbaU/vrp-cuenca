@@ -96,6 +96,18 @@ TASAS_NO_DOMICILIARIAS = {
     'comercio': 0.40,
 }
 
+# Datos de Puno 2013 de los que sale cada tasa: generación total del tipo en el
+# distrito (kg/día) y número de locales (cuadros 14 y 17). La tasa es kg / locales,
+# redondeada a 2 decimales (tests/test_esquinas.py lo verifica). El bar tiene una
+# sola muestra: su tasa es la de ese local.
+PUNO_2013 = {
+    'restaurante': {'kg_dia': 4660.49, 'locales': 686, 'muestras': 24},
+    'hotel': {'kg_dia': 1716.65, 'locales': 296, 'muestras': 11},
+    'bar': {'kg_dia': 5.32, 'locales': 1, 'muestras': 1},
+    'panaderia': {'kg_dia': 309.12 + 246.00, 'locales': 48 + 15, 'muestras': None},
+    'comercio': {'kg_dia': 268.48 + 195.03 + 190.00 + 67.85, 'locales': 1795, 'muestras': None},
+}
+
 # Valores de contraste por tipo (kg/día por establecimiento), para el informe y la
 # presentación. 'rango' es el mínimo y máximo por tamaño de local en Puno 2013.
 REFERENCIAS_TASAS = {

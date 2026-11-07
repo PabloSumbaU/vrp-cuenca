@@ -414,7 +414,7 @@ def svg_esquema():
 # ---------------------------------------------------------------------------
 PESTANAS = [
     ('mapa', 'Mapa'), ('nodos', 'Nodos de OSM'), ('total', 'Basura total'),
-    ('reparto', 'Reparto por población'), ('establecimientos', 'Establecimientos'),
+    ('reparto', 'Reparto por parroquia'), ('establecimientos', 'Establecimientos'),
     ('esquinas', 'Esquinas'), ('compactacion', 'Compactación'),
     ('uniforme', 'Frente al reparto uniforme'), ('fuentes', 'Fuentes'),
 ]
@@ -425,43 +425,231 @@ def _ver(capas, vista='ciudad', texto='Ver en el mapa'):
             f'{texto}</button>')
 
 
+def _n(x, d=0):
+    """Número con separador de miles y d decimales."""
+    return f"{x:,.{d}f}"
+
+
+def _ficha(valores, ecuaciones, datos, ref):
+    """Bloque principal de cada pestaña.
+
+    valores:    [(número, unidad, qué es)]
+    ecuaciones: [(lado izquierdo, fórmula, reemplazo con números)]; reemplazo puede ser ''
+    datos:      [(símbolo, dato, valor, clave de fuente o '')]
+    """
+    vals = "".join(f'<div class="valor"><span class="num">{v}</span> <span class="uni">{u}</span>'
+                   f'<span class="que">{q}</span></div>' for v, u, q in valores)
+    ecs = ""
+    for izq, formula, reemplazo in ecuaciones:
+        if izq or formula:
+            ecs += f'<div class="ec"><span class="izq">{izq}</span><span>=</span><span class="der">{formula}</span></div>'
+        if reemplazo:
+            ecs += f'<div class="ec rem"><span></span><span>=</span><span class="der">{reemplazo}</span></div>'
+    filas = "".join(f'<tr><td class="sim">{s}</td><td>{d}</td><td>{v}</td><td>{ref(k) if k else "—"}</td></tr>'
+                    for s, d, v, k in datos)
+    tabla = (f'<table class="datos"><thead><tr><th></th><th>Dato</th><th>Valor</th><th>Fuente</th></tr></thead>'
+             f'<tbody>{filas}</tbody></table>') if datos else ""
+    if not vals and not ecs:
+        return tabla
+    return f'<div class="ficha"><div class="valores">{vals}</div><div class="ecs">{ecs}</div></div>{tabla}'
+
+
+def svg_participacion(r):
+    """Por parroquia: % de los nodos de OSM frente a % de la población."""
+    par = sorted(r['parroquias'].values(), key=lambda p: p['nodos'] / max(p['poblacion'], 1))
+    N = sum(p['nodos'] for p in par)
+    Pt = sum(p['poblacion'] for p in par)
+    W, h, x0, x1 = 760, 30, 170, 700
+    vmax = max(max(p['nodos'] / N, p['poblacion'] / Pt) for p in par) * 100 * 1.1
+    esc = lambda v: x0 + (x1 - x0) * v / vmax
+    out = [f'<svg viewBox="0 0 {W} {len(par) * h + 40}" role="img" '
+           'aria-label="Porcentaje de nodos y de población por parroquia">']
+    yb = 4 + len(par) * h
+    paso = 2 if vmax < 16 else 5
+    v = 0
+    while v <= vmax:
+        out.append(f'<line x1="{esc(v):.1f}" x2="{esc(v):.1f}" y1="2" y2="{yb}" class="grid"/>')
+        out.append(f'<text x="{esc(v):.1f}" y="{yb + 14}" class="tick" text-anchor="middle">{v} %</text>')
+        v += paso
+    for i, p in enumerate(par):
+        y = 4 + i * h
+        out.append(f'<text x="{x0 - 10}" y="{y + 17}" class="lbl" text-anchor="end">{html.escape(p["nombre"])}</text>')
+        out.append(f'<rect x="{x0}" y="{y + 4}" width="{esc(p["nodos"] / N * 100) - x0:.1f}" height="10" class="b-nodos">'
+                   f'<title>{p["nodos"] / N * 100:.1f} % de los nodos</title></rect>')
+        out.append(f'<rect x="{x0}" y="{y + 15}" width="{esc(p["poblacion"] / Pt * 100) - x0:.1f}" height="10" class="b-pob">'
+                   f'<title>{p["poblacion"] / Pt * 100:.1f} % de la población</title></rect>')
+    out.append('</svg>')
+    return "\n".join(out)
+
+
 def pagina(r):
     st, st_old = r['st'], r['st_old']
+    d = r['datos']
     cl = r['red']['stats']['clases']
     dias = st['dias_acumulados']
     dom = st['total_domiciliario_kg'] / 1000 / dias
     com = st['total_no_domiciliario_kg'] / 1000 / dias
     tot = dom + com
     old_tot = st_old['total_kg'] / 1000
-    com_quito = P.GPC_COMERCIAL_QUITO_KG * st['poblacion_urbana'] / 1000
     old_gg = sum(v for t, v in st_old['kg_por_tipo'].items() if t in P.GRANDES_GENERADORES) / 1000
+    com_quito = P.GPC_COMERCIAL_QUITO_KG * st['poblacion_urbana'] / 1000
     exc = st['grandes_generadores_excluidos']
-    n_exc = sum(exc.values())
-    filas_par = "\n".join(
-        f"<tr><td>{html.escape(p['nombre'])}</td><td>{_fmt(p['area_ha'], 0)}</td>"
-        f"<td>{p['densidad']}</td><td>{_fmt(p['poblacion'], 0)}</td><td>{_fmt(p['calle_km'], 1)}</td>"
-        f"<td>{_fmt(p['dom_t'], 1)}</td><td>{_fmt(p['hab_por_nodo'], 0)}</td></tr>"
-        for p in sorted(r['parroquias'].values(), key=lambda p: -p['poblacion']))
-    filas_tasas = "\n".join(
-        f"<tr><td>{ETIQUETA_TIPO[t]}</td><td>{st['pois_por_tipo'].get(t, 0):,}</td>"
-        f"<td>{P.TASAS_NO_DOMICILIARIAS[t]:.2f}</td>"
-        f"<td>{P.REFERENCIAS_TASAS[t]['rango_puno'][0]:.2f}–{P.REFERENCIAS_TASAS[t]['rango_puno'][1]:.2f}</td>"
-        f"<td>{P.REFERENCIAS_TASAS[t]['heredada']:.2f}</td>"
-        f"<td>{st['kg_por_tipo'].get(t, 0) / 1000 / dias:,.2f}</td></tr>"
-        for t in P.TASAS_NO_DOMICILIARIAS)
-    filas_exc = ", ".join(f"{ETIQUETA_TIPO.get(t, t).lower()} ({n:,})"
-                          for t, n in sorted(exc.items(), key=lambda x: -x[1])) or "ninguno"
-    fuentes = "\n".join(f'<li id="f-{k}">{html.escape(t)} <a href="{u}">{html.escape(u)}</a></li>'
-                        for k, t, u in FUENTES)
+    pob_c, u, g = P.POBLACION_CANTON_2022, P.PROPORCION_URBANA, P.GPC_URBANA_KG
+    pob_u = st['poblacion_urbana']
     claves = [f[0] for f in FUENTES]
     ref = lambda k: f'<a class="cita" href="#f-{k}" data-ir="fuentes">[{claves.index(k) + 1}]</a>'
-    uni = sorted(r['parroquias'].values(), key=lambda p: p['uniforme_kg_hab'])
+    fuentes = "\n".join(f'<li id="f-{k}">{html.escape(t)} <a href="{u_}">{html.escape(u_)}</a></li>'
+                        for k, t, u_ in FUENTES)
     par = r['parroquias']
-    datos = json.dumps(r['datos'], ensure_ascii=False, separators=(",", ":"))
+    datos_js = json.dumps(d, ensure_ascii=False, separators=(",", ":"))
     tabs = "\n".join(
         f'<button type="button" role="tab" id="t-{k}" aria-controls="p-{k}" '
         f'aria-selected="{"true" if k == "mapa" else "false"}" tabindex="{0 if k == "mapa" else -1}">'
         f'{t}</button>' for k, t in PESTANAS)
+
+    # --- Nodos -------------------------------------------------------------
+    n_esq, n_paso, n_fin = cl.get('esquina', 0), cl.get('paso', 0), cl.get('fin_calle', 0)
+    n_otros_cli = cl.get('punto_propio', 0)
+    ficha_nodos = _ficha(
+        [(_n(n_esq), 'esquinas', '3 o más calles se cruzan'),
+         (_n(n_paso), 'nodos de paso', 'curvas o cambios de la vía'),
+         (_n(n_fin), 'fines de calle', 'fondo de una calle sin salida')],
+        [('<i>g</i>(<i>n</i>)', 'número de vecinos distintos del nodo <i>n</i> (sin contar la ida y la vuelta dos veces)', ''),
+         ('clase', 'esquina si <i>g</i> ≥ 3 · nodo de paso si <i>g</i> = 2 · fin de calle si <i>g</i> = 1', ''),
+         ('total', 'esquinas + nodos de paso + fines de calle' + (' + puntos propios' if n_otros_cli else ''),
+          f'{_n(n_esq)} + {_n(n_paso)} + {_n(n_fin)}' + (f' + {_n(n_otros_cli)}' if n_otros_cli else '')
+          + f' = <b>{_n(r["n_puntos"])} puntos de OSM</b>')],
+        [('', 'Red vial y nodos', 'OpenStreetMap, descarga del recorte', 'osm'),
+         ('', 'Zona urbana (nodos cliente)', 'límite oficial de las 15 parroquias urbanas', 'gad')],
+        ref)
+
+    # --- Total -------------------------------------------------------------
+    tipos = list(P.TASAS_NO_DOMICILIARIAS)
+    n_tipo = {t: st['pois_por_tipo'].get(t, 0) for t in tipos}
+    suma_e = " + ".join(f"{_n(n_tipo[t])} × {P.TASAS_NO_DOMICILIARIAS[t]:.2f}" for t in tipos)
+    ficha_total = _ficha(
+        [(_n(tot, 1), 't/día', 'basura que recogen las rutas domiciliarias'),
+         (_n(dom, 1), 't', 'domiciliaria'), (_n(com, 1), 't', 'establecimientos')],
+        [('<i>B</i>', '<i>D</i> + <i>E</i>', f'{_n(dom, 1)} + {_n(com, 1)} = <b>{_n(tot, 1)} t/día</b>'),
+         ('<i>D</i>', '<i>P</i> × <i>u</i> × <i>g</i>',
+          f'{_n(pob_c)} × {u:.4f} × {g} kg = {_n(dom * 1000)} kg = <b>{_n(dom, 1)} t/día</b>'),
+         ('<i>E</i>', 'Σ <i>n<sub>i</sub></i> × <i>t<sub>i</sub></i>',
+          f'{suma_e} = {_n(com * 1000)} kg = <b>{_n(com, 1)} t/día</b>')],
+        [('<i>P</i>', 'Población del cantón Cuenca', f'{_n(pob_c)} hab', 'censo'),
+         ('<i>u</i>', 'Proporción urbana', f'{u * 100:.2f} %', 'cvc'),
+         ('<i>g</i>', 'Generación per cápita domiciliaria', f'{g} kg/hab/día', 'emac_pe'),
+         ('<i>n<sub>i</sub></i>', 'Establecimientos de cada tipo en la zona urbana',
+          ", ".join(f"{_n(n_tipo[t])} {ETIQUETA_TIPO[t].lower()}" for t in tipos), 'osm'),
+         ('<i>t<sub>i</sub></i>', 'Tasa por tipo (pestaña Establecimientos)', 'kg/día por local', 'puno')],
+        ref)
+    excl_txt = ", ".join(f"{ETIQUETA_TIPO.get(t, t).lower()} ({n:,})"
+                         for t, n in sorted(exc.items(), key=lambda x: -x[1])) or "ninguno"
+
+    # --- Reparto por parroquia ------------------------------------------------
+    suma_rho_a = st['poblacion_densidad_x_area']
+    orden_par = sorted(par.items(), key=lambda kv: -kv[1]['poblacion'])
+    def ecs_par(p):
+        k = p['dom_t'] * 1000 / (p['calle_km'] * 1000)
+        return _ficha(
+            [(_n(p['poblacion']), 'hab', f'población de {html.escape(p["nombre"])}'),
+             (f"{k:.4f}", 'kg/m', 'basura por metro de calle')],
+            [('<i>P<sub>p</sub></i>', '<i>P<sub>u</sub></i> × (<i>ρ<sub>p</sub></i> × <i>A<sub>p</sub></i>) / Σ (<i>ρ</i> × <i>A</i>)',
+              f'{_n(pob_u)} × ({p["densidad"]} × {_n(p["area_ha"], 1)}) / {_n(suma_rho_a)} = <b>{_n(p["poblacion"])} hab</b>'),
+             ('<i>D<sub>p</sub></i>', '<i>P<sub>p</sub></i> × <i>g</i>',
+              f'{_n(p["poblacion"])} × {g} = <b>{_n(p["dom_t"] * 1000)} kg/día</b>'),
+             ('<i>k<sub>p</sub></i>', '<i>D<sub>p</sub></i> / <i>L<sub>p</sub></i>',
+              f'{_n(p["dom_t"] * 1000)} kg / {_n(p["calle_km"] * 1000)} m = <b>{k:.4f} kg/m</b>')],
+            [], ref)
+    opciones = "".join(f'<option value="{kk}">{html.escape(p["nombre"])}</option>' for kk, p in orden_par)
+    bloques_par = "".join(f'<div class="par-calc" data-par="{kk}"{"" if i == 0 else " hidden"}>{ecs_par(p)}</div>'
+                          for i, (kk, p) in enumerate(orden_par))
+    datos_par = _ficha([], [], [
+        ('<i>P<sub>u</sub></i>', 'Población urbana = <i>P</i> × <i>u</i>', f'{_n(pob_u)} hab', 'censo'),
+        ('<i>ρ<sub>p</sub></i>', 'Densidad de la parroquia', 'hab/ha, GAD Municipal 2024', 'cvc'),
+        ('<i>A<sub>p</sub></i>', 'Área de la parroquia', 'ha, medida en la capa oficial', 'gad'),
+        ('<i>g</i>', 'Generación per cápita domiciliaria', f'{g} kg/hab/día', 'emac_pe'),
+        ('<i>L<sub>p</sub></i>', 'Metros de calle de la parroquia', 'm, medidos en el grafo de OSM', 'osm')], ref)
+    filas_par = "\n".join(
+        f"<tr><td>{html.escape(p['nombre'])}</td><td>{p['densidad']}</td><td>{_n(p['area_ha'], 1)}</td>"
+        f"<td>{_n(p['poblacion'])}</td><td>{_n(p['dom_t'], 2)}</td><td>{_n(p['calle_km'], 1)}</td>"
+        f"<td>{p['dom_t'] / p['calle_km']:.4f}</td></tr>" for _, p in orden_par)
+
+    # --- Establecimientos -------------------------------------------------------
+    filas_tasas = "".join(
+        f"<tr><td>{ETIQUETA_TIPO[t]}</td>"
+        f"<td>{_n(P.PUNO_2013[t]['kg_dia'], 2)} kg / {_n(P.PUNO_2013[t]['locales'])}</td>"
+        f"<td><b>{P.TASAS_NO_DOMICILIARIAS[t]:.2f}</b></td><td>{_n(n_tipo[t])}</td>"
+        f"<td>{_n(n_tipo[t] * P.TASAS_NO_DOMICILIARIAS[t])}</td></tr>" for t in tipos)
+    ficha_estab = _ficha(
+        [(_n(com, 1), 't/día', f'de {_n(sum(n_tipo.values()))} establecimientos de OSM')],
+        [('<i>t<sub>i</sub></i>', '<i>K<sub>i</sub></i> / <i>m<sub>i</sub></i>', ''),
+         ('<i>E</i>', 'Σ <i>n<sub>i</sub></i> × <i>t<sub>i</sub></i>', f'<b>{_n(com * 1000)} kg/día</b> (tabla)')],
+        [('<i>K<sub>i</sub></i>', 'Basura del tipo <i>i</i> en Puno', 'kg/día', 'puno'),
+         ('<i>m<sub>i</sub></i>', 'Locales del tipo <i>i</i> en Puno', 'locales', 'puno'),
+         ('<i>n<sub>i</sub></i>', 'Locales del tipo <i>i</i> en la zona urbana de Cuenca', 'locales', 'osm')],
+        ref)
+
+    # --- Esquinas: ejemplos reales del grafo -------------------------------------
+    calles2 = sorted((c for c in d['calles'] if len(c['r']) == 2 and c['np'] >= 1 and c['L'] > 0),
+                     key=lambda c: c['L'])
+    cej = calles2[len(calles2) // 2] if calles2 else None
+    ej_calle = ""
+    if cej:
+        k = cej['kg'] / cej['L']
+        ej_calle = (f'{_n(cej["L"])} m × {k:.4f} kg/m = <b>{cej["kg"]:.2f} kg</b> '
+                    f'→ {cej["kg"] / 2:.2f} kg a cada esquina')
+    est2 = [e for e in d['establecimientos'] if e[4] and len(e[6]) == 2]
+    est2 = [e for e in est2 if e[2] == 'restaurante'] or est2
+    eej = min(est2, key=lambda e: abs(e[6][0][1] - 0.75)) if est2 else None
+    ej_est = ""
+    if eej:
+        fa, fb = eej[6][0][1], eej[6][1][1]
+        ej_est = (f'{html.escape(eej[7].lower())} de {eej[3]:.2f} kg con <i>t</i> = {fb:.2f}: '
+                  f'A = {fa:.2f} × {eej[3]:.2f} = <b>{fa * eej[3]:.2f} kg</b>, '
+                  f'B = {fb:.2f} × {eej[3]:.2f} = <b>{fb * eej[3]:.2f} kg</b>')
+    suma_esq = sum(e[2] for e in d['esquinas']) / 1000
+    ficha_esq = _ficha(
+        [(_n(r['n_esquinas']), 'esquinas', 'reciben basura'),
+         (_n(suma_esq, 1), 't/día', 'suman entre todas: igual al total')],
+        [('<i>C</i>', '<i>L</i> × <i>k<sub>p</sub></i> (basura de una calle de largo <i>L</i>)', ej_calle),
+         ('<i>A</i>, <i>B</i>', '<i>C</i> / 2 a cada esquina · en una calle sin salida, <i>C</i> a la esquina de entrada', ''),
+         ('<i>A</i>, <i>B</i>', '(1 − <i>t</i>) × <i>e</i> y <i>t</i> × <i>e</i> para un local de <i>e</i> kg a una fracción <i>t</i> del largo desde <i>A</i>', ej_est)],
+        [('<i>k<sub>p</sub></i>', 'Basura por metro de calle de la parroquia', 'kg/m (pestaña Reparto)', ''),
+         ('<i>L</i>', 'Largo de la calle entre dos esquinas', 'm, del grafo de OSM', 'osm'),
+         ('<i>e</i>', 'Basura del local', 'kg/día (pestaña Establecimientos)', 'puno')],
+        ref)
+
+    # --- Compactación ---------------------------------------------------------------
+    ficha_comp = _ficha(
+        [(_n(r['n_finales']), 'clientes', 'para el algoritmo de rutas')],
+        [('fusión', '<i>A</i> y <i>B</i> en la misma calle, con <i>d</i>(<i>A</i>→<i>B</i>) ≤ 80 m y <i>d</i>(<i>B</i>→<i>A</i>) ≤ 80 m por la red', ''),
+         ('clientes', 'esquinas con basura − esquinas fusionadas',
+          f'{_n(r["n_esquinas"])} − {_n(r["n_fusiones"])} = <b>{_n(r["n_finales"])}</b>')],
+        [('', 'Puntos de OSM en la zona urbana', _n(r['n_puntos']), 'osm'),
+         ('', 'Clientes de la compactación del 26 de octubre', _n(r['n_clientes_old']), '')],
+        ref)
+
+    # --- Reparto uniforme ---------------------------------------------------------------
+    N = sum(p['nodos'] for p in par.values())
+    for p in par.values():
+        p['_uni_kg_hab'] = tot * 1000 * p['nodos'] / N / p['poblacion']
+    pa = max(par.values(), key=lambda p: p['_uni_kg_hab'])
+    pb = min(par.values(), key=lambda p: p['_uni_kg_hab'])
+    def rem_uni(p):
+        uni = tot * p['nodos'] / N
+        return (f'{html.escape(p["nombre"])}: {_n(tot, 1)} t × {_n(p["nodos"])} / {_n(N)} = {_n(uni, 1)} t '
+                f'÷ {_n(p["poblacion"])} hab = <b>{uni * 1000 / p["poblacion"]:.2f} kg/hab</b>')
+    ficha_uni = _ficha(
+        [(f"{pa['_uni_kg_hab']:.2f}", 'kg/hab', f'en {html.escape(pa["nombre"])} con reparto uniforme'),
+         (f"{pb['_uni_kg_hab']:.2f}", 'kg/hab', f'en {html.escape(pb["nombre"])} con reparto uniforme'),
+         (f"{g}", 'kg/hab', 'medido por la EMAC en toda la ciudad')],
+        [('<i>B<sub>p</sub></i> uniforme', '<i>B</i> × <i>N<sub>p</sub></i> / <i>N</i>', ''),
+         ('', '', rem_uni(pa)), ('', '', rem_uni(pb)),
+         ('<i>B<sub>p</sub></i> modelo', '<i>P<sub>p</sub></i> × <i>g</i> + <i>E<sub>p</sub></i> (≈ 0.576 kg/hab en cada parroquia)', '')],
+        [('<i>B</i>', 'Basura total en las rutas', f'{_n(tot, 1)} t/día', ''),
+         ('<i>N<sub>p</sub></i>, <i>N</i>', 'Nodos de OSM de la parroquia y de toda la zona', f'{_n(N)} en total', 'osm'),
+         ('<i>P<sub>p</sub></i>', 'Población de la parroquia (pestaña Reparto)', 'hab', 'censo')],
+        ref)
 
     cuerpo = f"""
 <header class="barra">
@@ -478,7 +666,7 @@ def pagina(r):
       <div><dt>Puntos de OSM</dt><dd>{r['n_puntos']:,}</dd></div>
       <div><dt>Esquinas con basura</dt><dd>{r['n_esquinas']:,}</dd></div>
       <div><dt>Clientes finales</dt><dd>{r['n_finales']:,}</dd></div>
-      <div><dt>Basura por día</dt><dd>{_fmt(tot)} t</dd></div>
+      <div><dt>Basura por día</dt><dd>{_n(tot, 1)} t</dd></div>
     </dl>
     <div id="capas"></div>
     <fieldset class="fondos">
@@ -501,110 +689,107 @@ def pagina(r):
 </section>
 
 <section class="panel" id="p-nodos" role="tabpanel" aria-labelledby="t-nodos" hidden>
-  <h2>Qué identifica OpenStreetMap en el grafo</h2>
-  <p>El grafo común sale de la red vial de OpenStreetMap {ref('osm')}, recortada con el límite oficial de las 15 parroquias urbanas {ref('gad')}. Cada nodo trae una etiqueta del recorte (<em>cliente</em> si está dentro del límite, <em>tránsito</em> si solo es parte del camino al relleno, más el garaje y Pichacay) y su parroquia.</p>
-  <p>No todos los nodos de OSM son esquinas. OSM agrega nodos para dibujar curvas y para marcar dónde cambia un atributo de la vía. Por eso cada nodo cliente se clasifica por el número de calles distintas que llegan a él:</p>
-  <ul class="clases">
-    <li><i class="k k-esquina"></i><b>Esquina</b>, 3 o más vecinos: {cl.get('esquina', 0):,} nodos.</li>
-    <li><i class="k k-paso"></i><b>Nodo de paso</b>, 2 vecinos (curva o cambio de atributo): {cl.get('paso', 0):,}.</li>
-    <li><i class="k k-fin_calle"></i><b>Fin de calle</b>, 1 vecino (fondo de una calle sin salida): {cl.get('fin_calle', 0):,}.</li>
-    <li><i class="k k-transito"></i><b>Tránsito, garaje y relleno</b>: {cl.get('transito', 0) + cl.get('estacion', 0) + cl.get('relleno', 0):,}, fuera del servicio.</li>
-  </ul>
-  <p class="nota">Las calles de doble sentido tienen dos aristas en el grafo dirigido; para contar vecinos se toman una sola vez.</p>
+  <h2>Nodos de OpenStreetMap</h2>
+  {ficha_nodos}
   {_ver('puntos_clase,parroquias,especiales', 'centro', 'Ver la clasificación en el mapa')}
+  <details><summary>Más detalle</summary>
+    <p>Cada nodo del grafo trae del recorte su tipo: <em>cliente</em> (dentro del límite urbano), <em>tránsito</em> (camino al relleno), garaje o relleno, y su parroquia. Solo los nodos cliente se clasifican.</p>
+    <p>OSM agrega nodos en medio de una calle para dibujar curvas o marcar un cambio de nombre, carriles o sentido: esos son los nodos de paso, y no reciben basura.</p>
+    <p>Tránsito, garaje y relleno: {cl.get('transito', 0) + cl.get('estacion', 0) + cl.get('relleno', 0):,} nodos, fuera del servicio.</p>
+  </details>
 </section>
 
 <section class="panel" id="p-total" role="tabpanel" aria-labelledby="t-total" hidden>
-  <h2>Cuánta basura entra en las rutas</h2>
-  <p>El punto de partida es un dato medido: la EMAC recolecta en promedio {P.RECOLECCION_EMAC_T_DIA:.0f} t por día en todo el cantón {ref('emac_serv')}. A eso se le resta la parte rural, estimada con la generación rural medida en 2018 {ref('fiallo')}. Quedan unas {_fmt(st['recoleccion_emac_urbana_estimada_kg'] / 1000)} t para la zona urbana.</p>
-  <p>De ese total, el modelo calcula de abajo hacia arriba solo lo que recogen las rutas domiciliarias:</p>
-  <ul>
-    <li><b>Domiciliaria: {_fmt(dom)} t.</b> Son 596,101 habitantes del cantón {ref('censo')} por 60.64 % urbano {ref('cvc')}, por 0.576 kg por habitante y día, la generación per cápita de la EMAC {ref('emac_pe')}.</li>
-    <li><b>Restaurantes, hoteles, bares y comercios: {_fmt(com, 2)} t.</b> Son {sum(st['pois_por_tipo'].values()):,} establecimientos de OSM por su tasa de generación (pestaña Establecimientos).</li>
-  </ul>
-  <p>Los grandes generadores quedan fuera: mercados, universidades, escuelas y colegios, hospitales, centros comerciales y supermercados. La EMAC los atiende con un servicio aparte, con contenedores en sus predios, y la ordenanza les exige su propio espacio de almacenamiento {ref('ordenanza')}. Así lo indicó el ingeniero. OSM registra {n_exc:,} de ellos en la zona: {filas_exc}.</p>
-  <figure class="grafico">{svg_cascada(r)}
-    <figcaption>De lo que recolecta la EMAC a lo que entra en las rutas. La barra roja agrupa lo que no recogen las rutas domiciliarias o que el modelo no puede ubicar: grandes generadores, barrido de calles y comercios que OSM no registra.</figcaption>
-  </figure>
-  <p class="nota">El modelo del 26 de octubre daba {_fmt(old_tot)} t. De la diferencia con las {_fmt(tot)} t de ahora, {_fmt(old_gg)} t son los mercados, universidades y centros educativos que hoy se excluyen (los mercados con una tasa heredada sin fuente de 7.2 t por mercado grande). El resto, {_fmt(old_tot - tot - old_gg, 1)} t, es el cambio de las tasas de los demás establecimientos.</p>
+  <h2>Basura total</h2>
+  {ficha_total}
+  <p class="nota">No incluye grandes generadores (mercados, universidades, escuelas y colegios, hospitales, centros comerciales, supermercados): la EMAC los atiende con un servicio aparte {ref('emac_serv')} {ref('ordenanza')}.</p>
+  <details><summary>Más detalle: comparación con lo que recolecta la EMAC</summary>
+    <figure class="grafico">{svg_cascada(r)}
+      <figcaption>La EMAC recolecta {P.RECOLECCION_EMAC_T_DIA:.0f} t/día en todo el cantón {ref('emac_serv')}. Restando la parte rural ({_n(P.POBLACION_CANTON_2022 * P.PROPORCION_RURAL)} hab × {P.GPC_RURAL_KG} kg {ref('fiallo')}) quedan {_n(st['recoleccion_emac_urbana_estimada_kg'] / 1000, 1)} t urbanas. La barra roja es lo que no recogen las rutas domiciliarias o que OSM no registra.</figcaption>
+    </figure>
+    <p>Grandes generadores registrados en OSM y excluidos: {excl_txt}.</p>
+    <p>Modelo del 26 de octubre: {_n(old_tot, 1)} t/día. Diferencia: {_n(old_gg, 1)} t de mercados, universidades y centros educativos, hoy excluidos, y {_n(old_tot - tot - old_gg, 1)} t por el cambio de tasas de los demás locales.</p>
+  </details>
 </section>
 
 <section class="panel" id="p-reparto" role="tabpanel" aria-labelledby="t-reparto" hidden>
-  <h2>Cómo se reparte la basura domiciliaria</h2>
-  <p>La basura de los hogares sigue a la gente, así que se reparte en dos pasos con datos oficiales:</p>
-  <ol class="pasos">
-    <li><b>Entre parroquias</b>, en proporción a densidad × área. La densidad es la del GAD Municipal de 2024 y el área se mide en la capa oficial {ref('cvc')} {ref('gad')}. Solo se usa como proporción: el total sigue siendo el del censo.</li>
-    <li><b>Dentro de cada parroquia</b>, en proporción a los metros de calle. A igual densidad, más calle significa más casas frente a ella. Cada parroquia tiene así una tasa en kg por metro de calle y por día.</li>
-  </ol>
-  <p>Con esa tasa, cada calle tiene su basura, y esa basura va a sus esquinas (pestaña Esquinas).</p>
+  <h2>Reparto de la basura domiciliaria por parroquia</h2>
+  <label class="selector">Parroquia <select id="sel-par">{opciones}</select></label>
+  {bloques_par}
+  {datos_par}
+  <p class="nota">Dentro de cada parroquia, la basura de una calle es su largo por <i>k<sub>p</sub></i> (pestaña Esquinas).</p>
   {_ver('parroquias_color,parroquias', 'ciudad', 'Ver las parroquias en el mapa')}
-  <table>
-    <thead><tr><th>Parroquia</th><th>Área (ha)</th><th>Densidad (hab/ha)</th><th>Población</th><th>Calle (km)</th><th>Domiciliaria (t/día)</th><th>Hab. por nodo</th></tr></thead>
-    <tbody>{filas_par}</tbody>
-  </table>
+  <details><summary>Más detalle: las 15 parroquias</summary>
+    <table>
+      <thead><tr><th>Parroquia</th><th><i>ρ<sub>p</sub></i> (hab/ha)</th><th><i>A<sub>p</sub></i> (ha)</th><th><i>P<sub>p</sub></i> (hab)</th><th><i>D<sub>p</sub></i> (t/día)</th><th><i>L<sub>p</sub></i> (km)</th><th><i>k<sub>p</sub></i> (kg/m)</th></tr></thead>
+      <tbody>{filas_par}</tbody>
+    </table>
+    <p>Densidad × área solo reparte: el total sigue siendo el del censo ({_n(pob_u)} hab). Por metro de calle, porque a igual densidad más calle significa más casas frente a ella.</p>
+  </details>
 </section>
 
 <section class="panel" id="p-establecimientos" role="tabpanel" aria-labelledby="t-establecimientos" hidden>
-  <h2>Establecimientos: qué tasa tiene cada tipo y de dónde sale</h2>
-  <p>Las tasas por tipo eran heredadas y no tenían fuente. Ahora salen de un estudio de caracterización con muestreo por tipo y por tamaño de local: el de Puno, Perú, de 2013 {ref('puno')}. Es una ciudad andina con una generación domiciliaria parecida a la de Cuenca (0.53 frente a 0.576 kg por habitante y día). La tasa de cada tipo es el promedio ponderado por número de locales.</p>
-  <p>Para contrastar se usan otros dos estudios: Segunda Jerusalén, Perú, de 2019 {ref('sj')}, y restaurantes turísticos de Riobamba, de 2025 {ref('riobamba')}. Las tasas heredadas caen dentro de esos rangos, salvo la de comercio, que era {P.REFERENCIAS_TASAS['comercio']['heredada'] / P.TASAS_NO_DOMICILIARIAS['comercio']:.1f} veces la de Puno.</p>
-  <figure class="grafico">{svg_tasas()}
-    <figcaption><span class="ley l-adop"></span> tasa adoptada (Puno) <span class="ley l-rango"></span> rango en Puno según el tamaño del local <span class="ley l-otro"></span> otros estudios <span class="ley l-her"></span> tasa heredada.</figcaption>
-  </figure>
-  <table>
-    <thead><tr><th>Tipo</th><th>En OSM</th><th>Tasa (kg/día)</th><th>Rango Puno</th><th>Heredada</th><th>Total (t/día)</th></tr></thead>
-    <tbody>{filas_tasas}</tbody>
+  <h2>Establecimientos</h2>
+  {ficha_estab}
+  <table class="tasas">
+    <thead><tr><th>Tipo</th><th><i>K<sub>i</sub></i> / <i>m<sub>i</sub></i> (Puno)</th><th><i>t<sub>i</sub></i> (kg/día)</th><th><i>n<sub>i</sub></i> (OSM)</th><th><i>n<sub>i</sub></i> × <i>t<sub>i</sub></i> (kg/día)</th></tr></thead>
+    <tbody>{filas_tasas}<tr class="suma"><td>Total</td><td></td><td></td><td>{_n(sum(n_tipo.values()))}</td><td>{_n(com * 1000)}</td></tr></tbody>
   </table>
-  <p class="nota">Control de arriba hacia abajo: en Quito, la generación comercial medida es 0.138 kg por habitante y día {ref('quito')}, lo que en Cuenca serían unas {_fmt(com_quito)} t. Los comercios de OSM suman {_fmt(com, 1)} t, es decir, OSM registra solo una parte de los locales de la ciudad. El resto queda dentro de lo no modelado. Como lo domiciliario es el {dom / tot * 100:.0f} % de la basura de las rutas, esto cambia poco el reparto.</p>
-  <p>En el mapa, al hacer clic en una esquina o en un cliente final se listan los establecimientos que le aportan basura, con su nombre, su tipo en OSM (farmacia, panadería, ferretería…) y cuántos kg aporta cada uno. Los grandes generadores que están junto a esa esquina aparecen aparte, sin sumar.</p>
   {_ver('establecimientos,excluidos,esquinas,parroquias', 'centro', 'Ver los establecimientos en el mapa')}
+  <details><summary>Más detalle: por qué Puno y cómo se contrasta</summary>
+    <p>Estudio de caracterización con la metodología del MINAM, con muestreo por tipo y tamaño de local {ref('puno')}. Puno es andina y su generación domiciliaria (0.53 kg/hab/día) es parecida a la de Cuenca (0.576).</p>
+    <figure class="grafico">{svg_tasas()}
+      <figcaption><span class="ley l-adop"></span> tasa usada (Puno) <span class="ley l-rango"></span> rango en Puno por tamaño de local <span class="ley l-otro"></span> Segunda Jerusalén 2019 {ref('sj')} y Riobamba 2025 {ref('riobamba')} <span class="ley l-her"></span> tasa heredada sin fuente.</figcaption>
+    </figure>
+    <p>Control: en Quito la generación comercial es {P.GPC_COMERCIAL_QUITO_KG} kg/hab/día {ref('quito')}, unas {_n(com_quito, 0)} t en Cuenca. OSM registra {_n(com, 1)} t: faltan locales no mapeados, que quedan fuera del modelo. La basura domiciliaria es el {dom / tot * 100:.0f} % de la de las rutas.</p>
+    <p>Las farmacias de OSM (<code>amenity=pharmacy</code>) cuentan como comercio.</p>
+  </details>
 </section>
 
 <section class="panel" id="p-esquinas" role="tabpanel" aria-labelledby="t-esquinas" hidden>
-  <h2>La basura en las esquinas</h2>
-  <figure class="esquema">{svg_esquema()}
-    <figcaption>La regla que pidió el ingeniero: los vecinos sacan la basura a la esquina. La basura de cada calle se reparte entre las dos esquinas que la limitan, aunque la calle sea larga y tenga varios nodos en medio.</figcaption>
-  </figure>
-  <p>Una <b>calle</b> es la cadena de tramos de OSM entre dos esquinas, sin importar cuántos nodos de paso tenga. La basura se reparte así:</p>
-  <ul>
-    <li><b>Domiciliaria:</b> mitad y mitad entre las dos esquinas de la calle. En las calles sin salida, toda va a la esquina de entrada; los recolectores caminan el tramo.</li>
-    <li><b>Establecimientos:</b> se ubican en su calle y se reparten según su posición. Un restaurante a la cuarta parte del largo desde la esquina A deja 75 % en A y 25 % en B.</li>
-  </ul>
-  <p>Resultado: {r['n_esquinas']:,} esquinas reciben basura, y ningún nodo de paso ni fin de calle la recibe. La masa se conserva exactamente: lo que sale de esos nodos llega a las esquinas.</p>
-  <p>En el mapa, compara la capa <b>Puntos de OSM por basura</b> (antes) con <b>Esquinas por basura</b> (después). Haz clic en un punto para ver qué esquina lo atiende.</p>
+  <h2>Basura en las esquinas</h2>
+  {ficha_esq}
+  <figure class="esquema">{svg_esquema()}</figure>
   {_ver('calles,puntos_kg,esquinas,reparto', 'detalle', 'Ver el reparto en el mapa')}
+  <details><summary>Más detalle</summary>
+    <p>Una calle es la cadena de tramos de OSM entre dos esquinas, con todos sus nodos de paso. Ningún nodo de paso ni fin de calle recibe basura.</p>
+    <p>Una calle sin esquinas (un callejón que sale de un nodo de tránsito) queda como su propio punto. Un anillo sin esquinas (una rotonda aislada) toma uno de sus nodos como esquina.</p>
+    <p>En el mapa, compara la capa <b>Puntos de OSM por basura</b> (antes) con <b>Esquinas por basura</b> (después).</p>
+  </details>
 </section>
 
 <section class="panel" id="p-compactacion" role="tabpanel" aria-labelledby="t-compactacion" hidden>
-  <h2>Compactación: de esquinas a clientes</h2>
-  <p>Con la basura ya en las esquinas, la regla de los callejones sobra: su basura ya está en la esquina de entrada. Se mantiene la fusión de paradas: dos esquinas de la <b>misma calle</b> a 80 m o menos <b>por la red, en ambos sentidos</b>, se atienden en una sola parada. La demanda se suma en una de ellas.</p>
-  <dl class="embudo">
-    <div><dt>Puntos de OSM</dt><dd>{r['n_puntos']:,}</dd></div>
-    <div><dt>Esquinas con basura</dt><dd>{r['n_esquinas']:,}</dd></div>
-    <div><dt>Esquinas fusionadas</dt><dd>{r['n_fusiones']:,}</dd></div>
-    <div><dt>Clientes finales</dt><dd>{r['n_finales']:,}</dd></div>
-  </dl>
-  <p>Cada punto original queda atendido por un cliente final, y el programa lo verifica al terminar cada corrida. La compactación del 26 de octubre dejaba {r['n_clientes_old']:,} clientes; en el mapa se puede activar para comparar.</p>
+  <h2>Compactación</h2>
+  {ficha_comp}
   {_ver('finales,fusiones,parroquias', 'centro', 'Ver los clientes finales en el mapa')}
+  <details><summary>Más detalle</summary>
+    <p>La basura de las esquinas fusionadas se suma en una sola parada. La de los callejones ya está en su esquina de entrada, así que no hace falta otra regla. Cada punto de OSM queda atendido por un cliente final, y el programa lo verifica en cada corrida.</p>
+  </details>
 </section>
 
 <section class="panel" id="p-uniforme" role="tabpanel" aria-labelledby="t-uniforme" hidden>
-  <h2>Por qué no repartir lo mismo en cada nodo</h2>
-  <p>La alternativa propuesta en clase es fijar un total y darle la misma cantidad a cada nodo. Pero en OSM los nodos siguen a las calles, no a la gente. En Machángara hay {_fmt(par.get('MACHANGARA', {}).get('hab_por_nodo', 0), 0)} habitantes por nodo; en Cañaribamba, {_fmt(par.get('CANARIBAMBA', {}).get('hab_por_nodo', 0), 0)}.</p>
-  <p>Con el reparto uniforme, el mismo total haría que un habitante de {html.escape(uni[-1]['nombre'])} genere {uni[-1]['uniforme_kg_hab']:.2f} kg por día y uno de {html.escape(uni[0]['nombre'])}, {uni[0]['uniforme_kg_hab']:.2f} kg. La EMAC mide 0.576 kg para toda la ciudad. El modelo respeta ese valor en cada parroquia y solo se aparta donde hay comercios.</p>
-  <figure class="grafico">{svg_uniforme(r)}
-    <figcaption>Basura por habitante y día en cada parroquia, con el mismo total. <span class="ley l-uni"></span> reparto uniforme por nodo <span class="ley l-mod"></span> modelo por población y establecimientos.</figcaption>
+  <h2>Frente al reparto uniforme por nodo</h2>
+  <p class="entrada">Dar la misma basura a cada nodo equivale a dar a cada parroquia una parte del total igual a su parte de los nodos.</p>
+  {ficha_uni}
+  <figure class="grafico">{svg_participacion(r)}
+    <figcaption><span class="ley l-nodos"></span> % de los nodos de OSM (lo que recibe cada parroquia con el reparto uniforme) <span class="ley l-pob"></span> % de la población (lo que recibe con el modelo).</figcaption>
   </figure>
+  <p class="nota">Los nodos de OSM siguen a las calles, no a la gente: las parroquias de la periferia tienen muchas calles y poca población. Dentro de cada parroquia el modelo también reparte parejo, por metro de calle; la diferencia está en cuánto recibe cada parroquia.</p>
   {_ver('puntos_clase,parroquias', 'ciudad', 'Ver la densidad de nodos en el mapa')}
+  <details><summary>Más detalle: basura por habitante en cada parroquia</summary>
+    <figure class="grafico">{svg_uniforme(r)}
+      <figcaption><span class="ley l-uni"></span> reparto uniforme por nodo <span class="ley l-mod"></span> modelo (población y establecimientos), con el mismo total.</figcaption>
+    </figure>
+  </details>
 </section>
 
 <section class="panel" id="p-fuentes" role="tabpanel" aria-labelledby="t-fuentes" hidden>
   <h2>Fuentes</h2>
   <ol class="fuentes">{fuentes}</ol>
-  <p class="nota">Página generada por <code>src/presentacion.py</code> con el grafo común y los establecimientos guardados en <code>data/pois_osm.geojson</code>. Las capas del mapa están en la carpeta <code>capas/</code>, en GeoJSON, para abrirlas en CARTO o QGIS. Metodología completa: <code>docs/18_demanda_esquinas.md</code>.</p>
+  <p class="nota">Generada por <code>src/presentacion.py</code>. Capas en GeoJSON en la carpeta <code>capas/</code>. Metodología: <code>docs/18_demanda_esquinas.md</code>.</p>
 </section>
 """
-    return PLANTILLA.replace("__CUERPO__", cuerpo).replace("__DATOS__", datos)
+    return PLANTILLA.replace("__CUERPO__", cuerpo).replace("__DATOS__", datos_js)
 
 
 PLANTILLA = r"""<!doctype html>
@@ -639,6 +824,37 @@ a { color: var(--domo); }
 .panel { max-width: 900px; margin: 0 auto; padding: 32px 24px 64px; }
 .panel[hidden] { display: none; }
 .panel > p, .panel > ul, .panel > ol, .clases { max-width: 70ch; }
+.ficha { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; margin: 4px 0 18px;
+  padding: 20px 0 6px; border-top: 3px solid var(--tinta); }
+.valores { display: flex; flex-wrap: wrap; gap: 8px 40px; }
+.valores:empty, .ecs:empty { display: none; }
+.valor { display: block; }
+.valor .num { font-size: 48px; line-height: 1; font-weight: 800; letter-spacing: -0.02em; }
+.valor:first-child .num { color: var(--domo); }
+.valor .uni { font-size: 18px; font-weight: 600; }
+.valor .que { display: block; font-size: 14px; color: var(--tenue); margin-top: 4px; max-width: 26ch; }
+.ecs { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 6px 10px;
+  font-size: 18px; line-height: 1.45; align-items: baseline; }
+.ec { display: contents; }
+.ec .izq { text-align: right; font-weight: 600; }
+.ec.rem .der { color: var(--domo); font-variant-numeric: tabular-nums; }
+.ec.rem .der b { color: var(--tinta); }
+.ec + .ec:not(.rem) > * { padding-top: 8px; }
+table.datos { font-size: 14px; margin: 0 0 16px; }
+table.datos th, table.datos td { vertical-align: top; text-align: left; }
+table.datos td.sim { width: 3.5em; font-weight: 600; }
+table.datos td:last-child, table.datos th:last-child { text-align: left; width: 4.5em; }
+table.tasas { margin-top: 0; }
+table.tasas tr.suma td { font-weight: 800; border-top: 2px solid var(--tinta); }
+.entrada { font-size: 18px; margin: -4px 0 14px; }
+.selector { display: inline-flex; gap: 10px; align-items: center; font-weight: 600; margin: 0 0 6px; }
+.selector select { font: inherit; padding: 4px 8px; border: 1px solid var(--linea); border-radius: 4px; background: var(--blanco); }
+.par-calc .ficha { border-top-width: 1px; padding-top: 14px; }
+details { margin: 18px 0; border-top: 1px solid var(--linea); padding-top: 10px; }
+details summary { cursor: pointer; color: var(--domo); font-weight: 600; }
+details[open] summary { margin-bottom: 10px; }
+.b-nodos { fill: var(--excl); } .b-pob { fill: var(--rio); }
+.l-nodos { background: var(--excl); } .l-pob { background: var(--rio); }
 h2 { font-size: 28px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01em; margin: 0 0 16px; }
 .nota { color: var(--tenue); font-size: 15px; }
 .panel-mapa { max-width: none; padding: 0; display: grid; grid-template-columns: 320px 1fr;
@@ -749,6 +965,8 @@ th { font-weight: 600; color: var(--tenue); border-bottom: 2px solid var(--tinta
   .info { left: 8px; right: 8px; width: auto; top: auto; bottom: 28px; max-height: 45%; }
   .lateral { border-right: 0; border-top: 1px solid var(--linea); }
   .embudo { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .valor .num { font-size: 36px; }
+  .ecs { font-size: 15px; grid-template-columns: max-content max-content minmax(0, 1fr); }
   table { font-size: 13px; } th, td { padding: 5px 6px; }
 }
 </style>
@@ -793,6 +1011,9 @@ tabs.forEach((t, i) => {
   });
 });
 document.querySelectorAll('[data-ir]').forEach(a => a.addEventListener('click', () => mostrar(a.dataset.ir)));
+const selPar = document.getElementById('sel-par');
+if (selPar) selPar.addEventListener('change', () => document.querySelectorAll('.par-calc')
+  .forEach(b => { b.hidden = b.dataset.par !== selPar.value; }));
 
 // ---------- Escala de colores por kg (quintiles) ----------
 function quintiles(vals) {
