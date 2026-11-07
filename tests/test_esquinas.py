@@ -211,6 +211,9 @@ cf, dc, mapa = compactar_esquinas(G4, d4, red4['mapa_punto'], verbose=False)
 check("A y B (50 m, misma calle) se fusionan; C (100 m) no",
       len(cf) == 2 and mapa['A'] == mapa['B'] and mapa['C'] != mapa['A'])
 check("la fusión conserva el total", abs(sum(dc.values()) - sum(d4.values())) < 1e-6)
+cf0, dc0, mapa0 = compactar_esquinas(G4, d4, red4['mapa_punto'], umbral_lateral_m=0, verbose=False)
+check("con umbral 0 (--fusion-m 0) cada esquina es su propio cliente",
+      len(cf0) == len(d4) and all(mapa0[e] == e for e in d4))
 check("el mapa va de cada punto original a su cliente final (pasando por su esquina)",
       mapa['a1'] == mapa['A'] and mapa['c2'] == 'C' and len(mapa) == len(nod))
 cf5, dc5, mapa5 = compactar_esquinas(G, dem, st['mapa_punto'], verbose=False)

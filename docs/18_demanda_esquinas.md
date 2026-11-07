@@ -5,7 +5,7 @@
 `docs/14_compactacion_v3.md`). Código: `src/esquinas.py` (nuevo), `src/demanda.py`,
 `src/parametros_demanda.py`, `src/compactacion.py` (`compactar_esquinas`) y
 `src/presentacion.py` (nuevo). Pruebas: `python -X utf8 tests\test_esquinas.py`
-(37 pruebas).
+(38 pruebas).
 
 Hay tres cambios, que responden a lo que pidió el ingeniero:
 
@@ -185,6 +185,16 @@ dividido entre el número de locales.
   considera también Segunda Jerusalén.
 - Se adopta Puno por coherencia: un solo estudio, un solo método, todos los tipos.
 
+**Estudios de Ecuador.** Se usan como contraste, no como base, porque no dan una
+tasa por tipo de local:
+- Riobamba 2025 midió solo 13 restaurantes turísticos: 18.48 kg/día por
+  restaurante, frente a 6.79 de Puno.
+- Quito 2012 da un total comercial por habitante.
+
+Sensibilidad: si todos los restaurantes tuvieran la tasa de Riobamba, *E* subiría
+≈ 18 t y el total pasaría de ≈ 223 a ≈ 241 t/día (+8 %). La presentación calcula
+el valor exacto.
+
 **Control de arriba hacia abajo.** EMASEO (Quito, 2012) midió una generación
 comercial de 0.138 kg/hab/día, frente a 0.525 domiciliaria. Aplicado a Cuenca
 serían unas 50 t/día de comercio. Los establecimientos de OSM suman ≈ 15 t, así
@@ -234,6 +244,12 @@ contarlos como comercio, basta con quitar `'supermercado'` de la lista.
 
 ## 4. Compactación sobre las esquinas
 
+**Esquina con basura y cliente no son lo mismo.** La esquina es donde se deja la
+basura; el cliente es la parada del camión. Si dos esquinas de la misma calle
+están a ≤ 80 m entre sí por la red, en ambos sentidos, el camión las atiende en
+una sola parada. Su basura se suma. Para que cada esquina sea su propio cliente:
+`main.py --fusion-m 0` (y `presentacion.py --fusion-m 0`).
+
 `compactar_esquinas` aplica a las esquinas la regla 2 de la compactación v3: dos
 esquinas de la **misma calle** a ≤ 80 m **por la red, en ambos sentidos**, se
 atienden en una sola parada. La regla 1 (callejones) ya no hace falta, porque la
@@ -250,25 +266,35 @@ fusionan igual que antes.
 
 ## 5. Frente al reparto uniforme por nodo
 
-La alternativa propuesta en clase es fijar un total y repartirlo igual entre
-todos los nodos. El problema es que en OSM los nodos siguen a las calles, no a la
-gente:
-- El número de habitantes por nodo varía mucho entre parroquias: en las de baja
-  densidad, como Machángara, hay muchas calles y pocos habitantes. La presentación
-  calcula el valor de cada parroquia con el grafo común.
-- Con el reparto uniforme, el mismo total implicaría que un habitante de una
-  parroquia de baja densidad genera varias veces más basura que uno del centro. La
-  EMAC mide un solo valor, 0.576 kg/hab/día.
-- El modelo respeta ese valor en cada parroquia y solo se aparta donde hay
-  establecimientos.
+Repartir la misma basura en cada nodo equivale a dar a cada parroquia la parte del
+total que corresponde a su parte de los nodos: *B<sub>p</sub>* = *B* × *N<sub>p</sub>* / *N*.
+El modelo le da *P<sub>p</sub>* × *g* + *E<sub>p</sub>*, es decir, según su población y sus locales.
 
-La sección 7 de la presentación lo muestra parroquia por parroquia con el grafo
-común.
+**A escala de parroquia los dos repartos se parecen.** En el grafo común, el % de
+nodos y el % de población de cada parroquia están cerca en la mayoría de los casos.
+Unas 8 % de la basura cambiaría de parroquia (estimado a partir del gráfico del 6
+de noviembre; la presentación da la cifra exacta). Las diferencias se concentran
+en pocas parroquias:
+- Reciben menos con el reparto uniforme: Gil Ramírez Dávalos (≈ −64 %),
+  El Sagrario (≈ −44 %) y El Vecino (≈ −30 %).
+- Reciben más: Huayna Cápac (≈ +60 %) y Machángara (≈ +28 %).
 
-Dentro de una parroquia, el modelo **sí** reparte de forma pareja: por metro de
-calle. La diferencia con la propuesta está en dos puntos:
-- La cantidad por parroquia sale del censo y no del número de nodos.
-- Se suma lo que generan los establecimientos.
+**A escala de esquina la diferencia es mayor**, porque el modelo reparte por metro
+de calle y suma los locales, mientras que el uniforme da lo mismo a cada nodo sin
+importar el largo de sus calles. La pestaña "Frente al reparto uniforme" calcula
+qué parte de la basura cambiaría de esquina, y la capa "Modelo frente a reparto
+uniforme, por esquina" lo muestra en el mapa.
+
+**Qué compara y qué no.** La comparación por parroquia es entre nodos y población,
+no entre tipos de local. Los establecimientos son aparte: suman ≈ 15 t (≈ 7 % del
+total) y se concentran en pocas esquinas.
+
+**Argumentos para el modelo:**
+- Usa datos medidos: censo, densidades del GAD y la generación per cápita de la
+  EMAC. El reparto uniforme depende de cómo esté dibujada la red en OSM.
+- Dentro de cada parroquia también reparte parejo, por metro de calle.
+- Corrige las parroquias donde los nodos y la gente no coinciden, y ubica la
+  basura de los locales donde están.
 
 ## 6. Uso
 
@@ -279,7 +305,7 @@ python -X utf8 main.py --actualizar-pois                 # volver a descargar lo
 python -X utf8 src\presentacion.py --servir              # página y capas; la abre en el navegador
 python -X utf8 src\presentacion.py --solo-servir         # abrir la página ya generada
 python -X utf8 src\presentacion.py --solo-servir --carto-key TU_CLAVE   # con el fondo de CARTO
-python -X utf8 tests\test_esquinas.py                    # 37 pruebas, sin conexión
+python -X utf8 tests\test_esquinas.py                    # 38 pruebas, sin conexión
 ```
 
 **Establecimientos guardados.** La primera corrida descarga los establecimientos y
