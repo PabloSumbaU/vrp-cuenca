@@ -5,7 +5,7 @@
 `docs/14_compactacion_v3.md`). Código: `src/esquinas.py` (nuevo), `src/demanda.py`,
 `src/parametros_demanda.py`, `src/compactacion.py` (`compactar_esquinas`) y
 `src/presentacion.py` (nuevo). Pruebas: `python -X utf8 tests\test_esquinas.py`
-(36 pruebas).
+(37 pruebas).
 
 Hay tres cambios, que responden a lo que pidió el ingeniero:
 
@@ -279,7 +279,7 @@ python -X utf8 main.py --actualizar-pois                 # volver a descargar lo
 python -X utf8 src\presentacion.py --servir              # página y capas; la abre en el navegador
 python -X utf8 src\presentacion.py --solo-servir         # abrir la página ya generada
 python -X utf8 src\presentacion.py --solo-servir --carto-key TU_CLAVE   # con el fondo de CARTO
-python -X utf8 tests\test_esquinas.py                    # 36 pruebas, sin conexión
+python -X utf8 tests\test_esquinas.py                    # 37 pruebas, sin conexión
 ```
 
 **Establecimientos guardados.** La primera corrida descarga los establecimientos y
@@ -288,7 +288,33 @@ corridas los leen de ahí, así que dos corridas ya no difieren porque OSM cambi
 entre días (pendiente del Bloque A). Conviene versionar ese archivo cuando quede
 fijado.
 
-## 7. Limitaciones
+## 7. Reproducibilidad
+
+Dos corridas dan el mismo resultado si usan los mismos datos de entrada y la misma
+semilla.
+
+| Qué | Cómo queda fijo |
+|---|---|
+| Red vial | `data/grafo_urbano_cuenca.graphml` (archivo local, no se vuelve a descargar) |
+| Establecimientos | `data/pois_osm.geojson`; solo cambia con `--actualizar-pois` |
+| Demanda y compactación | No tienen azar: con los mismos archivos dan lo mismo |
+| Algoritmo genético y Clarke & Wright | `main.py --seed N` (42 por defecto) |
+
+**Verificado el 6 de noviembre de 2026**, con el grafo sintético: dos corridas
+completas con `--seed 3`, en procesos separados y con distinto `PYTHONHASHSEED`,
+dieron el mismo JSON de resultados. Con `--seed 4` el resultado cambia.
+
+Para fijar la propuesta:
+1. Versionar `data/pois_osm.geojson`. No está en `.gitignore`.
+2. Correr siempre con la misma semilla, por ejemplo
+   `python -X utf8 main.py --seed 42`.
+3. Anotar la semilla en el informe. El JSON de resultados ya la guarda en el campo
+   `semilla`.
+
+Correr varias semillas sirve para mostrar cuánto varía el algoritmo, pero el
+resultado que se presenta es el de una semilla fija.
+
+## 8. Limitaciones
 
 - Poner la basura en las esquinas es un supuesto pedido por el ingeniero. En Cuenca
   el camión recoge a lo largo de la calle.

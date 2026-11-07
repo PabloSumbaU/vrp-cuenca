@@ -174,6 +174,10 @@ check("farmacia (amenity=pharmacy) cuenta como comercio; en el modo heredado se 
       clasificar_poi_fuentes({'amenity': 'pharmacy'}, 0) == 'comercio'
       and clasificar_poi({'amenity': 'pharmacy'}, 0) is None
       and etiqueta_osm({'amenity': 'pharmacy', 'shop': None}) == 'amenity=pharmacy')
+check("cada tasa es kg / locales de Puno 2013, redondeada a 2 decimales",
+      all(round(P.PUNO_2013[t]['kg_dia'] / P.PUNO_2013[t]['locales'], 2) == P.TASAS_NO_DOMICILIARIAS[t]
+          for t in P.TASAS_NO_DOMICILIARIAS),
+      ", ".join(f"{t} {P.PUNO_2013[t]['kg_dia'] / P.PUNO_2013[t]['locales']:.3f}" for t in P.TASAS_NO_DOMICILIARIAS))
 dem2, st2 = calcular_demanda_poblacion(G, limite, pois=pois, dias_acumulados=2.0, verbose=False)
 check("dos días acumulados duplican todo (ya no hay grandes generadores con servicio diario)",
       abs(st2['total_kg'] - 2 * st['total_kg']) < 2)

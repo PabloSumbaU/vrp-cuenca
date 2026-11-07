@@ -17,6 +17,10 @@ del ingeniero para la entrega del 25 de noviembre:
 - **Presentación**: `python -X utf8 src\presentacion.py --servir` genera un HTML con
   pestañas (un mapa central con todas las capas y una pestaña por paso del modelo),
   más capas GeoJSON para CARTO o QGIS.
+- **Reproducibilidad**: con los mismos archivos (`grafo_urbano_cuenca.graphml`,
+  `pois_osm.geojson`) y la misma `--seed`, dos corridas dan el mismo resultado
+  (verificado el 6 de noviembre; `docs/18`, sección 7). Falta versionar
+  `data/pois_osm.geojson`.
 - **Pendiente**: correrlo en el grafo común y registrar las cifras reales
   (esquinas, clientes finales, t/día) en `docs/18`, secciones 1, 3 y 4.
 
