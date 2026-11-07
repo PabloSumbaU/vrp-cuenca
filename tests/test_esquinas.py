@@ -183,8 +183,11 @@ from collections import defaultdict as _dd
 tm, te, vals = _dd(float), _dd(float), _dd(set)
 for n in dem:
     pq = G.nodes[n]['parroquia']; tm[pq] += dem[n]; te[pq] += deq[n]; vals[pq].add(deq[n])
-check("equitativo: mismas esquinas y el mismo total por parroquia que el modelo",
-      set(deq) == set(dem) and max(abs(tm[q] - te[q]) for q in tm) < 0.01 * len(dem))
+pob_eq = {q: v['poblacion'] for q, v in steq['equitativo_por_parroquia'].items()}
+B_tot, P_tot = sum(dem.values()), sum(pob_eq.values())
+check("equitativo: mismas esquinas, mismo total de la ciudad y B_p = B × P_p / P_u",
+      set(deq) == set(dem) and abs(sum(deq.values()) - B_tot) < 0.01 * len(dem)
+      and all(abs(te[q] - B_tot * pob_eq[q] / P_tot) < 0.01 * len(dem) for q in te))
 check("equitativo: todas las esquinas de una parroquia reciben lo mismo (B_p / Q_p)",
       all(len(v) == 1 for v in vals.values())
       and all(abs(steq['equitativo_por_parroquia'][q]['kg_esquina'] - next(iter(vals[q]))) < 0.001 for q in vals))

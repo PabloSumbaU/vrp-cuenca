@@ -237,9 +237,10 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
     reparto (solo con ubicacion='esquinas'):
         'modelo'     (por defecto): cada esquina recibe la basura de sus calles y de
                      los locales de esas calles (docs/18, sección 2).
-        'equitativo' (propuesta del profesor, docs/18, sección 5): la basura total
-                     de cada parroquia (la misma del modelo: domiciliaria más locales)
-                     se divide en partes iguales entre las esquinas de la parroquia.
+        'equitativo' (propuesta del profesor, docs/18, sección 5): el total de la
+                     ciudad B (el mismo del modelo) se reparte entre parroquias solo por
+                     población, B_p = B × P_p / P_u, sin tipos de local; luego B_p se
+                     divide en partes iguales entre las esquinas de la parroquia.
 
     pois: GeoDataFrame de OSM ya descargado (para pruebas o reproducibilidad).
           Si es None, se descarga.
@@ -399,14 +400,20 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
     if reparto == 'equitativo':
         if ubicacion != 'esquinas':
             raise ValueError("reparto='equitativo' requiere ubicacion='esquinas'.")
-        # B_p / Q_p: mismo total por parroquia que el modelo, partes iguales por esquina.
-        tot_p, esq_p = defaultdict(float), defaultdict(list)
-        for n, kg in demandas.items():
-            p = G.nodes[n][campo]
-            tot_p[p] += kg
-            esq_p[p].append(n)
-        equitativo = {p: {'kg_parroquia': tot_p[p], 'esquinas': len(esq_p[p]),
-                          'kg_esquina': tot_p[p] / len(esq_p[p])} for p in tot_p}
+        # B_p = B × P_p / P_u (solo población, sin tipos de local); B_A = B_p / Q_p.
+        B = sum(demandas.values())
+        esq_p = defaultdict(list)
+        for n in demandas:
+            esq_p[G.nodes[n][campo]].append(n)
+        sin_esq = [p for p in pob if pob[p] > 0 and not esq_p[p]]
+        if sin_esq:
+            raise RuntimeError(f"Parroquias sin esquinas con basura: {sin_esq}")
+        P_u = sum(pob[p] for p in esq_p)
+        equitativo = {}
+        for p, lista in esq_p.items():
+            bp = B * pob[p] / P_u
+            equitativo[p] = {'kg_parroquia': bp, 'esquinas': len(lista), 'kg_esquina': bp / len(lista),
+                             'poblacion': pob[p]}
         demandas = {n: round(equitativo[G.nodes[n][campo]]['kg_esquina'], 3) for n in demandas}
 
     # --- Validaciones -------------------------------------------------------
@@ -457,7 +464,21 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
         stats['mapa_punto'] = red['mapa_punto']
     if verbose:
         imprimir_resumen(stats)
+        if equitativo:
+            imprimir_equitativo(stats)
     return demandas, stats
+
+
+def imprimir_equitativo(s):
+    eq = s['equitativo_por_parroquia']
+    B = s['total_kg']
+    print("\n  REPARTO EQUITATIVO (docs/18, sección 5)")
+    print(f"  Total de la ciudad B = {B / 1000:,.1f} t/día (el mismo del modelo). Por parroquia:")
+    print("  B_p = B × P_p / P_u (solo población)  |  cada esquina: B_A = B_p / Q_p")
+    print(f"  {'Parroquia':<22}{'P_p (hab)':>11}{'B_p (kg)':>11}{'Q_p':>7}{'B_A (kg)':>10}")
+    for p, v in sorted(eq.items(), key=lambda kv: -kv[1]['kg_parroquia']):
+        print(f"  {p:<22}{v['poblacion']:>11,.0f}{v['kg_parroquia']:>11,.1f}{v['esquinas']:>7,}"
+              f"{v['kg_esquina']:>10.2f}")
 
 
 def imprimir_resumen(s):

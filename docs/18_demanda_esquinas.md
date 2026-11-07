@@ -266,15 +266,17 @@ fusionan igual que antes.
 
 ## 5. Reparto equitativo (propuesta del profesor)
 
-**Definición** (acordada el 6 de noviembre): la basura total de cada parroquia se
-divide en partes iguales entre sus esquinas:
+**Definición** (acordada el 6 de noviembre): el total de la ciudad se reparte entre
+parroquias solo por población, y cada parroquia lo divide en partes iguales entre
+sus esquinas:
 
-*B<sub>A</sub>* = *B<sub>p</sub>* / *Q<sub>p</sub>*
+*B<sub>p</sub>* = *B* × *P<sub>p</sub>* / *P<sub>u</sub>*  ·  *B<sub>A</sub>* = *B<sub>p</sub>* / *Q<sub>p</sub>*
 
-- *B<sub>p</sub>* es la misma basura total que el modelo da a la parroquia: la
-  domiciliaria más la de sus locales. Por eso el total de la ciudad y el de cada
-  parroquia no cambian, y la comparación aísla solo el reparto dentro de la
-  parroquia.
+- *B* es el total de la ciudad del modelo (≈ 224.5 t/día), para comparar las rutas
+  con la misma carga total. No se usan los tipos de local: su basura entra en *B*,
+  pero no influye en dónde se pone.
+- *P<sub>p</sub>* y *P<sub>u</sub>* son la población de la parroquia y la urbana
+  (pestaña "Reparto por parroquia").
 - *Q<sub>p</sub>* es el número de esquinas con basura de la parroquia. Son las
   mismas esquinas que en el modelo, así que la compactación y la cobertura son
   iguales.
@@ -299,7 +301,24 @@ profesor no parte de OSM.
 - Una capa del mapa con la diferencia en cada esquina.
 
 Los costos de las rutas se comparan corriendo `main.py` y
-`main.py --reparto equitativo` con la misma semilla.
+`main.py --reparto equitativo` con la misma semilla. Con `--reparto equitativo`, la
+consola imprime además la tabla *P<sub>p</sub>*, *B<sub>p</sub>*, *Q<sub>p</sub>*,
+*B<sub>A</sub>* por parroquia.
+
+**Primera comparación de rutas** (grafo común, 6 de noviembre, `--seed 42
+--population 20 --generations 30`, con la definición anterior de *B<sub>p</sub>*,
+igual a la del modelo):
+
+| | Modelo | Equitativo |
+|---|---|---|
+| Costo total | 5,588.88 USD | 5,587.89 USD |
+| Camiones | 15 | 15 |
+| Distancia | 2,981.4 km | 2,980.4 km |
+| Deadheading | 29 eventos | 15 eventos |
+
+Con la misma carga total, cómo se reparte la basura entre las esquinas casi no
+cambió el costo (−0.02 %). La diferencia es menor que la variación del algoritmo
+entre semillas. Falta repetirlo con la definición actual y con varias semillas.
 
 **Comparación anterior (reparto uniforme por nodo de OSM, entre parroquias).**
 Con la misma basura en cada nodo, el 9 % de la basura cambiaba de parroquia y el

@@ -298,9 +298,10 @@ def calcular(G, limite, pois, verbose=True, fusion_m=80.0):
                            par_eq=[[NOMBRES_PARROQUIA.get(p, p.title()),
                                     round(st_eq['equitativo_por_parroquia'][p]['kg_parroquia'], 3),
                                     st_eq['equitativo_por_parroquia'][p]['esquinas'],
-                                    round(st_eq['equitativo_por_parroquia'][p]['kg_esquina'], 3)]
+                                    round(st_eq['equitativo_por_parroquia'][p]['kg_esquina'], 3),
+                                    round(st_eq['equitativo_por_parroquia'][p]['poblacion'], 1)]
                                    if p in st_eq['equitativo_por_parroquia'] else
-                                   [NOMBRES_PARROQUIA.get(p, p.title()), 0, 0, 0] for p in lista_par],
+                                   [NOMBRES_PARROQUIA.get(p, p.title()), 0, 0, 0, 0] for p in lista_par],
                            cifras=dict(puntos=len(clientes), esquinas=len(dem), finales=len(cf),
                                        t_dia=round(st['total_kg'] / 1000, 1),
                                        total_kg=round(sum(dem.values()), 3),
@@ -722,15 +723,20 @@ def pagina(r):
         ref)
 
     # --- Reparto equitativo -------------------------------------------------------------
-    par_eq = d['par_eq']                       # [nombre, B_p, Q_p, B_p / Q_p] por parroquia
+    par_eq = d['par_eq']                       # [nombre, B_p, Q_p, B_p / Q_p, P_p] por parroquia
     orden_eq = sorted(range(len(par_eq)), key=lambda k: -par_eq[k][1])
+    B_eq = sum(x[1] for x in par_eq)
+    P_eq = sum(x[4] for x in par_eq)
     def ficha_par_eq(k):
-        nom, bp, qp, be = par_eq[k]
+        nom, bp, qp, be, pp = par_eq[k]
         return _ficha(
             [(f"{be:.2f}", 'kg/día', f'en cada esquina de {html.escape(nom)}'),
-             (_n(qp), 'esquinas', 'con basura en la parroquia'),
-             (_n(bp), 'kg/día', 'basura total de la parroquia')],
-            [('<i>B<sub>A</sub></i>', '<i>B<sub>p</sub></i> / <i>Q<sub>p</sub></i>',
+             (_n(bp), 'kg/día', 'basura total de la parroquia'),
+             (_n(qp), 'esquinas', 'con basura en la parroquia')],
+            [('<i>B<sub>p</sub></i>', '<i>B</i> × <i>P<sub>p</sub></i> / <i>P<sub>u</sub></i>',
+              f'{_n(B_eq)} × {_n(pp)} / {_n(P_eq)} = <b>{_n(bp, 1)} kg/día</b>',
+              'basura de la parroquia: el total de la ciudad, repartido solo por población'),
+             ('<i>B<sub>A</sub></i>', '<i>B<sub>p</sub></i> / <i>Q<sub>p</sub></i>',
               f'{_n(bp, 1)} kg / {_n(qp)} esquinas = <b>{be:.2f} kg/día</b>',
               'basura de cada esquina: la de su parroquia, en partes iguales')],
             [], ref)
@@ -738,10 +744,12 @@ def pagina(r):
     bloques_eq = "".join(f'<div class="eq-calc" data-par="{k}"{"" if j == 0 else " hidden"}>{ficha_par_eq(k)}</div>'
                          for j, k in enumerate(orden_eq))
     datos_eq = _ficha([], [], [
-        ('<i>B<sub>p</sub></i>', 'Basura total de la parroquia: la misma que le da el modelo '
-         '(domiciliaria y locales), así que el total de la ciudad no cambia', 'kg/día (pestaña Esquinas)', ''),
+        ('<i>B</i>', 'Basura total de la ciudad: la misma del modelo, para comparar con la misma carga',
+         f'{_n(B_eq)} kg/día (pestaña Basura total)', ''),
+        ('<i>P<sub>p</sub></i>', 'Población de la parroquia', 'hab (pestaña Reparto por parroquia)', 'censo'),
+        ('<i>P<sub>u</sub></i>', 'Población urbana', f'{_n(P_eq)} hab', 'censo'),
         ('<i>Q<sub>p</sub></i>', 'Esquinas con basura de la parroquia', 'esquinas, del grafo de OSM', 'osm')], ref)
-    filas_eq = "".join(f"<tr><td>{html.escape(par_eq[k][0])}</td><td>{_n(par_eq[k][1])}</td>"
+    filas_eq = "".join(f"<tr><td>{html.escape(par_eq[k][0])}</td><td>{_n(par_eq[k][4])}</td><td>{_n(par_eq[k][1])}</td>"
                        f"<td>{_n(par_eq[k][2])}</td><td>{par_eq[k][3]:.2f}</td></tr>" for k in orden_eq)
 
     # --- Modelo frente a equitativo ------------------------------------------------------
@@ -761,11 +769,11 @@ def pagina(r):
     ej2 = [resumen_esq(i_min), resumen_esq(i_max)]
     ficha_comp_eq = _ficha(
         [(_n(cambia, 1), 't/día', f'de {_n(tot, 1)} t cambian de esquina al pasar de una versión a otra '
-          f'({cambia / tot * 100:.0f} %), sin salir de su parroquia')],
+          f'({cambia / tot * 100:.0f} %)')],
         [('<i>B<sub>A</sub></i> modelo', 'Σ <i>s</i> × <i>L</i> × <i>k<sub>p</sub></i> + Σ <i>f</i> × <i>t<sub>i</sub></i>', '',
           'cada esquina recibe la basura de sus calles y de sus locales'),
          ('<i>B<sub>A</sub></i> equitativo', '<i>B<sub>p</sub></i> / <i>Q<sub>p</sub></i>', '',
-          'todas las esquinas de la parroquia reciben lo mismo'),
+          'todas las esquinas de la parroquia reciben lo mismo, con B_p = B × P_p / P_u'),
          ('cambia', '½ Σ |<i>B<sub>A</sub></i> modelo − <i>B<sub>A</sub></i> equitativo|',
           f'<b>{_n(cambia, 1)} t</b> de {_n(tot, 1)} t', 'basura que una versión pone en otra esquina que la otra')],
         [], ref)
@@ -899,7 +907,7 @@ def pagina(r):
 
 <section class="panel" id="p-equitativo" role="tabpanel" aria-labelledby="t-equitativo" hidden>
   <h2>Basura de cada esquina: reparto equitativo</h2>
-  <p class="entrada">Cada parroquia tiene la misma basura total que en el modelo, pero la reparte en partes iguales entre sus esquinas.</p>
+  <p class="entrada">El total de la ciudad se reparte entre parroquias solo por población, sin tipos de local, y cada parroquia lo divide en partes iguales entre sus esquinas.</p>
   <label class="selector">Parroquia <select id="sel-eq">{opciones_eq}</select></label>
   {bloques_eq}
   {datos_eq}
@@ -907,7 +915,7 @@ def pagina(r):
   <p class="siguiente">Para correr las rutas con esta versión: <code>main.py --reparto equitativo</code>.</p>
   <details><summary>Más detalle: las 15 parroquias</summary>
     <table>
-      <thead><tr><th>Parroquia</th><th><i>B<sub>p</sub></i> (kg/día)</th><th><i>Q<sub>p</sub></i> (esquinas)</th><th><i>B<sub>A</sub></i> (kg/día)</th></tr></thead>
+      <thead><tr><th>Parroquia</th><th><i>P<sub>p</sub></i> (hab)</th><th><i>B<sub>p</sub></i> (kg/día)</th><th><i>Q<sub>p</sub></i> (esquinas)</th><th><i>B<sub>A</sub></i> (kg/día)</th></tr></thead>
       <tbody>{filas_eq}</tbody>
     </table>
   </details>
@@ -915,7 +923,7 @@ def pagina(r):
 
 <section class="panel" id="p-comparacion" role="tabpanel" aria-labelledby="t-comparacion" hidden>
   <h2>Modelo frente a reparto equitativo</h2>
-  <p class="entrada">Las dos versiones dan la misma basura a cada parroquia. Cambia cómo se reparte entre sus esquinas.</p>
+  <p class="entrada">Las dos versiones tienen el mismo total de la ciudad. El modelo reparte por metro de calle y ubica la basura de cada local; el equitativo da lo mismo a cada esquina de una parroquia.</p>
   <h3>Dos esquinas de {html.escape(par_eq[k_ej][0])}</h3>
   <figure class="grafico">{svg_ejemplo_eq(ej2)}
     <figcaption><span class="ley l-mod2"></span> modelo: según sus calles y sus locales <span class="ley l-eq"></span> equitativo: {par_eq[k_ej][3]:.1f} kg en cada esquina de la parroquia.</figcaption>
