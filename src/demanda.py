@@ -230,8 +230,16 @@ def cargar_pois(limite_gdf, ruta=None, actualizar=False, verbose=True):
 # ---------------------------------------------------------------------------
 def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
                                modo_no_domiciliario='tasas', no_domiciliaria='fuentes',
-                               ubicacion='esquinas', campo="parroquia", verbose=True):
+                               ubicacion='esquinas', reparto='modelo', campo="parroquia",
+                               verbose=True):
     """Devuelve (dict_demandas_kg, stats). No modifica G salvo 'demanda_kg'.
+
+    reparto (solo con ubicacion='esquinas'):
+        'modelo'     (por defecto): cada esquina recibe la basura de sus calles y de
+                     los locales de esas calles (docs/18, sección 2).
+        'equitativo' (propuesta del profesor, docs/18, sección 5): la basura total
+                     de cada parroquia (la misma del modelo: domiciliaria más locales)
+                     se divide en partes iguales entre las esquinas de la parroquia.
 
     pois: GeoDataFrame de OSM ya descargado (para pruebas o reproducibilidad).
           Si es None, se descarga.
@@ -385,6 +393,21 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
         sin_destino = {p for p, r in red['mapa_punto'].items() if r not in demandas}
         if sin_destino:
             raise RuntimeError(f"{len(sin_destino)} puntos asignados a una esquina sin basura.")
+    if reparto not in ('modelo', 'equitativo'):
+        raise ValueError("reparto debe ser 'modelo' o 'equitativo'.")
+    equitativo = None
+    if reparto == 'equitativo':
+        if ubicacion != 'esquinas':
+            raise ValueError("reparto='equitativo' requiere ubicacion='esquinas'.")
+        # B_p / Q_p: mismo total por parroquia que el modelo, partes iguales por esquina.
+        tot_p, esq_p = defaultdict(float), defaultdict(list)
+        for n, kg in demandas.items():
+            p = G.nodes[n][campo]
+            tot_p[p] += kg
+            esq_p[p].append(n)
+        equitativo = {p: {'kg_parroquia': tot_p[p], 'esquinas': len(esq_p[p]),
+                          'kg_esquina': tot_p[p] / len(esq_p[p])} for p in tot_p}
+        demandas = {n: round(equitativo[G.nodes[n][campo]]['kg_esquina'], 3) for n in demandas}
 
     # --- Validaciones -------------------------------------------------------
     vmin = min(demandas.values())
@@ -399,6 +422,8 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
         G.nodes[n]['demanda_kg'] = kg
 
     stats = {
+        'reparto': reparto,
+        'equitativo_por_parroquia': equitativo,
         'n_clientes': len(clientes),
         'n_destinos': len(demandas),
         'ubicacion': ubicacion,

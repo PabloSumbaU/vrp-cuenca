@@ -177,6 +177,15 @@ def calcular(G, limite, pois, verbose=True, fusion_m=80.0):
     dem, st = calcular_demanda_poblacion(G, limite, pois=pois, verbose=verbose)
     red = st['red']
     cf, dc, mapa = compactar_esquinas(G, dem, st['mapa_punto'], umbral_lateral_m=fusion_m, verbose=verbose)
+    # Reparto equitativo (propuesta del profesor): mismas esquinas y mismas paradas.
+    dem_eq, st_eq = calcular_demanda_poblacion(G, limite, pois=pois, reparto='equitativo', verbose=False)
+    for n, kg in dem.items():
+        G.nodes[n]['demanda_kg'] = kg                # deja en el grafo la del modelo
+    dc_eq = defaultdict(float)
+    for e, kg in dem_eq.items():
+        dc_eq[mapa[e]] += kg
+    lista_par = sorted(st['poblacion_por_parroquia'])
+    i_par = {p: k for k, p in enumerate(lista_par)}
 
     xy = lambda n: (_r(G.nodes[n]['x']), _r(G.nodes[n]['y']))
     por_str = {str(n): n for n in G.nodes}
@@ -222,8 +231,9 @@ def calcular(G, limite, pois, verbose=True, fusion_m=80.0):
     otros = [[*xy(n), idx_clase(n)] for n, d in G.nodes(data=True)
              if d.get('tipo_nodo') != 'cliente' and not d.get('virtual_de')]
     esquinas = [[*xy(e), round(dem[e], 3), round(nodom.get(e, 0.0), 3), n_pts[e], n_calles[e],
-                 i_fin[mapa[e]], i_pto.get(e, -1)] for e in ids_esq]
-    finales = [[*xy(f), round(dc[f], 2), n_esq_fin[f], n_pts_fin[f]] for f in ids_fin]
+                 i_fin[mapa[e]], i_pto.get(e, -1), round(dem_eq[e], 3), i_par[G.nodes[e]['parroquia']]]
+                for e in ids_esq]
+    finales = [[*xy(f), round(dc[f], 2), n_esq_fin[f], n_pts_fin[f], round(dc_eq[f], 2)] for f in ids_fin]
     calles = []
     for c in red['calles']:
         if not c['receptores']:
@@ -285,6 +295,12 @@ def calcular(G, limite, pois, verbose=True, fusion_m=80.0):
                            establecimientos=establecimientos, anteriores=anteriores,
                            parroquias={'type': 'FeatureCollection', 'features': feats},
                            etiquetas=ETIQUETA_TIPO, nombres_calles=tabla_calles,
+                           par_eq=[[NOMBRES_PARROQUIA.get(p, p.title()),
+                                    round(st_eq['equitativo_por_parroquia'][p]['kg_parroquia'], 3),
+                                    st_eq['equitativo_por_parroquia'][p]['esquinas'],
+                                    round(st_eq['equitativo_por_parroquia'][p]['kg_esquina'], 3)]
+                                   if p in st_eq['equitativo_por_parroquia'] else
+                                   [NOMBRES_PARROQUIA.get(p, p.title()), 0, 0, 0] for p in lista_par],
                            cifras=dict(puntos=len(clientes), esquinas=len(dem), finales=len(cf),
                                        t_dia=round(st['total_kg'] / 1000, 1),
                                        total_kg=round(sum(dem.values()), 3),
@@ -366,36 +382,6 @@ def svg_tasas():
     return "\n".join(out)
 
 
-def svg_uniforme(r):
-    """kg por habitante y día en cada parroquia: modelo frente a reparto uniforme por nodo."""
-    par = sorted(r['parroquias'].values(), key=lambda p: p['uniforme_kg_hab'])
-    W, h, x0, x1 = 760, 24, 170, 700
-    vmax = max(max(p['uniforme_kg_hab'], p['modelo_kg_hab']) for p in par) * 1.1
-    esc = lambda v: x0 + (x1 - x0) * v / vmax
-    out = [f'<svg viewBox="0 0 {W} {len(par) * h + 40}" role="img" '
-           'aria-label="Basura por habitante en cada parroquia con los dos repartos">']
-    yb = 6 + len(par) * h
-    paso = 0.25 if vmax < 2 else 0.5
-    v = 0.0
-    while v <= vmax:
-        out.append(f'<line x1="{esc(v):.1f}" x2="{esc(v):.1f}" y1="2" y2="{yb}" class="grid"/>')
-        out.append(f'<text x="{esc(v):.1f}" y="{yb + 14}" class="tick" text-anchor="middle">{v:.2f}</text>')
-        v += paso
-    out.append(f'<line x1="{esc(P.GPC_URBANA_KG):.1f}" x2="{esc(P.GPC_URBANA_KG):.1f}" y1="2" y2="{yb}" class="ref"/>')
-    out.append(f'<text x="{esc(P.GPC_URBANA_KG) + 4:.1f}" y="{yb + 30}" class="tick">0.576 kg medidos por la EMAC</text>')
-    for i, p in enumerate(par):
-        y = 6 + i * h + h / 2
-        out.append(f'<text x="{x0 - 10}" y="{y + 4}" class="lbl" text-anchor="end">{html.escape(p["nombre"])}</text>')
-        a, b = sorted((p['modelo_kg_hab'], p['uniforme_kg_hab']))
-        out.append(f'<line x1="{esc(a):.1f}" x2="{esc(b):.1f}" y1="{y}" y2="{y}" class="enlace"/>')
-        out.append(f'<circle cx="{esc(p["uniforme_kg_hab"]):.1f}" cy="{y}" r="5" class="p-uni">'
-                   f'<title>Uniforme por nodo: {p["uniforme_kg_hab"]:.2f} kg/hab</title></circle>')
-        out.append(f'<circle cx="{esc(p["modelo_kg_hab"]):.1f}" cy="{y}" r="5" class="p-mod">'
-                   f'<title>Modelo: {p["modelo_kg_hab"]:.2f} kg/hab</title></circle>')
-    out.append('</svg>')
-    return "\n".join(out)
-
-
 def svg_esquema():
     """La regla en un dibujo: una calle con nodos de paso y sus dos esquinas."""
     return """<svg viewBox="0 0 720 210" role="img" aria-label="Una calle entre dos esquinas: la basura de la calle se reparte mitad y mitad">
@@ -430,8 +416,9 @@ def svg_esquema():
 PESTANAS = [
     ('mapa', 'Mapa'), ('nodos', 'Nodos de OSM'), ('total', 'Basura total'),
     ('reparto', 'Reparto por parroquia'), ('establecimientos', 'Establecimientos'),
-    ('esquinas', 'Esquinas'), ('compactacion', 'Compactación'),
-    ('uniforme', 'Frente al reparto uniforme'), ('fuentes', 'Fuentes'),
+    ('esquinas', 'Esquinas: modelo'), ('equitativo', 'Esquinas: equitativo'),
+    ('comparacion', 'Comparación'), ('compactacion', 'Compactación'),
+    ('fuentes', 'Fuentes'),
 ]
 
 
@@ -491,30 +478,51 @@ def tramo_hasta(d, c, i):
     return f"{nom}, hasta {cruces[0]}" if cruces else nom
 
 
-def svg_participacion(r):
-    """Por parroquia: % de los nodos de OSM frente a % de la población."""
-    par = sorted(r['parroquias'].values(), key=lambda p: p['nodos'] / max(p['poblacion'], 1))
-    N = sum(p['nodos'] for p in par)
-    Pt = sum(p['poblacion'] for p in par)
-    W, h, x0, x1 = 760, 30, 170, 700
-    vmax = max(max(p['nodos'] / N, p['poblacion'] / Pt) for p in par) * 100 * 1.1
+DIF_BINS = [(-0.5, '#A8455A', 'menos de la mitad'), (-0.2, '#DBA3AE', 'entre 50 y 80 %'),
+            (0.2, '#B9C0C5', 'parecido (±20 %)'), (0.5, '#9DB8E0', 'entre 1.2 y 1.5 veces'),
+            (math.inf, '#2F5DA8', 'más de 1.5 veces')]
+
+
+def svg_ejemplo_eq(ej):
+    """Dos esquinas de la misma parroquia: basura con el modelo y con el reparto equitativo."""
+    W, x0, x1 = 760, 250, 690
+    vmax = max(max(e['modelo'], e['eq']) for e in ej) * 1.15
     esc = lambda v: x0 + (x1 - x0) * v / vmax
-    out = [f'<svg viewBox="0 0 {W} {len(par) * h + 40}" role="img" '
-           'aria-label="Porcentaje de nodos y de población por parroquia">']
-    yb = 4 + len(par) * h
-    paso = 2 if vmax < 16 else 5
-    v = 0
-    while v <= vmax:
-        out.append(f'<line x1="{esc(v):.1f}" x2="{esc(v):.1f}" y1="2" y2="{yb}" class="grid"/>')
-        out.append(f'<text x="{esc(v):.1f}" y="{yb + 14}" class="tick" text-anchor="middle">{v} %</text>')
-        v += paso
-    for i, p in enumerate(par):
-        y = 4 + i * h
-        out.append(f'<text x="{x0 - 10}" y="{y + 17}" class="lbl" text-anchor="end">{html.escape(p["nombre"])}</text>')
-        out.append(f'<rect x="{x0}" y="{y + 4}" width="{esc(p["nodos"] / N * 100) - x0:.1f}" height="10" class="b-nodos">'
-                   f'<title>{p["nodos"] / N * 100:.1f} % de los nodos</title></rect>')
-        out.append(f'<rect x="{x0}" y="{y + 15}" width="{esc(p["poblacion"] / Pt * 100) - x0:.1f}" height="10" class="b-pob">'
-                   f'<title>{p["poblacion"] / Pt * 100:.1f} % de la población</title></rect>')
+    out = [f'<svg viewBox="0 0 {W} {len(ej) * 96 + 10}" role="img" '
+           'aria-label="Dos esquinas de la misma parroquia con el modelo y con el reparto equitativo">']
+    for i, e in enumerate(ej):
+        y = 6 + i * 96
+        out.append(f'<text x="0" y="{y + 16}" class="val">{html.escape(e["nombre"][:38])}</text>')
+        pl = lambda n, a, b: f"{_n(n)} {a if n == 1 else b}"
+        out.append(f'<text x="0" y="{y + 34}" class="tick">{pl(e["calles"], "calle", "calles")}, '
+                   f'{_n(e["metros"])} m de calle a su cargo, {pl(e["locales"], "local", "locales")}</text>')
+        for j, (k, cls, etq) in enumerate((('modelo', 'b-mod', 'Modelo'), ('eq', 'b-eq', 'Equitativo'))):
+            yy = y + 44 + j * 22
+            out.append(f'<text x="{x0 - 10}" y="{yy + 13}" class="lbl" text-anchor="end">{etq}</text>')
+            out.append(f'<rect x="{x0}" y="{yy}" width="{max(esc(e[k]) - x0, 1):.1f}" height="17" class="{cls}"/>')
+            out.append(f'<text x="{esc(e[k]) + 6:.1f}" y="{yy + 13}" class="val">{e[k]:.1f} kg</text>')
+    out.append('</svg>')
+    return "\n".join(out)
+
+
+def svg_dif_eq(esquinas):
+    """Cuántas esquinas reciben, con el modelo, más o menos que con el reparto equitativo."""
+    cuenta = [0] * len(DIF_BINS)
+    for e in esquinas:
+        r = e[2] / e[8] - 1 if e[8] else 0
+        cuenta[next(k for k, (m, _, _) in enumerate(DIF_BINS) if r <= m)] += 1
+    n = sum(cuenta)
+    W, h, x0, x1 = 760, 34, 230, 650
+    vmax = max(cuenta) * 1.1 or 1
+    esc = lambda v: x0 + (x1 - x0) * v / vmax
+    out = [f'<svg viewBox="0 0 {W} {len(DIF_BINS) * h + 10}" role="img" '
+           'aria-label="Esquinas según cuánto les da el modelo frente al reparto equitativo">']
+    for k, ((_, color, etq), c) in enumerate(zip(DIF_BINS, cuenta)):
+        y = 4 + k * h
+        out.append(f'<text x="{x0 - 10}" y="{y + 19}" class="lbl" text-anchor="end">{etq}</text>')
+        out.append(f'<rect x="{x0}" y="{y + 5}" width="{max(esc(c) - x0, 1):.1f}" height="20" fill="{color}"/>')
+        out.append(f'<text x="{esc(c) + 6:.1f}" y="{y + 19}" class="val">{_n(c)} {"esquina" if c == 1 else "esquinas"} '
+                   f'({c / n * 100:.0f} %)</text>')
     out.append('</svg>')
     return "\n".join(out)
 
@@ -713,48 +721,60 @@ def pagina(r):
          ('', 'Clientes de la compactación del 26 de octubre', _n(r['n_clientes_old']), '')],
         ref)
 
+    # --- Reparto equitativo -------------------------------------------------------------
+    par_eq = d['par_eq']                       # [nombre, B_p, Q_p, B_p / Q_p] por parroquia
+    orden_eq = sorted(range(len(par_eq)), key=lambda k: -par_eq[k][1])
+    def ficha_par_eq(k):
+        nom, bp, qp, be = par_eq[k]
+        return _ficha(
+            [(f"{be:.2f}", 'kg/día', f'en cada esquina de {html.escape(nom)}'),
+             (_n(qp), 'esquinas', 'con basura en la parroquia'),
+             (_n(bp), 'kg/día', 'basura total de la parroquia')],
+            [('<i>B<sub>A</sub></i>', '<i>B<sub>p</sub></i> / <i>Q<sub>p</sub></i>',
+              f'{_n(bp, 1)} kg / {_n(qp)} esquinas = <b>{be:.2f} kg/día</b>',
+              'basura de cada esquina: la de su parroquia, en partes iguales')],
+            [], ref)
+    opciones_eq = "".join(f'<option value="{k}">{html.escape(par_eq[k][0])}</option>' for k in orden_eq)
+    bloques_eq = "".join(f'<div class="eq-calc" data-par="{k}"{"" if j == 0 else " hidden"}>{ficha_par_eq(k)}</div>'
+                         for j, k in enumerate(orden_eq))
+    datos_eq = _ficha([], [], [
+        ('<i>B<sub>p</sub></i>', 'Basura total de la parroquia: la misma que le da el modelo '
+         '(domiciliaria y locales), así que el total de la ciudad no cambia', 'kg/día (pestaña Esquinas)', ''),
+        ('<i>Q<sub>p</sub></i>', 'Esquinas con basura de la parroquia', 'esquinas, del grafo de OSM', 'osm')], ref)
+    filas_eq = "".join(f"<tr><td>{html.escape(par_eq[k][0])}</td><td>{_n(par_eq[k][1])}</td>"
+                       f"<td>{_n(par_eq[k][2])}</td><td>{par_eq[k][3]:.2f}</td></tr>" for k in orden_eq)
+
+    # --- Modelo frente a equitativo ------------------------------------------------------
+    tot_kg = sum(e[2] for e in d['esquinas'])
+    cambia = sum(abs(e[2] - e[8]) for e in d['esquinas']) / 2 / 1000
+    # Ejemplo: la esquina con menos y la con más basura del modelo, en la parroquia del
+    # ejemplo de la pestaña Esquinas.
+    k_ej = e_ej[9]
+    misma = [i for i, e in enumerate(d['esquinas']) if e[9] == k_ej and calles_de[i]]
+    i_min = min(misma, key=lambda i: d['esquinas'][i][2])
+    i_max = max(misma, key=lambda i: d['esquinas'][i][2])
+    def resumen_esq(i):
+        cs = calles_de[i]
+        return dict(nombre=nombres_esq(i) or 'calles sin nombre', calles=len(cs),
+                    metros=sum(c['L'] / len(c['r']) for c in cs), locales=len(locales_de[i]),
+                    modelo=d['esquinas'][i][2], eq=d['esquinas'][i][8])
+    ej2 = [resumen_esq(i_min), resumen_esq(i_max)]
+    ficha_comp_eq = _ficha(
+        [(_n(cambia, 1), 't/día', f'de {_n(tot, 1)} t cambian de esquina al pasar de una versión a otra '
+          f'({cambia / tot * 100:.0f} %), sin salir de su parroquia')],
+        [('<i>B<sub>A</sub></i> modelo', 'Σ <i>s</i> × <i>L</i> × <i>k<sub>p</sub></i> + Σ <i>f</i> × <i>t<sub>i</sub></i>', '',
+          'cada esquina recibe la basura de sus calles y de sus locales'),
+         ('<i>B<sub>A</sub></i> equitativo', '<i>B<sub>p</sub></i> / <i>Q<sub>p</sub></i>', '',
+          'todas las esquinas de la parroquia reciben lo mismo'),
+         ('cambia', '½ Σ |<i>B<sub>A</sub></i> modelo − <i>B<sub>A</sub></i> equitativo|',
+          f'<b>{_n(cambia, 1)} t</b> de {_n(tot, 1)} t', 'basura que una versión pone en otra esquina que la otra')],
+        [], ref)
+
     nota_fusion = (
         '<p class="nota">En este grafo ninguna esquina queda a menos de esa distancia de otra de su calle: '
         'esquinas y clientes coinciden.</p>' if r['n_fusiones'] == 0 else
         f'<p class="nota">Para que cada esquina sea su propio cliente: <code>main.py --fusion-m 0</code> '
         f'(y <code>presentacion.py --fusion-m 0</code>).</p>')
-
-    # --- Reparto uniforme ---------------------------------------------------------------
-    N = sum(p['nodos'] for p in par.values())
-    for p in par.values():
-        p['_uni_t'] = tot * p['nodos'] / N
-        p['_dif'] = p['_uni_t'] / p['modelo_t'] - 1 if p['modelo_t'] else 0
-    mal_par = sum(abs(p['_uni_t'] - p['modelo_t']) for p in par.values()) / 2
-    tot_kg = sum(e[2] for e in d['esquinas'])
-    n_pts = r['n_puntos']
-    mal_esq = sum(abs(e[2] - tot_kg * e[4] / n_pts) for e in d['esquinas']) / 2 / 1000
-    orden_dif = sorted(par.values(), key=lambda p: p['_dif'])
-    menos, mas = orden_dif[:2], orden_dif[-2:][::-1]
-    def rem_uni(p):
-        return (f'{html.escape(p["nombre"])}: {_n(tot, 1)} × {_n(p["nodos"])} / {_n(N)} = {_n(p["_uni_t"], 1)} t '
-                f'frente a {_n(p["modelo_t"], 1)} t del modelo (<b>{p["_dif"] * 100:+.0f} %</b>)')
-    ficha_uni = _ficha(
-        [(f"{mal_par / tot * 100:.0f}", '%', f'de la basura ({_n(mal_par, 1)} t/día) cambiaría de parroquia'),
-         (f"{mal_esq / tot * 100:.0f}", '%', f'de la basura ({_n(mal_esq, 1)} t/día) cambiaría de esquina')],
-        [('<i>B<sub>p</sub></i> uniforme', '<i>B</i> × <i>N<sub>p</sub></i> / <i>N</i>', '',
-          'basura de la parroquia si cada nodo recibe lo mismo'),
-         ('', '', rem_uni(menos[0])), ('', '', rem_uni(mas[0])),
-         ('<i>B<sub>p</sub></i> modelo', '<i>P<sub>p</sub></i> × <i>g</i> + <i>E<sub>p</sub></i>', '',
-          'basura de la parroquia según su población y sus locales'),
-         ('cambia de lugar', '½ Σ<sub>p</sub> |<i>B<sub>p</sub></i> modelo − <i>B<sub>p</sub></i> uniforme|',
-          f'<b>{_n(mal_par, 1)} t</b> de {_n(tot, 1)} t', 'basura que el reparto uniforme pondría en otra parroquia'),
-         ('', '½ Σ<sub>esquinas</sub> |<i>B<sub>A</sub></i> modelo − <i>B</i> × <i>n<sub>A</sub></i> / <i>N</i>|',
-          f'<b>{_n(mal_esq, 1)} t</b> de {_n(tot, 1)} t', 'lo mismo, esquina por esquina')],
-        [('<i>B</i>', 'Basura total en las rutas', f'{_n(tot, 1)} t/día', ''),
-         ('<i>N<sub>p</sub></i>, <i>N</i>', 'Nodos de OSM de la parroquia y de toda la zona', f'{_n(N)} en total', 'osm'),
-         ('<i>n<sub>A</sub></i>', 'Nodos de OSM que atiende la esquina <i>A</i>', 'nodos', 'osm'),
-         ('<i>P<sub>p</sub></i>', 'Población de la parroquia (pestaña Reparto)', 'hab', 'censo')],
-        ref)
-    texto_uni = (
-        f"Con el reparto uniforme, {html.escape(menos[0]['nombre'])} ({menos[0]['_dif'] * 100:+.0f} %) y "
-        f"{html.escape(menos[1]['nombre'])} ({menos[1]['_dif'] * 100:+.0f} %) recibirían menos basura que con el modelo, y "
-        f"{html.escape(mas[0]['nombre'])} ({mas[0]['_dif'] * 100:+.0f} %) y {html.escape(mas[1]['nombre'])} "
-        f"({mas[1]['_dif'] * 100:+.0f} %), más. En las demás la diferencia es menor.")
 
     cuerpo = f"""
 <header class="barra">
@@ -773,6 +793,11 @@ def pagina(r):
       <div><dt>Clientes (paradas)</dt><dd>{r['n_finales']:,}</dd></div>
       <div><dt>Basura por día</dt><dd>{_n(tot, 1)} t</dd></div>
     </dl>
+    <fieldset class="fondos rep">
+      <legend>Reparto de la basura</legend>
+      <label><input type="radio" name="reparto" value="modelo" checked> Modelo (calles y locales)</label>
+      <label><input type="radio" name="reparto" value="equitativo"> Equitativo (igual por esquina en cada parroquia)</label>
+    </fieldset>
     <div id="capas"></div>
     <fieldset class="fondos">
       <legend>Fondo del mapa</legend>
@@ -872,6 +897,38 @@ def pagina(r):
   </details>
 </section>
 
+<section class="panel" id="p-equitativo" role="tabpanel" aria-labelledby="t-equitativo" hidden>
+  <h2>Basura de cada esquina: reparto equitativo</h2>
+  <p class="entrada">Cada parroquia tiene la misma basura total que en el modelo, pero la reparte en partes iguales entre sus esquinas.</p>
+  <label class="selector">Parroquia <select id="sel-eq">{opciones_eq}</select></label>
+  {bloques_eq}
+  {datos_eq}
+  <button type="button" class="ver" data-capas="esquinas,parroquias" data-vista="ciudad" data-reparto="equitativo">Ver el reparto equitativo en el mapa</button>
+  <p class="siguiente">Para correr las rutas con esta versión: <code>main.py --reparto equitativo</code>.</p>
+  <details><summary>Más detalle: las 15 parroquias</summary>
+    <table>
+      <thead><tr><th>Parroquia</th><th><i>B<sub>p</sub></i> (kg/día)</th><th><i>Q<sub>p</sub></i> (esquinas)</th><th><i>B<sub>A</sub></i> (kg/día)</th></tr></thead>
+      <tbody>{filas_eq}</tbody>
+    </table>
+  </details>
+</section>
+
+<section class="panel" id="p-comparacion" role="tabpanel" aria-labelledby="t-comparacion" hidden>
+  <h2>Modelo frente a reparto equitativo</h2>
+  <p class="entrada">Las dos versiones dan la misma basura a cada parroquia. Cambia cómo se reparte entre sus esquinas.</p>
+  <h3>Dos esquinas de {html.escape(par_eq[k_ej][0])}</h3>
+  <figure class="grafico">{svg_ejemplo_eq(ej2)}
+    <figcaption><span class="ley l-mod2"></span> modelo: según sus calles y sus locales <span class="ley l-eq"></span> equitativo: {par_eq[k_ej][3]:.1f} kg en cada esquina de la parroquia.</figcaption>
+  </figure>
+  <h3>Todas las esquinas: cuánto les da el modelo frente al equitativo</h3>
+  <figure class="grafico">{svg_dif_eq(d['esquinas'])}
+    <figcaption>Por ejemplo, "menos de la mitad" son las esquinas a las que el modelo da menos de la mitad de lo que les da el reparto equitativo: esquinas con poca calle a su cargo y sin locales.</figcaption>
+  </figure>
+  {ficha_comp_eq}
+  <button type="button" class="ver" data-capas="dif_eq,parroquias" data-vista="ciudad">Ver la diferencia esquina por esquina</button>
+  <p class="nota">Los costos de las rutas con cada versión salen de <code>main.py</code> y <code>main.py --reparto equitativo</code>, con la misma semilla.</p>
+</section>
+
 <section class="panel" id="p-compactacion" role="tabpanel" aria-labelledby="t-compactacion" hidden>
   <h2>Esquinas y clientes</h2>
   <p class="entrada">La esquina es donde se deja la basura; el cliente es la parada del camión. Cuando dos esquinas de la misma calle están muy cerca, el camión las atiende en una sola parada: dos esquinas, un cliente.</p>
@@ -880,22 +937,6 @@ def pagina(r):
   {_ver('finales,fusiones,parroquias', 'centro', 'Ver los clientes en el mapa')}
   <details><summary>Más detalle</summary>
     <p>La basura de los callejones ya está en su esquina de entrada, así que no hace falta otra regla. Cada punto de OSM queda atendido por un cliente, y el programa lo verifica en cada corrida.</p>
-  </details>
-</section>
-
-<section class="panel" id="p-uniforme" role="tabpanel" aria-labelledby="t-uniforme" hidden>
-  <h2>Frente al reparto uniforme por nodo</h2>
-  <p class="entrada">Dar la misma basura a cada nodo equivale a dar a cada parroquia una parte del total igual a su parte de los nodos.</p>
-  {ficha_uni}
-  <figure class="grafico">{svg_participacion(r)}
-    <figcaption><span class="ley l-nodos"></span> % de los nodos de OSM (lo que recibe cada parroquia con el reparto uniforme) <span class="ley l-pob"></span> % de la población (lo que recibe con el modelo, sin contar los locales).</figcaption>
-  </figure>
-  <p class="nota">{texto_uni} Este gráfico compara nodos y población, no tipos de local: los establecimientos son aparte, suman {_n(com, 1)} t ({com / tot * 100:.0f} % del total) y se concentran en pocas esquinas.</p>
-  {_ver('dif_uniforme,parroquias', 'ciudad', 'Ver la diferencia esquina por esquina')}
-  <details><summary>Más detalle: basura por habitante en cada parroquia</summary>
-    <figure class="grafico">{svg_uniforme(r)}
-      <figcaption><span class="ley l-uni"></span> reparto uniforme por nodo <span class="ley l-mod"></span> modelo (población y establecimientos), con el mismo total.</figcaption>
-    </figure>
   </details>
 </section>
 
@@ -965,6 +1006,16 @@ table.tasas tr.suma td { font-weight: 800; border-top: 2px solid var(--tinta); }
 .entrada { font-size: 18px; margin: -4px 0 14px; }
 .siguiente { font-size: 16px; margin: 12px 0; }
 .panel h3 { font-size: 18px; margin: 26px 0 6px; }
+.b-mod { fill: var(--domo); } .b-eq { fill: var(--ocre); }
+.l-mod2 { background: var(--domo); } .l-eq { background: var(--ocre); }
+.rep { margin: 0 0 12px; padding-bottom: 10px; border-bottom: 1px solid var(--linea); }
+.calc { width: 100%; font-size: 12.5px; margin: 6px 0; }
+.calc th, .calc td { padding: 3px 4px; }
+.calc td:first-child { max-width: 140px; }
+.calc tr.suma td { font-weight: 800; border-top: 2px solid var(--tinta); }
+.formula-info { font-size: 13px; margin: 4px 0; }
+.formula-info b { color: var(--domo); }
+.enlace-btn { font: 600 13px "Public Sans", sans-serif; color: var(--domo); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
 .ec .desc { display: block; font-size: 13px; line-height: 1.35; color: var(--tenue); margin-top: 2px; }
 .selector { display: inline-flex; gap: 10px; align-items: center; font-weight: 600; margin: 0 0 6px; }
 .selector select { font: inherit; padding: 4px 8px; border: 1px solid var(--linea); border-radius: 4px; background: var(--blanco); }
@@ -1008,7 +1059,7 @@ h2 { font-size: 28px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01e
 .clave button { font: 600 13px "Public Sans", sans-serif; border: 0; border-radius: 4px; background: var(--domo); color: #fff; padding: 4px 10px; cursor: pointer; }
 .clave small { display: block; font-size: 12px; color: var(--tenue); }
 .aviso { background: #FBF3E2; border-left: 3px solid var(--ocre); padding: 6px 8px; font-size: 13px; }
-.info { position: absolute; z-index: 1000; top: 12px; right: 12px; width: 290px; max-height: calc(100% - 60px);
+.info { position: absolute; z-index: 1000; top: 12px; right: 12px; width: 370px; max-height: calc(100% - 60px);
   overflow-y: auto; background: rgba(255,255,255,.97); border: 1px solid var(--linea); border-radius: 6px;
   padding: 10px 12px; font-size: 14px; box-shadow: 0 2px 8px rgba(28,43,54,.12); }
 .info .cerrar { float: right; border: 0; background: none; font-size: 18px; line-height: 1; cursor: pointer; color: var(--tenue); }
@@ -1130,6 +1181,9 @@ tabs.forEach((t, i) => {
   });
 });
 document.querySelectorAll('[data-ir]').forEach(a => a.addEventListener('click', () => mostrar(a.dataset.ir)));
+const selEq = document.getElementById('sel-eq');
+if (selEq) selEq.addEventListener('change', () => document.querySelectorAll('.eq-calc')
+  .forEach(b => { b.hidden = b.dataset.par !== selEq.value; }));
 const selPar = document.getElementById('sel-par');
 if (selPar) selPar.addEventListener('change', () => document.querySelectorAll('.par-calc')
   .forEach(b => { b.hidden = b.dataset.par !== selPar.value; }));
@@ -1141,21 +1195,54 @@ function quintiles(vals) {
 }
 const colorKg = (kg, q) => ESCALA[q.filter(b => kg > b).length];
 const radio = (kg, k = 0.6) => Math.max(3, Math.sqrt(kg) * k);
+// Reparto activo en el mapa: 'modelo' o 'equitativo'.
+let REP = 'modelo';
+const kgE = e => REP === 'modelo' ? e[2] : e[8];
+const kgF = f => REP === 'modelo' ? f[2] : f[5];
 const Q = {
   puntos: quintiles(D.puntos.map(p => p[3])),
-  esquinas: quintiles(D.esquinas.map(e => e[2])),
-  finales: quintiles(D.finales.map(f => f[2])),
+  esquinas: { modelo: quintiles(D.esquinas.map(e => e[2])), equitativo: quintiles(D.esquinas.map(e => e[8])) },
+  finales: { modelo: quintiles(D.finales.map(f => f[2])), equitativo: quintiles(D.finales.map(f => f[5])) },
 };
 function escalaHtml(q) {
   const lim = [0, ...q];
   return '<div class="escala">' + ESCALA.map((c, i) => `<span style="--c:${c}">${i < 4 ? '≤ ' + fmt(lim[i + 1], 0) : '> ' + fmt(lim[4], 0)}</span>`).join('') + '</div>';
 }
 
-// Basura que tendría una esquina con el reparto uniforme: B × (nodos que atiende) / N.
-const uniforme = n => D.cifras.total_kg * n / D.cifras.puntos;
-const DIF = [{ max: -0.5, c: '#A8455A', t: 'modelo < −50 %' }, { max: -0.2, c: '#DBA3AE', t: '−50 a −20 %' },
-  { max: 0.2, c: '#C9CED2', t: '±20 %' }, { max: 0.5, c: '#9DB8E0', t: '+20 a +50 %' }, { max: Infinity, c: '#2F5DA8', t: 'modelo > +50 %' }];
+// Modelo frente a equitativo, por esquina (mismos tramos que el gráfico de la página).
+const DIF = [{ max: -0.5, c: '#A8455A', t: 'menos de la mitad' }, { max: -0.2, c: '#DBA3AE', t: 'entre 50 y 80 %' },
+  { max: 0.2, c: '#B9C0C5', t: 'parecido (±20 %)' }, { max: 0.5, c: '#9DB8E0', t: 'entre 1.2 y 1.5 veces' },
+  { max: Infinity, c: '#2F5DA8', t: 'más de 1.5 veces' }];
 const colorDif = r => DIF.find(b => r <= b.max).c;
+
+// Calles que dan basura a cada esquina.
+const callesEsq = D.esquinas.map(() => []);
+D.calles.forEach(c => c.r.forEach(ie => callesEsq[ie].push(c)));
+function tramoHasta(c, i) {
+  const nom = c.n || 'Calle sin nombre';
+  const otra = c.r.find(j => j !== i);
+  if (otra === undefined) return nom + ' (toda a esta esquina)';
+  const cr = [...new Set(callesDe(D.esquinas[otra][7]))].filter(x => x && x !== nom);
+  return cr.length ? `${nom}, hasta ${cr[0]}` : nom;
+}
+// Tabla del cálculo del modelo para la esquina i (igual que en la pestaña Esquinas).
+function tablaModelo(i) {
+  const e = D.esquinas[i];
+  let h = '<table class="calc"><thead><tr><th>Calle o local</th><th><i>s</i>/<i>f</i></th><th><i>L</i> (m)</th>' +
+    '<th><i>k</i> o <i>t</i></th><th>kg</th></tr></thead><tbody>';
+  callesEsq[i].forEach(c => { const s = 1 / c.r.length;
+    h += `<tr><td>${esc(tramoHasta(c, i))}</td><td>${c.r.length === 2 ? '½' : '1'}</td><td>${fmt(c.L, 1)}</td>` +
+      `<td>${fmt(c.kg / c.L, 4)}</td><td>${fmt(s * c.kg, 3)}</td></tr>`; });
+  porEsquina[i].forEach(([k, f]) => { const q = D.establecimientos[k]; if (!q[4]) return;
+    h += `<tr><td>${esc(q[5] || 'Sin nombre')} <small>(${esc(q[7].toLowerCase())})</small></td><td>${fmt(f, 2)}</td><td></td>` +
+      `<td>${fmt(q[3], 2)}</td><td>${fmt(f * q[3], 3)}</td></tr>`; });
+  return h + `<tr class="suma"><td>Total</td><td></td><td></td><td></td><td>${fmt(e[2], 3)}</td></tr></tbody></table>`;
+}
+function excluidosCerca(i) {
+  const ex = porEsquina[i].map(([k]) => D.establecimientos[k]).filter(q => !q[4]);
+  return ex.length ? '<h5>Grandes generadores junto a esta esquina (no suman, servicio aparte)</h5><ul class="lista">' +
+    ex.map(q => `<li><span>${esc(q[5] || 'Sin nombre')}<small>${esc(q[7])}</small></span></li>`).join('') + '</ul>' : '';
+}
 
 // ---------- Qué hay en cada esquina ----------
 const porEsquina = D.esquinas.map(() => []);
@@ -1200,41 +1287,50 @@ function clicPunto(i) {
   limpiar(); const [x, y, k, kg, ie] = D.puntos[i]; const c = D.clases[k];
   anillo(ll(x, y), C.tinta, 6);
   let dest = 'ninguna';
-  if (ie >= 0) { const e = D.esquinas[ie]; linea(ll(x, y), ll(e[0], e[1]), C.excl, 3); anillo(ll(e[0], e[1]), C.excl, radio(e[2]) + 4);
+  if (ie >= 0) { const e = D.esquinas[ie]; linea(ll(x, y), ll(e[0], e[1]), C.excl, 3); anillo(ll(e[0], e[1]), C.excl, radio(kgE(e)) + 4);
     dest = c === 'esquina' || c === 'punto_propio' ? 'ella misma' : 'la resaltada'; }
   verInfo(`<h4>Punto de OSM: ${NOMBRE_CLASE[c].toLowerCase()}</h4>` + filas([
     ['Calles', esc(textoCalles(callesDe(i)))],
     ['Basura antes de llevarla a la esquina', fmt(kg, 2) + ' kg/día'],
     ['Esquina que lo atiende', dest]]) +
-    (c === 'paso' ? '<p class="vacio">Un nodo de paso no recibe basura: la de su calle va a las dos esquinas.</p>' : ''));
+    (c === 'paso' ? '<p class="vacio">Un nodo de paso no recibe basura: la de su calle va a las dos esquinas.</p>' : '') +
+    (ie >= 0 ? `<button type="button" class="enlace-btn" onclick="clicEsquina(${ie})">Ver el cálculo de su esquina</button>` : ''));
 }
 function clicEsquina(i) {
-  limpiar(); const [x, y, kg, nd, np, nc, jf, ip] = D.esquinas[i];
-  anillo(ll(x, y), C.excl, radio(kg) + 4);
-  D.puntos.forEach(p => { if (p[4] === i && (p[0] !== x || p[1] !== y)) linea(ll(x, y), ll(p[0], p[1]), C.excl, 1.5); });
+  limpiar(); const e = D.esquinas[i]; const [x, y, kg, nd, np, nc, jf, ip, kgEq, kp] = e;
+  const pe = D.par_eq[kp];
+  callesEsq[i].forEach(c => L.polyline(c.c.map(q => ll(...q)), { renderer: lienzo, color: C.excl, weight: 5, opacity: .45 }).addTo(resalte));
+  porEsquina[i].forEach(([k]) => { const q = D.establecimientos[k]; if (q[4]) linea(ll(x, y), ll(q[0], q[1]), C.ocre, 1.5); });
+  anillo(ll(x, y), C.excl, radio(kgE(e)) + 4);
   const f = D.finales[jf]; const fus = f[0] !== x || f[1] !== y;
   if (fus) linea(ll(x, y), ll(f[0], f[1]), C.tinta, 3);
-  verInfo(`<h4>Esquina de ${esc(textoCalles(callesDe(ip)))}</h4>` + filas([
-    ['Basura total', fmt(kg, 1) + ' kg/día'], ['Domiciliaria', fmt(kg - nd, 1) + ' kg'],
-    ['De establecimientos', fmt(nd, 1) + ' kg'], ['Puntos de OSM que atiende', np],
-    ['Calles que le dan basura', nc],
-    ['Con reparto uniforme', fmt(uniforme(np), 1) + ' kg'],
-    ['Cliente', fus ? 'unida a otra esquina en una parada (línea negra)' : 'es su propio cliente']]) +
-    listaEstab(porEsquina[i], x, y));
+  const eq = `<p class="formula-info"><i>B<sub>A</sub></i> = <i>B<sub>p</sub></i> / <i>Q<sub>p</sub></i> = ${fmt(pe[1], 1)} / ${fmt(pe[2], 0)} = <b>${fmt(kgEq, 2)} kg/día</b> <small>(${esc(pe[0])})</small></p>`;
+  const mod = `<p class="formula-info"><i>B<sub>A</sub></i> = Σ <i>s</i> × <i>L</i> × <i>k</i> + Σ <i>f</i> × <i>t</i> = <b>${fmt(kg, 2)} kg/día</b></p>` + tablaModelo(i);
+  verInfo(`<h4>Esquina de ${esc(textoCalles(callesDe(ip)))}</h4>` +
+    (REP === 'modelo'
+      ? '<h5>Modelo</h5>' + mod + '<h5>Con reparto equitativo</h5>' + eq
+      : '<h5>Reparto equitativo</h5>' + eq + `<details><summary>Con el modelo: ${fmt(kg, 2)} kg/día</summary>${mod}</details>`) +
+    filas([['Puntos de OSM que atiende', np],
+      ['Cliente', fus ? 'unida a otra esquina en una parada (línea negra)' : 'es su propio cliente']]) +
+    excluidosCerca(i));
 }
 function clicFinal(j) {
-  limpiar(); const [x, y, kg, ne, np] = D.finales[j];
+  limpiar(); const fj = D.finales[j]; const [x, y, , ne, np] = fj; const kg = kgF(fj);
   anillo(ll(x, y), C.excl, radio(kg) + 4);
-  const pares = [], calles = [];
+  const pares = [], calles = [], miembros = [];
   D.esquinas.forEach((e, i) => { if (e[6] !== j) return;
     if (e[0] !== x || e[1] !== y) linea(ll(x, y), ll(e[0], e[1]), C.excl, 3);
-    pares.push(...porEsquina[i]); calles.push(...callesDe(e[7])); });
-  verInfo(`<h4>Cliente final en ${esc(textoCalles(calles))}</h4>` + filas([['Basura', fmt(kg, 1) + ' kg/día'],
-    ['Esquinas que reúne', ne], ['Puntos de OSM que atiende', np]]) + listaEstab(pares, x, y));
+    pares.push(...porEsquina[i]); calles.push(...callesDe(e[7])); miembros.push([i, kgE(e)]); });
+  const suma = miembros.length > 1
+    ? `<p class="formula-info"><i>B</i><sub>cliente</sub> = ${miembros.map(m => fmt(m[1], 2)).join(' + ')} = <b>${fmt(kg, 2)} kg/día</b></p>` +
+      '<p>' + miembros.map(m => `<button type="button" class="enlace-btn" onclick="clicEsquina(${m[0]})">Cálculo de la esquina de ${esc(textoCalles(callesDe(D.esquinas[m[0]][7])))}</button>`).join('<br>') + '</p>'
+    : `<p><button type="button" class="enlace-btn" onclick="clicEsquina(${miembros[0][0]})">Ver el cálculo de su esquina</button></p>`;
+  verInfo(`<h4>Cliente en ${esc(textoCalles(calles))}</h4>` + filas([['Basura (' + REP + ')', fmt(kg, 1) + ' kg/día'],
+    ['Esquinas que reúne', ne], ['Puntos de OSM que atiende', np]]) + suma + listaEstab(pares, x, y));
 }
 function clicCalle(c) {
   limpiar(); L.polyline(c.c.map(p => ll(...p)), { renderer: lienzo, color: C.excl, weight: 6, opacity: .7 }).addTo(resalte);
-  c.r.forEach(ie => { const e = D.esquinas[ie]; anillo(ll(e[0], e[1]), C.excl, radio(e[2]) + 4); });
+  c.r.forEach(ie => { const e = D.esquinas[ie]; anillo(ll(e[0], e[1]), C.excl, radio(kgE(e)) + 4); });
   verInfo('<h4>Calle</h4>' + filas([['Largo', fmt(c.L, 0) + ' m'], ['Nodos de paso', c.np],
     ['Basura domiciliaria', fmt(c.kg, 2) + ' kg/día'],
     ['Reparto', c.r.length === 2 ? `${fmt(c.kg / 2, 2)} kg a cada esquina` : 'todo a su única esquina']]));
@@ -1275,10 +1371,10 @@ const CAPAS = [
   { grupo: 'Antes de llevar la basura a las esquinas', id: 'calles', nombre: 'Calles (clic: su basura y reparto)', sw: 'linea', color: C.gris,
     n: D.calles.length, crear: () => { const g = L.layerGroup(); D.calles.forEach(c => L.polyline(c.c.map(p => ll(...p)),
       { renderer: lienzo, color: C.gris, weight: 3, opacity: .5 }).on('click', () => clicCalle(c)).addTo(g)); return g; } },
-  { grupo: 'Basura en las esquinas', id: 'esquinas', nombre: 'Esquinas por basura (kg/día)', color: C.domo, on: true,
-    n: D.esquinas.length, leyenda: () => escalaHtml(Q.esquinas),
+  { grupo: 'Basura en las esquinas', id: 'esquinas', nombre: 'Esquinas por basura (kg/día)', color: C.domo, on: true, segunReparto: true,
+    n: D.esquinas.length, leyenda: () => escalaHtml(Q.esquinas[REP]),
     crear: () => { const g = L.layerGroup(); D.esquinas.forEach((e, i) => L.circleMarker(ll(e[0], e[1]), { renderer: lienzo,
-      radius: radio(e[2]), stroke: false, fillColor: colorKg(e[2], Q.esquinas), fillOpacity: .9 }).on('click', () => clicEsquina(i)).addTo(g)); return g; } },
+      radius: radio(kgE(e)), stroke: false, fillColor: colorKg(kgE(e), Q.esquinas[REP]), fillOpacity: .9 }).on('click', () => clicEsquina(i)).addTo(g)); return g; } },
   { grupo: 'Basura en las esquinas', id: 'reparto', nombre: 'Reparto de cada establecimiento', sw: 'linea', color: C.ocre,
     crear: () => { const g = L.layerGroup(); D.establecimientos.forEach(e => { if (!e[4]) return;
       e[6].forEach(([ie, f]) => { const q = D.esquinas[ie]; L.polyline([ll(e[0], e[1]), ll(q[0], q[1])], { renderer: lienzo, color: C.ocre, weight: 1 + 2 * f, opacity: .7 }).addTo(g); }); }); return g; } },
@@ -1291,15 +1387,15 @@ const CAPAS = [
     n: D.establecimientos.filter(e => !e[4]).length,
     crear: () => { const g = L.layerGroup(); D.establecimientos.forEach(e => { if (!e[4]) L.circleMarker(ll(e[0], e[1]), { renderer: lienzo,
       radius: 7, color: C.excl, weight: 2.5, fill: true, fillOpacity: 0 }).on('click', () => clicEstab(e)).addTo(g); }); return g; } },
-  { grupo: 'Frente al reparto uniforme', id: 'dif_uniforme', nombre: 'Modelo frente a reparto uniforme, por esquina', color: '#9DB8E0',
+  { grupo: 'Modelo frente a equitativo', id: 'dif_eq', nombre: 'Lo que da el modelo frente al equitativo', color: '#9DB8E0',
     n: D.esquinas.length, leyenda: () => DIF.map(b => `<span class="capa"><i class="sw" style="background:${b.c}"></i>${b.t}</span>`).join(''),
     crear: () => { const g = L.layerGroup(); D.esquinas.forEach((e, i) => L.circleMarker(ll(e[0], e[1]), { renderer: lienzo,
-      radius: 3.5, stroke: false, fillColor: colorDif(e[2] / uniforme(e[4]) - 1), fillOpacity: .95 })
+      radius: 3.5, stroke: false, fillColor: colorDif(e[2] / e[8] - 1), fillOpacity: .95 })
       .on('click', () => clicEsquina(i)).addTo(g)); return g; } },
   { grupo: 'Compactación', id: 'finales', nombre: 'Clientes (paradas) por basura (kg/día)', color: ESCALA[4],
-    n: D.finales.length, leyenda: () => escalaHtml(Q.finales),
+    n: D.finales.length, leyenda: () => escalaHtml(Q.finales[REP]), segunReparto: true,
     crear: () => { const g = L.layerGroup(); D.finales.forEach((f, j) => L.circleMarker(ll(f[0], f[1]), { renderer: lienzo,
-      radius: radio(f[2]), color: '#fff', weight: f[3] > 1 ? 1.5 : 0, fillColor: colorKg(f[2], Q.finales), fillOpacity: .9 })
+      radius: radio(kgF(f)), color: '#fff', weight: f[3] > 1 ? 1.5 : 0, fillColor: colorKg(kgF(f), Q.finales[REP]), fillOpacity: .9 })
       .on('click', () => clicFinal(j)).addTo(g)); return g; } },
   { grupo: 'Compactación', id: 'fusiones', nombre: 'Esquinas fusionadas (≤ 80 m)', sw: 'linea', color: C.excl,
     n: D.esquinas.filter(e => { const f = D.finales[e[6]]; return f[0] !== e[0] || f[1] !== e[1]; }).length,
@@ -1320,6 +1416,17 @@ function activar(id, on) {
   if (on) c.layer.addTo(mapa); else if (c.layer) mapa.removeLayer(c.layer);
   const cb = document.getElementById('c-' + id); if (cb) cb.checked = on;
   const lg = document.getElementById('l-' + id); if (lg) lg.hidden = !on;
+}
+function cambiarReparto(v) {
+  if (v === REP) return;
+  REP = v;
+  document.querySelectorAll('input[name="reparto"]').forEach(r => { r.checked = r.value === v; });
+  CAPAS.forEach(c => { if (!c.segunReparto) return;
+    const activa = c.layer && mapa.hasLayer(c.layer);
+    if (c.layer) mapa.removeLayer(c.layer); c.layer = null;
+    const lg = document.getElementById('l-' + c.id); if (lg) lg.innerHTML = c.leyenda();
+    if (activa) activar(c.id, true); });
+  limpiar(); info.innerHTML = AYUDA;
 }
 function panelCapas() {
   let html = '', g = null;
@@ -1400,9 +1507,11 @@ function iniciarMapa() {
   });
   panelCapas();
   CAPAS.forEach(c => { if (c.on) activar(c.id, true); });
+  document.querySelectorAll('input[name="reparto"]').forEach(r => r.addEventListener('change', () => cambiarReparto(r.value)));
 }
 document.querySelectorAll('.ver').forEach(b => b.addEventListener('click', () => {
   mostrar('mapa'); limpiar(); info.innerHTML = AYUDA;
+  cambiarReparto(b.dataset.reparto || 'modelo');
   const quiero = b.dataset.capas.split(',');
   CAPAS.forEach(c => activar(c.id, quiero.includes(c.id)));
   vista(b.dataset.vista);
@@ -1450,6 +1559,7 @@ def exportar_capas(r, carpeta):
             {'id': ids['esquinas'], 'calles': [calles_de(e[7]) for e in d['esquinas']],
              'establecimientos': ["; ".join(estab_de[i]) for i in range(len(d['esquinas']))],
              'kg_dia': [e[2] for e in d['esquinas']],
+             'kg_dia_equitativo': [e[8] for e in d['esquinas']],
              'kg_establecimientos': [e[3] for e in d['esquinas']], 'puntos': [e[4] for e in d['esquinas']],
              'n_calles': [e[5] for e in d['esquinas']],
              'cliente_final_id': [ids['finales'][e[6]] for e in d['esquinas']]},
@@ -1464,6 +1574,7 @@ def exportar_capas(r, carpeta):
             geometry=[Point(e[0], e[1]) for e in d['establecimientos']], crs="EPSG:4326"),
         'clientes_finales': gpd.GeoDataFrame(
             {'id': ids['finales'], 'kg_dia': [f[2] for f in d['finales']],
+             'kg_dia_equitativo': [f[5] for f in d['finales']],
              'esquinas': [f[3] for f in d['finales']], 'puntos': [f[4] for f in d['finales']]},
             geometry=[Point(f[0], f[1]) for f in d['finales']], crs="EPSG:4326"),
         'clientes_26oct': gpd.GeoDataFrame(

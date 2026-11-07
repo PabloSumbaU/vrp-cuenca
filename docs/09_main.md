@@ -62,6 +62,8 @@ python -X utf8 main.py --population 20 --generations 30 --check-accesibilidad
 | `--demanda` | `poblacion` | `poblacion` (modelo nuevo) o `heredada` |
 | `--ubicacion` | `esquinas` | `esquinas` (la basura de cada calle a sus dos esquinas, `docs/18_demanda_esquinas.md`) o `puntos` (nodos de OSM y compactación v3) |
 | `--no-domiciliaria` | `fuentes` | `fuentes` (sin grandes generadores, tasas de Puno 2013) o `heredada` (tasas del programa anterior) |
+| `--reparto` | `modelo` | `modelo` (calles y locales de cada esquina) o `equitativo` (basura de la parroquia en partes iguales entre sus esquinas; `docs/18`, sección 5) |
+| `--fusion-m` | 80 | Distancia máxima para unir dos esquinas de la misma calle en una parada; 0 = cada esquina es un cliente |
 | `--actualizar-pois` | no | Volver a descargar los establecimientos (si no, se leen de `data/pois_osm.geojson`) |
 | `--dias-acumulados` | 1 | Días de basura por visita (solo modelo por población) |
 | `--aptitud` | `costo` | `costo` (USD, `docs/16_aptitud_costo.md`) o `heredada` (km + penalizaciones) |
