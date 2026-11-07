@@ -305,20 +305,22 @@ Los costos de las rutas se comparan corriendo `main.py` y
 consola imprime además la tabla *P<sub>p</sub>*, *B<sub>p</sub>*, *Q<sub>p</sub>*,
 *B<sub>A</sub>* por parroquia.
 
-**Primera comparación de rutas** (grafo común, 6 de noviembre, `--seed 42
---population 20 --generations 30`, con la definición anterior de *B<sub>p</sub>*,
-igual a la del modelo):
+**Comparación de rutas** (grafo común, 6 de noviembre, `--seed 42 --population 20
+--generations 30`, 4,255 clientes, 224.51 t en las tres corridas):
 
-| | Modelo | Equitativo |
-|---|---|---|
-| Costo total | 5,588.88 USD | 5,587.89 USD |
-| Camiones | 15 | 15 |
-| Distancia | 2,981.4 km | 2,980.4 km |
-| Deadheading | 29 eventos | 15 eventos |
+| | Modelo | Equitativo (*B<sub>p</sub>* por población) | Equitativo (*B<sub>p</sub>* del modelo, definición anterior) |
+|---|---|---|---|
+| Costo total | 5,588.88 USD | 5,536.51 USD (−0.9 %) | 5,587.89 USD |
+| Camiones | 15 | 15 | 15 |
+| Distancia | 2,981.4 km | 2,927.6 km (−1.8 %) | 2,980.4 km |
+| Deadheading | 29 eventos | 13 eventos | 15 eventos |
+| Basura por esquina | según calles y locales | 17.5 a 62.6 kg | — |
 
-Con la misma carga total, cómo se reparte la basura entre las esquinas casi no
-cambió el costo (−0.02 %). La diferencia es menor que la variación del algoritmo
-entre semillas. Falta repetirlo con la definición actual y con varias semillas.
+Los camiones son los mismos en las tres. El costo varía menos del 1 %, una
+diferencia del mismo orden que la variación del algoritmo con 20 individuos y 30
+generaciones: las dos versiones equitativas difieren entre sí 51 USD solo por mover
+unas 16 t entre parroquias. Para afirmar que una versión es más barata hay que
+correr varias semillas y comparar promedios.
 
 **Comparación anterior (reparto uniforme por nodo de OSM, entre parroquias).**
 Con la misma basura en cada nodo, el 9 % de la basura cambiaba de parroquia y el
