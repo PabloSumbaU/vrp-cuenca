@@ -21,6 +21,9 @@ del ingeniero para la entrega del 25 de noviembre:
   *P<sub>u</sub>* y *B<sub>p</sub>* / *Q<sub>p</sub>* por parroquia, en la página (selector y pestaña) y en `main.py --reparto equitativo`
   (`docs/18`, sección 5). Falta correr las rutas con las dos versiones en el grafo
   común y comparar costos.
+- **Factibilidad del plan**: `src/evaluar_plan.py` evalúa un plan con otra demanda
+  (viajes sobre 12 t, viajes extra, horas fuera de jornada; `docs/18`, sección 5.1).
+  Falta correrlo en el grafo común.
 - **Reproducibilidad**: con los mismos archivos (`grafo_urbano_cuenca.graphml`,
   `pois_osm.geojson`) y la misma `--seed`, dos corridas dan el mismo resultado
   (verificado el 6 de noviembre; `docs/18`, sección 7). Falta versionar
