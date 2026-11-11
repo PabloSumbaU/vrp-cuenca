@@ -395,6 +395,13 @@ llamada para usar solo 15 o 30 (ineficiencia H8, fase 2).
   60 t ("Escenario 60000 kg") aunque la demanda fuera de 318 t.
 - **`exporters.py`**: mapas HTML interactivos (Folium), capas GeoPackage para QGIS y
   un JSON con las rutas. Solo con `python main.py --export`.
+- **`reporte_rutas.py`** (`docs/19_reporte_rutas.md`): reporte HTML que `main.py`
+  escribe al terminar (`resultados/reporte_rutas_seed<N>.html`). Mapa con el
+  recorrido de cada camión, resumen, cuadro de viajes y una pestaña con el modelo y
+  el algoritmo genético con sus fuentes. Su simulación (`simular_camion`) da los
+  mismos km, horas y carga que `calculate_detailed_route_metrics` (lo prueba
+  `tests/test_reporte_rutas.py`). También dibuja una corrida guardada:
+  `python -X utf8 src\reporte_rutas.py --plan resultados\mejor_solucion_seed42.json`.
 - La salida se reconfigura a UTF-8 al iniciar (`main.py:97-101`); antes el reporte
   fallaba al redirigirlo a un archivo en Windows.
 

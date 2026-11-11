@@ -349,10 +349,30 @@ Hace dos evaluaciones:
    Cuenta los viajes al relleno de más o de menos, los km extra y las horas fuera
    de la jornada.
 
-En el grafo sintético, el plan equitativo ejecutado con la basura del modelo
-tuvo 4 de 21 viajes por encima de 12 t (exceso máximo de 104 kg) y, ajustado,
-2 viajes más al relleno (+68 km, +66 USD). El resultado del grafo común queda en
-`resultados/evaluacion_<plan>_con_<real>.json`.
+**Resultado en el grafo común** (6 de noviembre, planes de `--seed 42
+--population 20 --generations 30`, 15 camiones y 22 viajes cada uno):
+
+| | Plan equitativo con la basura del modelo | Plan del modelo con la basura equitativa |
+|---|---|---|
+| Viajes que pasan de 12 t (plan tal cual) | 6 de 22 | 7 de 22 |
+| Exceso total / mayor exceso en un viaje | 4,126 kg / 1,587 kg | 3,512 kg / 1,437 kg |
+| Camiones fuera de jornada (tal cual) | 0 | 2 |
+| Viajes al relleno (ajustado) | 25 (+3) | 24 (+2) |
+| Distancia y costo extra (ajustado) | +135.3 km, +131.74 USD (+2.4 %) | +128.3 km, +124.91 USD (+2.2 %) |
+| Camiones fuera de jornada (ajustado) | 5 (1 h 13 min en total) | 7 (1 h 03 min en total) |
+
+**Lectura:**
+- Las dos demandas tienen el mismo total y llevan a planes de costo casi igual,
+  pero son lo bastante distintas esquina por esquina como para que un plan hecho
+  con una no se pueda cumplir con la otra. Cerca de un tercio de los viajes se
+  pasa de la capacidad, con excesos de hasta 1.6 t.
+- Ajustar sobre la marcha cuesta unos 125 a 132 USD más por jornada (+2.2 a
+  2.4 %), con 2 o 3 viajes extra al relleno y varios camiones que terminan
+  fuera de las 8 h.
+- El efecto es simétrico: no demuestra cuál demanda es la correcta. Demuestra
+  que la elección de la demanda importa para que el plan sea ejecutable. Por eso
+  conviene planificar con la demanda que tenga más sustento en datos, que es el
+  modelo.
 
 ## 6. Uso
 

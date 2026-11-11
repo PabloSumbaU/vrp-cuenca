@@ -1,6 +1,19 @@
 # Estado del Proyecto — Optimización de Rutas VRP, Zona Urbana de Cuenca
 
-## Estado al 5 de noviembre de 2026 (para retomar)
+## Estado al 11 de noviembre de 2026 (para retomar)
+
+**Último avance: reporte HTML de resultados** (`docs/19_reporte_rutas.md`).
+`main.py` escribe al terminar `resultados/reporte_rutas_seed<N>.html`: mapa con el
+recorrido de cada camión, resumen de la solución (lo mismo que la consola), cuadro
+de viajes y una pestaña con el modelo y el algoritmo genético (aptitud, variables,
+valores y fuentes). Para una corrida ya guardada:
+`python -X utf8 src\reporte_rutas.py --plan resultados\mejor_solucion_seed42.json`.
+El JSON de resultados guarda ahora el historial por generación.
+
+**Por hacer antes de las corridas finales:** actualizar `FUEL_PRICE_PER_GALLON` a
+3.063 USD/gal (vigente del 12 de noviembre al 11 de diciembre de 2026).
+
+## Estado al 5 de noviembre de 2026
 
 **Último avance: demanda en las esquinas** (`docs/18_demanda_esquinas.md`), a pedido
 del ingeniero para la entrega del 25 de noviembre:
@@ -167,6 +180,8 @@ vrp-cuenca/
 │   ├── esquinas.py                   # calles y esquinas; reparto de la basura a las esquinas
 │   ├── compactacion.py               # compactación v3, fusión de esquinas, entrega dividida, cobertura
 │   ├── presentacion.py               # página HTML con mapas y capas GeoJSON para presentar
+│   ├── reporte_rutas.py              # reporte HTML de una corrida: rutas, resumen y modelo
+│   ├── evaluar_plan.py               # un plan ejecutado con otra demanda
 │   ├── vrp_problem.py                # matrices de distancias y predecesores (scipy)
 │   ├── clarke_wright.py              # original, referencia de validación
 │   ├── clarke_wright_numba.py        # versión usada por main.py
