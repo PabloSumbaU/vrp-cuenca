@@ -93,14 +93,67 @@ def parse_args():
                          help="Aplicar la reparación ('recoger al pasar') antes de evaluar")
     parser.add_argument("--export", action="store_true",
                          help="Generar mapas HTML y capas GIS al final (más lento, opcional)")
+    parser.add_argument("--sin-reporte", action="store_true",
+                         help="No generar el reporte HTML de resultados (mapa de rutas, "
+                              "resumen y modelo; src/reporte_rutas.py)")
     args = parser.parse_args()
     if args.reparto == "equitativo" and (args.ubicacion != "esquinas" or args.demanda == "heredada"):
         parser.error("--reparto equitativo requiere --ubicacion esquinas y --demanda poblacion")
     return args
 
 
-def guardar_checkpoint(ruta, gen, fitness, rutas, args, desglose_costo=None):
-    """Guarda la mejor solución hasta el momento (corrección H13: sin puntos de control)."""
+def preparar_instancia(args, marcar=lambda nombre: None):
+    """Pasos 3 y 4: demanda y compactación, según los argumentos de la corrida.
+
+    Devuelve (G, clientes, demandas_kg, mapa_compactacion, stats_demanda). La usa
+    también src/reporte_rutas.py para reconstruir la instancia de una corrida
+    guardada en resultados/ y dibujar sus rutas.
+    """
+    print("\n[2/5] Calculando demanda...")
+    if args.demanda == "heredada":
+        G, dict_demandas, stats_demanda = calcular_demanda(
+            grafo_zona_path=CONFIG['GRAFO_ZONA_PATH'],
+            polygon_path=CONFIG['POLIGONO_ZONA_PATH'],
+            total_basura_ton=CONFIG['MAX_BASURA_SUBGRAFO'],
+        )
+    else:
+        import geopandas as gpd
+        G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
+        limite = gpd.read_file(CONFIG['POLIGONO_ZONA_PATH'])
+        pois = cargar_pois(limite, CONFIG.get('POIS_PATH'), actualizar=args.actualizar_pois)
+        dict_demandas, stats_demanda = calcular_demanda_poblacion(
+            G, limite, pois=pois, dias_acumulados=args.dias_acumulados,
+            no_domiciliaria=args.no_domiciliaria, ubicacion=args.ubicacion,
+            reparto=args.reparto)
+
+    marcar("demanda (incluye descarga de POIs)")
+    # Paso 4: compactación
+    print("\n[3/5] Compactando...")
+    if args.demanda == "heredada":
+        # Reproduce la compactación del programa anterior (v2).
+        clientes_finales, dict_demandas, mapa_compactacion = compactar(
+            G, dict_demandas, exigir_destino_cliente=False, devolver_mapa=True)
+    elif args.ubicacion == "esquinas":
+        clientes_finales, dict_demandas, mapa_compactacion = compactar_esquinas(
+            G, dict_demandas, stats_demanda['mapa_punto'], umbral_lateral_m=args.fusion_m)
+        clientes_finales, dict_demandas = dividir_demandas_grandes(
+            G, clientes_finales, dict_demandas, CONFIG['MAX_CAPACITY'] * 1000)
+    else:
+        clientes_finales, dict_demandas, mapa_compactacion = compactar(
+            G, dict_demandas, devolver_mapa=True)
+        clientes_finales, dict_demandas = dividir_demandas_grandes(
+            G, clientes_finales, dict_demandas, CONFIG['MAX_CAPACITY'] * 1000)
+    marcar("compactación")
+    return G, clientes_finales, dict_demandas, mapa_compactacion, stats_demanda
+
+
+def guardar_checkpoint(ruta, gen, fitness, rutas, args, desglose_costo=None, historial=None,
+                       minutos=None):
+    """Guarda la mejor solución hasta el momento (corrección H13: sin puntos de control).
+
+    Guarda también los argumentos de la corrida, para que src/reporte_rutas.py pueda
+    reconstruir la misma instancia, y el historial de la mejor aptitud por generación.
+    """
     import json
     os.makedirs(os.path.dirname(ruta), exist_ok=True)
     tmp = ruta + ".tmp"
@@ -108,9 +161,14 @@ def guardar_checkpoint(ruta, gen, fitness, rutas, args, desglose_costo=None):
         json.dump({'generacion': gen, 'fitness': fitness, 'aptitud': args.aptitud,
                    'camiones': len(rutas), 'desglose': desglose_costo,
                    'semilla': args.seed, 'poblacion': args.population,
+                   'generaciones': args.generations,
+                   'decodificacion': args.decodificacion, 'reparar': args.reparar,
                    'demanda': args.demanda, 'ubicacion': args.ubicacion,
-                   'reparto': args.reparto,
-                   'no_domiciliaria': args.no_domiciliaria, 'rutas': [[str(n) for n in r] for r in rutas]},
+                   'reparto': args.reparto, 'fusion_m': args.fusion_m,
+                   'dias_acumulados': args.dias_acumulados,
+                   'no_domiciliaria': args.no_domiciliaria,
+                   'minutos': minutos, 'historial': historial or [],
+                   'rutas': [[str(n) for n in r] for r in rutas]},
                   f, ensure_ascii=False)
     os.replace(tmp, ruta)
 
@@ -155,44 +213,10 @@ def main():
         G, excluidos = verificar_accesibilidad(G)
         ox.save_graphml(G, CONFIG['GRAFO_ZONA_PATH'])
 
-    # Paso 3: demanda
     marcar("accesibilidad")
-    print("\n[2/5] Calculando demanda...")
-    if args.demanda == "heredada":
-        G, dict_demandas, stats_demanda = calcular_demanda(
-            grafo_zona_path=CONFIG['GRAFO_ZONA_PATH'],
-            polygon_path=CONFIG['POLIGONO_ZONA_PATH'],
-            total_basura_ton=CONFIG['MAX_BASURA_SUBGRAFO'],
-        )
-    else:
-        import geopandas as gpd
-        G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
-        limite = gpd.read_file(CONFIG['POLIGONO_ZONA_PATH'])
-        pois = cargar_pois(limite, CONFIG.get('POIS_PATH'), actualizar=args.actualizar_pois)
-        dict_demandas, stats_demanda = calcular_demanda_poblacion(
-            G, limite, pois=pois, dias_acumulados=args.dias_acumulados,
-            no_domiciliaria=args.no_domiciliaria, ubicacion=args.ubicacion,
-            reparto=args.reparto)
+    G, clientes_finales, dict_demandas, mapa_compactacion, stats_demanda = preparar_instancia(
+        args, marcar)
 
-    marcar("demanda (incluye descarga de POIs)")
-    # Paso 4: compactación
-    print("\n[3/5] Compactando...")
-    if args.demanda == "heredada":
-        # Reproduce la compactación del programa anterior (v2).
-        clientes_finales, dict_demandas, mapa_compactacion = compactar(
-            G, dict_demandas, exigir_destino_cliente=False, devolver_mapa=True)
-    elif args.ubicacion == "esquinas":
-        clientes_finales, dict_demandas, mapa_compactacion = compactar_esquinas(
-            G, dict_demandas, stats_demanda['mapa_punto'], umbral_lateral_m=args.fusion_m)
-        clientes_finales, dict_demandas = dividir_demandas_grandes(
-            G, clientes_finales, dict_demandas, CONFIG['MAX_CAPACITY'] * 1000)
-    else:
-        clientes_finales, dict_demandas, mapa_compactacion = compactar(
-            G, dict_demandas, devolver_mapa=True)
-        clientes_finales, dict_demandas = dividir_demandas_grandes(
-            G, clientes_finales, dict_demandas, CONFIG['MAX_CAPACITY'] * 1000)
-
-    marcar("compactación")
     # Paso 5: VRPSystem
     print("\n[4/5] Construyendo VRPSystem...")
     garage = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'estacion')
@@ -254,6 +278,9 @@ def main():
     def desglose_mejor():
         return desglose(best_info['km'], best_info['camiones'], eventos_mejor())
 
+    # Mejor solución al final de cada generación: [gen, aptitud, camiones, km].
+    historial = []
+
     for gen in range(args.generations):
         scored = []
         for ind in pop:
@@ -266,6 +293,7 @@ def main():
                 best_info = info
 
         scored.sort(key=lambda x: x[0])
+        historial.append([gen, round(best_fitness, 2), best_info['camiones'], round(best_info['km'], 2)])
         elite = [s[1] for s in scored[:n_elite]]
         new_pop = elite[:]
 
@@ -282,7 +310,7 @@ def main():
 
         if (gen + 1) % CONFIG['CHECKPOINT_EVERY'] == 0 or gen == args.generations - 1:
             guardar_checkpoint(ruta_checkpoint, gen, best_fitness, best_sol, args,
-                               desglose_mejor())
+                               desglose_mejor(), historial, (time.time() - t0) / 60)
 
         if gen % 10 == 0 or gen == args.generations - 1:
             elapsed_min = (time.time() - t0) / 60
@@ -315,6 +343,22 @@ def main():
             export_full_network(vrp, filename="solucion_gis.gpkg")
         except Exception as e:
             print(f"[ERROR] Exportación: {e}")
+            import traceback
+            traceback.print_exc()
+
+    if not args.sin_reporte:
+        try:
+            import json
+            from src.reporte_rutas import generar as generar_reporte
+            with open(ruta_checkpoint, encoding="utf-8") as f:
+                corrida = json.load(f)
+            corrida['minutos'] = (time.time() - t0) / 60
+            corrida['cobertura'] = {'completa': completa, 'faltantes': len(faltantes),
+                                    'puntos': len(mapa_compactacion)}
+            html = ruta_checkpoint.replace("mejor_solucion", "reporte_rutas").replace(".json", ".html")
+            generar_reporte(vrp, best_sol, corrida, html)
+        except Exception as e:
+            print(f"[ERROR] Reporte HTML: {e}")
             import traceback
             traceback.print_exc()
 

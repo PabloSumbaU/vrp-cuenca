@@ -71,10 +71,14 @@ python -X utf8 main.py --population 20 --generations 30 --check-accesibilidad
 | `--reparar` | `si` | `no` apaga la reparación ("recoger al pasar"); solo para experimentos: sin ella el costo es 50–60 % mayor |
 | `--check-accesibilidad` | no | Chequeo opcional |
 | `--export` | no | Mapas HTML, GeoPackage y JSON al final |
+| `--sin-reporte` | no | No generar el reporte HTML de resultados (`docs/19_reporte_rutas.md`) |
 
 La mejor solución se guarda cada 50 generaciones y al final en
-`resultados/mejor_solucion_seed<semilla>.json`, con el modo de aptitud y el desglose
-de costos. El reporte final empieza con el costo de la operación (camiones, km,
+`resultados/mejor_solucion_seed<semilla>.json`, con el modo de aptitud, el desglose
+de costos, los argumentos de la corrida y la mejor aptitud de cada generación. Al
+terminar se escribe `resultados/reporte_rutas_seed<semilla>.html`: mapa con el
+recorrido de cada camión, resumen, viajes y el modelo con sus fuentes
+(`docs/19_reporte_rutas.md`). El reporte final empieza con el costo de la operación (camiones, km,
 diésel, CO2 y USD por componente), en ambos modos de aptitud. En PowerShell 5, para que un
 archivo redirigido con `>` conserve los acentos, ejecutar antes
 `[Console]::OutputEncoding = [Text.Encoding]::UTF8`.
