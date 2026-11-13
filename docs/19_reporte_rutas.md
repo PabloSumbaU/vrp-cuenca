@@ -29,6 +29,14 @@ La reconstrucción calcula la demanda, la compactación y la matriz de distancia
 mismas paradas. Si no coinciden, avisa: hace falta el mismo
 `data/pois_osm.geojson` y la misma `--fusion-m` de la corrida.
 
+Para abrir un reporte ya generado sin volver a calcular: `--solo-servir`. Para tener
+dos reportes abiertos a la vez (modelo y equitativo), cada uno con su puerto:
+
+```powershell
+python -X utf8 src\reporte_rutas.py --plan resultados\mejor_solucion_seed42.json --solo-servir
+python -X utf8 src\reporte_rutas.py --plan resultados\mejor_solucion_equitativo_seed42.json --solo-servir --puerto 8001
+```
+
 `--servir` abre la página desde un servidor local (el fondo de OpenStreetMap no
 carga desde un archivo suelto). La clave de CARTO se pega en el panel del mapa y
 queda en el navegador, como en la página de la demanda.

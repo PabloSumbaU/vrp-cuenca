@@ -1314,17 +1314,24 @@ if __name__ == "__main__":
                     help="Archivo HTML (por defecto, junto al plan: reporte_rutas_...html)")
     ap.add_argument("--servir", action="store_true",
                     help="Abrir el reporte en el navegador desde un servidor local")
+    ap.add_argument("--solo-servir", action="store_true",
+                    help="No volver a calcular: solo abrir el reporte ya generado")
+    ap.add_argument("--puerto", type=int, default=8000,
+                    help="Puerto del servidor local (otro número para abrir dos reportes a la vez)")
     a = ap.parse_args()
-    with open(a.plan, encoding="utf-8") as f:
-        plan = json.load(f)
-    vrp, rutas, mapa = reconstruir(plan)
-    from src.compactacion import validar_cobertura
-    completa, faltantes = validar_cobertura(rutas, mapa, vrp.city_graph)
-    plan['cobertura'] = {'completa': completa, 'faltantes': len(faltantes), 'puntos': len(mapa)}
     salida = a.salida or os.path.join(os.path.dirname(a.plan) or ".",
                                       os.path.basename(a.plan).replace("mejor_solucion", "reporte_rutas")
                                       .replace(".json", ".html"))
-    generar(vrp, rutas, plan, salida)
-    if a.servir:
+    if not (a.solo_servir and os.path.exists(salida)):
+        if a.solo_servir:
+            print(f"  No existe {salida}: se genera ahora.")
+        with open(a.plan, encoding="utf-8") as f:
+            plan = json.load(f)
+        vrp, rutas, mapa = reconstruir(plan)
+        from src.compactacion import validar_cobertura
+        completa, faltantes = validar_cobertura(rutas, mapa, vrp.city_graph)
+        plan['cobertura'] = {'completa': completa, 'faltantes': len(faltantes), 'puntos': len(mapa)}
+        generar(vrp, rutas, plan, salida)
+    if a.servir or a.solo_servir:
         from src.presentacion import servir
-        servir(os.path.dirname(os.path.abspath(salida)), os.path.basename(salida))
+        servir(os.path.dirname(os.path.abspath(salida)), os.path.basename(salida), a.puerto)
