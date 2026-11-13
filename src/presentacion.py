@@ -1626,8 +1626,34 @@ def servir(carpeta, archivo="presentacion_demanda.html", puerto=8000):
     import functools
     import http.server
     import webbrowser
+    import socket
+
+    class Servidor(http.server.ThreadingHTTPServer):
+        # En Windows, SO_REUSEADDR deja que dos servidores tomen el mismo puerto y el
+        # navegador termina en el viejo (404). Se pide el puerto en exclusiva.
+        allow_reuse_address = False
+
+        def server_bind(self):
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            super().server_bind()
+
+    if not os.path.exists(os.path.join(carpeta, archivo)):
+        print(f"\n  [ERROR] No existe {os.path.join(carpeta, archivo)}: genere la página primero.")
+        return
     manejador = functools.partial(http.server.SimpleHTTPRequestHandler, directory=carpeta)
-    with http.server.ThreadingHTTPServer(("127.0.0.1", puerto), manejador) as srv:
+    srv = None
+    for p in range(puerto, puerto + 20):
+        try:
+            srv = Servidor(("127.0.0.1", p), manejador)
+            break
+        except OSError:
+            print(f"  El puerto {p} está ocupado (¿otra página abierta?); se prueba el {p + 1}.")
+    if srv is None:
+        print("  [ERROR] No hay puertos libres; cierre los otros servidores con Ctrl+C.")
+        return
+    puerto = p
+    with srv:
         url = f"http://127.0.0.1:{puerto}/{archivo}"
         print(f"\n  Abriendo {url}  (Ctrl+C para cerrar el servidor)")
         webbrowser.open(url)
