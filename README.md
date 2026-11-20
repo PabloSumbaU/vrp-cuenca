@@ -120,6 +120,7 @@ Hay siete scripts de prueba que corren sin conexión y sin el grafo común, con
 
 | Documento | Contenido |
 |---|---|
+| [docs/PLAN.md](docs/PLAN.md) | Plan de trabajo de la etapa actual, por hitos, con las decisiones tomadas |
 | [docs/01_grafo.md](docs/01_grafo.md) | Grafo de la zona urbana: cómo se genera, atributos, cifras, accesibilidad |
 | [docs/02_demanda.md](docs/02_demanda.md) | Modelo de demanda: población, esquinas, establecimientos, modos y fuentes |
 | [docs/03_compactacion.md](docs/03_compactacion.md) | De puntos con basura a paradas del camión; entrega dividida; cobertura |
