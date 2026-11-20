@@ -66,6 +66,9 @@ def parse_args():
     parser.add_argument("--reparar", choices=["si", "no"],
                          default="si" if CONFIG['REPARAR'] else "no",
                          help="Aplicar la reparación ('recoger al pasar') antes de evaluar")
+    parser.add_argument("--sin-mejora", type=int, default=0,
+                         help="Parar si pasan tantas generaciones sin mejorar la mejor solución "
+                              "(0 = correr todas las generaciones)")
     parser.add_argument("--carpeta", default="resultados",
                          help="Carpeta de los resultados (JSON y reporte HTML)")
     parser.add_argument("--export", action="store_true",
@@ -265,6 +268,7 @@ def main():
 
     # Mejor solución al final de cada generación: [gen, aptitud, camiones, km].
     historial = []
+    ultima_mejora = 0
 
     for gen in range(args.generations):
         scored = []
@@ -273,6 +277,8 @@ def main():
             fitness, routes, info = evaluate_chromosome(repaired, vrp, con_desglose=True)
             scored.append((fitness, repaired, routes))
             if fitness < best_fitness:
+                if fitness < best_fitness - 1e-9:
+                    ultima_mejora = gen
                 best_fitness = fitness
                 best_sol = routes
                 best_info = info
@@ -293,7 +299,8 @@ def main():
             new_pop.append(child)
         pop = new_pop
 
-        if (gen + 1) % CONFIG['CHECKPOINT_EVERY'] == 0 or gen == args.generations - 1:
+        parar = args.sin_mejora > 0 and gen - ultima_mejora >= args.sin_mejora
+        if (gen + 1) % CONFIG['CHECKPOINT_EVERY'] == 0 or gen == args.generations - 1 or parar:
             guardar_checkpoint(ruta_checkpoint, gen, best_fitness, best_sol, args,
                                desglose_mejor(), historial, (time.time() - t0) / 60,
                                toneladas=sum(dict_demandas.values()) / 1000)
@@ -303,6 +310,10 @@ def main():
             print(f"  Gen {gen:4d} | Aptitud: {best_fitness:,.2f} USD | "
                   f"Camiones: {best_info['camiones']} | Km: {best_info['km']:,.1f} | "
                   f"Eventos: {eventos_mejor()} | Transcurrido: {elapsed_min:.1f} min")
+        if parar:
+            print(f"  Se detiene en la generación {gen}: {args.sin_mejora} generaciones sin mejorar "
+                  f"(última mejora en la {ultima_mejora}).")
+            break
 
     # Reportes finales
     print("\n" + "=" * 60)

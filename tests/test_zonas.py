@@ -145,6 +145,15 @@ for _, z in Z.iterrows():
             json.dump({'camiones': rutas_n, 'fitness': costo, 'toneladas': 10.0,
                        'desglose': {'km': 100.0, 'costo_usd': costo}}, f)
 R = semana.resumir(tmp, 7, zonas=Z)
+# Una segunda semilla más barata en una zona y día: el resumen debe tomarla.
+with open(semana.ruta_resultado(tmp, 1, 'primero', 8), "w", encoding="utf-8") as f:
+    json.dump({'camiones': 3, 'fitness': 100.0, 'toneladas': 25.0,
+               'desglose': {'km': 50.0, 'costo_usd': 100.0}}, f)
+R2 = semana.resumir(tmp, [7, 8], zonas=Z)
+f1 = next(f for f in R2['filas'] if f['zona'] == 1 and f['dia'] == 'primero')
+check("con varias semillas toma la de menor costo; mínimo de rutas por capacidad",
+      f1['semilla'] == 8 and f1['n_semillas'] == 2 and f1['rutas_min'] == 3
+      and abs(R2['semana']['costo_usd'] - (esperado - 1500 + 100)) < 1e-6)
 check("costo de la semana = Σ (primero + 2 × otro)", R['completo'] and abs(R['semana']['costo_usd'] - esperado) < 1e-6,
       f"{R['semana']['costo_usd']:,.0f} USD")
 lun = next(d for d in R['por_dia'] if d['dia'] == 'L')
