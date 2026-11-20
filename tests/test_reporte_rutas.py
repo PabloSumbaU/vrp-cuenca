@@ -67,6 +67,17 @@ check("km totales iguales", dif_km < 1e-9, f"dif. máx. {dif_km:.2e} km")
 check("km por sección iguales", dif_sec < 1e-9, f"dif. máx. {dif_sec:.2e} km")
 check("horas de jornada iguales", dif_h < 1e-9, f"dif. máx. {dif_h:.2e} h")
 check("carga igual", dif_t < 1e-9, f"dif. máx. {dif_t:.2e} t")
+# Con otros valores de umbral y tiempo por kg, metrics.py debe seguir a CONFIG
+# (antes tenía 0.25 km y 0.122 s/kg escritos en el código).
+umbral0, seg0 = CONFIG['COLLECTING_THRESHOLD_KM'], CONFIG['SERVICE_SEC_PER_KG']
+CONFIG['COLLECTING_THRESHOLD_KM'], CONFIG['SERVICE_SEC_PER_KG'] = 0.6, 0.3
+dif_cfg = max(max(abs(rr.simular_camion(vrp, r)[0][-1][5] - calculate_detailed_route_metrics(vrp, r)['total_time']),
+                  abs(rr._cifras_camion(rr.simular_camion(vrp, r)[0])['recoleccion']
+                      - calculate_detailed_route_metrics(vrp, r)['dist_collecting']))
+              for r in rutas)
+CONFIG['COLLECTING_THRESHOLD_KM'], CONFIG['SERVICE_SEC_PER_KG'] = umbral0, seg0
+check("metrics.py usa el umbral y el tiempo por kg de CONFIG", dif_cfg < 1e-9,
+      f"dif. máx. {dif_cfg:.2e} con umbral 0.6 km y 0.3 s/kg")
 viajes = [v for r in rutas for v in rr.simular_camion(vrp, r)[2]]
 check("hay varios viajes por camión y ninguno pasa de la capacidad",
       len(viajes) > len(rutas) and all(v['kg'] <= CONFIG['MAX_CAPACITY'] * 1000 + 1e-6 for v in viajes),

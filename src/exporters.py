@@ -8,17 +8,15 @@ desplazamiento animado de camiones en el tiempo), exportar capas vectoriales a f
 
 """
 
-import math
 import folium
 import osmnx as ox
 import geopandas as gpd
-import networkx as nx
 from datetime import datetime, timedelta
 from folium.plugins import TimestampedGeoJson
 from shapely.geometry import LineString, Point
 
 from src.config import CONFIG, safe_hours_mins
-from src.metrics import calculate_route_metrics, calculate_detailed_route_metrics
+from src.metrics import calculate_route_metrics
 
 def densify_path(path_coords, step_meters=10):
     """
@@ -108,200 +106,6 @@ def get_route_projected_coords(G_projected, path_nodes):
         if last_node in G_projected.nodes:
             coords.append((G_projected.nodes[last_node]['x'], G_projected.nodes[last_node]['y']))
     return coords
-
-def export_initial_solution_to_html(vrp, routes, filename="solucion_inicial.html"):
-    """
-    Genera un mapa web interactivo en HTML de la solución base no optimizada.
-    Muestra los camiones asignados a sus zonas iniciales respectivas con marcadores de control.
-    """
-    print(f"\nGenerando mapa de SOLUCIÓN INICIAL: {filename}...")
-    
-    try:
-        G_latlon = ox.project_graph(vrp.city_graph, to_crs='epsg:4326')
-    except:
-        G_latlon = vrp.city_graph
-
-    def format_time(decimal_hours):
-        if decimal_hours == float('inf') or decimal_hours > 2400: return "N/A"
-        h = int(decimal_hours)
-        m = int(round((decimal_hours - h) * 60))
-        if m == 60: h += 1; m = 0
-        return f"{h}h {m:02d}m"
-
-    if vrp.garage in G_latlon.nodes:
-        gy, gx = G_latlon.nodes[vrp.garage]['y'], G_latlon.nodes[vrp.garage]['x']
-    else:
-        gy, gx = -2.9000, -79.0000 
-        
-    m = folium.Map(location=[gy, gx], zoom_start=15, tiles='CartoDB positron')
-    
-    colors = [
-        '#2196F3', '#F44336', '#4CAF50', '#FF9800', '#9C27B0', 
-        '#00BCD4', '#E91E63', '#3F51B5', '#FFC107', '#795548'
-    ]
-
-    folium.Marker(
-        [gy, gx], popup="<b>GARAGE (Inicio)</b>", 
-        icon=folium.Icon(color='green', icon='warehouse', prefix='fa')
-    ).add_to(m)
-    
-    if vrp.landfill in G_latlon.nodes:
-        ly, lx = G_latlon.nodes[vrp.landfill]['y'], G_latlon.nodes[vrp.landfill]['x']
-        folium.Marker(
-            [ly, lx], popup="<b>VERTEDERO (Fin/Descarga)</b>", 
-            icon=folium.Icon(color='black', icon='trash', prefix='fa')
-        ).add_to(m)
-
-    m.get_root().html.add_child(folium.Element("""
-        <style>
-            .leaflet-control-timecontrol { display: none; }
-            .leaflet-control-timecontrol:last-child { display: block; }
-        </style>
-    """))
-
-    base_time = datetime.now()
-    STEP_METERS = 30
-    TIME_INTERVAL_SEC = 1  
-    
-    table_rows = ""
-    total_fleet_dist = 0.0
-    total_fleet_load = 0.0
-    total_fleet_time = 0.0
-    
-    for i, route in enumerate(routes):
-        if not route: continue
-        color = colors[i % len(colors)]
-        
-        route_fg = folium.FeatureGroup(name=f"Camión {i+1}", show=True)
-        features_route = []
-        
-        r_dist, r_load, r_time = calculate_route_metrics(vrp, route)
-        route_total_load = sum(vrp.city_graph.nodes[node].get('demand', 0) 
-                               for node in route if node != vrp.landfill)
-        
-        total_fleet_dist += r_dist
-        total_fleet_load += route_total_load
-        total_fleet_time += r_time
-        
-        row_html = f"""
-        <tr style="border-bottom: 1px solid #ddd;">
-            <td style="padding: 8px;"><span style="color:{color}; font-weight:bold;">⬤ Camión {i+1}</span></td>
-            <td style="padding: 8px;">{route_total_load:.2f} t</td>
-            <td style="padding: 8px;">{r_dist:.2f} km</td>
-            <td style="padding: 8px;">{format_time(r_time)}</td>
-        </tr>
-        """
-        table_rows += row_html
-
-        
-        full_path_nodes = []
-        full_path_nodes.extend(vrp.get_path(vrp.garage, route[0]))
-        
-        for j in range(len(route)-1):
-            path_segment = vrp.get_path(route[j], route[j+1])
-            full_path_nodes.extend(path_segment[1:])
-        
-        if route[-1] != vrp.landfill:
-            full_path_nodes.extend(vrp.get_path(route[-1], vrp.landfill)[1:])
-        
-        raw_coords = get_route_latlon_coords(G_latlon, full_path_nodes)
-        
-        return_path = vrp.get_path(vrp.landfill, vrp.garage)
-        return_coords = get_route_latlon_coords(G_latlon, return_path)
-        folium.PolyLine(return_coords, color=color, weight=2, opacity=0.6, dash_array='5, 10', popup="Retorno a Garage").add_to(route_fg)
-        
-        raw_coords.extend(return_coords)
-        
-        smooth_coords = densify_path(raw_coords, step_meters=STEP_METERS)
-        
-        times_array = [base_time + timedelta(seconds=idx*TIME_INTERVAL_SEC) for idx in range(len(smooth_coords))]
-        
-        features_route.append({
-            'type': 'Feature',
-            'geometry': {
-                'type': 'LineString',
-                'coordinates': [[c[1], c[0]] for c in smooth_coords]
-            },
-            'properties': {
-                'times': [t.isoformat() for t in times_array],
-                'style': {'color': color, 'weight': 4, 'opacity': 0.8}
-            }
-        })
-            
-        if features_route:
-            tgj = TimestampedGeoJson(
-                {'type': 'FeatureCollection', 'features': features_route},
-                period=f'PT{TIME_INTERVAL_SEC}S',
-                transition_time=100,
-                auto_play=False,
-                loop=True,
-                max_speed=20,
-                loop_button=True,
-                time_slider_drag_update=True,
-                add_last_point=True
-            )
-            tgj.add_to(m)
-
-            m_id = m.get_name()
-            fg_id = route_fg.get_name()
-            tgj_id = tgj.get_name()
-
-            bind_script = f"""
-            <script>
-                {m_id}.on('overlayadd', function(e) {{
-                    if (e.name === "Camión {i+1}") {{
-                        {m_id}.addLayer({tgj_id});
-                    }}
-                }});
-                {m_id}.on('overlayremove', function(e) {{
-                    if (e.name === "Camión {i+1}") {{
-                        {m_id}.removeLayer({tgj_id});
-                    }}
-                }});
-            </script>
-            """
-            m.get_root().html.add_child(folium.Element(bind_script))
-
-        route_fg.add_to(m)
-
-    html_table = f"""
-    <div style="
-        position: fixed; top: 50px; left: 50px; width: 350px;
-        background-color: white; z-index:9999; border-radius: 8px; 
-        box-shadow: 0 0 15px rgba(0,0,0,0.2); font-family: 'Roboto', sans-serif; 
-        font-size: 13px; overflow: hidden;">
-        
-        <div style="background-color: #B71C1C; color: white; padding: 10px; text-align: center;">
-            <h4 style="margin: 0;">SOLUCIÓN INICIAL</h4>
-            <small>Estado Aleatorio (Sin Optimizar)</small>
-        </div>
-        
-        <table style="width: 100%; border-collapse: collapse;">
-            <thead>
-                <tr style="background-color: #f2f2f2; text-align: left;">
-                    <th style="padding: 8px;">Vehículo</th>
-                    <th style="padding: 8px;">Carga</th>
-                    <th style="padding: 8px;">Dist.</th>
-                    <th style="padding: 8px;">Tiempo</th>
-                </tr>
-            </thead>
-            <tbody>
-                {table_rows}
-                <tr style="background-color: #ffebee; font-weight: bold; border-top: 2px solid #ccc;">
-                    <td style="padding: 8px;">TOTAL</td>
-                    <td style="padding: 8px;">{total_fleet_load:.2f} t</td>
-                    <td style="padding: 8px;">{total_fleet_dist:.2f} km</td>
-                    <td style="padding: 8px;">{format_time(total_fleet_time)}</td>
-                </tr>
-            </tbody>
-        </table>
-    </div>
-    """
-    
-    m.get_root().html.add_child(folium.Element(html_table))
-    folium.LayerControl().add_to(m)
-    m.save(filename)
-    print(f"[OK] Mapa Inicial guardado: {filename}")
 
 def export_routes_to_html(vrp, routes, filename="rutas_optimizadas.html"):
     """
@@ -775,7 +579,7 @@ def export_routes_to_json(vrp, routes, filename="rutas_optimizadas.json"):
                 elif node == vrp.landfill:
                     speed = speed_full_to_landfill
                 else:
-                    if dist <= 0.25:
+                    if dist <= CONFIG['COLLECTING_THRESHOLD_KM']:
                         speed = speed_collecting
                     else:
                         speed = speed_full_to_landfill
@@ -788,7 +592,7 @@ def export_routes_to_json(vrp, routes, filename="rutas_optimizadas.json"):
                     demand = vrp.city_graph.nodes[node].get('demand', 0.0)
                     trip_load_kg += demand * 1000.0
                     trip_clients += 1
-                    service_time = (stop_time_sec + 0.122 * (demand * 1000.0)) / 3600.0
+                    service_time = (stop_time_sec + CONFIG['SERVICE_SEC_PER_KG'] * (demand * 1000.0)) / 3600.0
                     trip_time += service_time
                     
                 current_node = node

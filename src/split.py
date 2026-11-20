@@ -2,8 +2,9 @@
 src/split.py
 =============
 Partición óptima del cromosoma en camiones ("tour gigante + split", Prins 2004),
-adaptada a camiones con varios viajes al relleno por jornada. Fase 2, D.5
-(hallazgos H1 y H5 del informe). Metodología y validación: docs/17_split.md.
+adaptada a camiones con varios viajes al relleno por jornada (D.5; corrige H1 y
+H5, ver docs/04_algoritmo.md, sección 10). Metodología y validación:
+docs/04_algoritmo.md, sección 6.
 
 El cromosoma sigue siendo una permutación de todos los clientes (el cruce y las
 mutaciones no cambian). Lo que cambia es dónde se corta en camiones:
@@ -29,7 +30,7 @@ resultado nunca es peor (lo comprueba tests/test_split.py).
 Lo que el split NO optimiza: el lugar de las descargas dentro de la jornada (se
 descarga al llenarse). Optimizarlo también exige una programación dinámica anidada
 cuyo costo, a escala real, es del orden de 10^8 operaciones por evaluación (ver
-docs/17_split.md, sección 2.3).
+docs/04_algoritmo.md, sección 6.1).
 """
 
 import numpy as np

@@ -12,7 +12,7 @@ Reglas (heredadas del proyecto anterior):
      y a <= 80 m por la red EN AMBOS SENTIDOS se atienden en una sola parada.
 
 Cambios respecto a la v2 (migración fiel del código heredado). Detalle y
-justificación: docs/14_compactacion_v3.md.
+justificación: docs/03_compactacion.md.
   a. Velocidad (hallazgo H10): la v2 calculaba un Dijkstra completo por cada par de
      puntos de la misma calle para preguntar solo si la distancia era <= 80 m. La v3
      hace UNA búsqueda por punto acotada a 80 m. El resultado es idéntico.
@@ -193,7 +193,7 @@ def compactar(G, dict_demandas, umbral_lateral_m=80.0, exigir_destino_cliente=Tr
 
 
 # -----------------------------------------------------------------------
-# Compactación sobre las esquinas (docs/18_demanda_esquinas.md)
+# Compactación sobre las esquinas (docs/03_compactacion.md, sección 1)
 # -----------------------------------------------------------------------
 def compactar_esquinas(G, dict_demandas_esquinas, mapa_punto_a_esquina,
                        umbral_lateral_m=80.0, solo_un_sentido=False, verbose=True):

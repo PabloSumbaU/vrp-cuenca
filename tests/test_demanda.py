@@ -1,7 +1,7 @@
 r"""
 tests/test_demanda_chico.py
 ============================
-Prueba rápida del paso 3 (calcular_demanda) con un puñado de clientes, para iterar
+Prueba rápida del reparto heredado (calcular_demanda) con un puñado de clientes, para iterar
 rápido mientras se desarrolla/corrige, sin esperar la descarga de POIs de toda la
 ciudad.
 
@@ -19,7 +19,7 @@ Qué borrar cuando termines de probar:
     es el "disparador" rápido, no contiene lógica de negocio que luego haya que
     desmontar.
   - Este archivo de prueba lo puedes DEJAR en tests/ (sirve para la próxima vez que
-    cambies algo del paso 3 y quieras probar rápido de nuevo) o borrarlo si no lo
+    cambies algo del reparto heredado y quieras probar rápido de nuevo) o borrarlo si no lo
     quieres mantener -- a diferencia de los .graphml/.geojson generados, dejarlo no
     ensucia nada porque nunca se ejecuta solo, hay que correrlo a propósito.
 """

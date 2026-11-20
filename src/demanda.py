@@ -5,9 +5,9 @@ Modelo de demanda por población: asigna a cada punto de recolección (nodo
 `cliente` del grafo) los kg/día de basura que se recogen en él.
 
 Reemplaza al reparto heredado (src/pipeline_demanda.py, que se conserva para
-reproducir el programa anterior). Corrige el hallazgo H2 del informe de
-observaciones: meta total arbitraria, concentración del 81 % en 22 mercados y una
-demanda negativa. Metodología completa: docs/13_demanda_poblacion.md.
+reproducir el programa anterior). Corrige H2: meta total arbitraria, concentración
+del 81 % en 22 mercados y una demanda negativa. Metodología completa:
+docs/02_demanda.md.
 
 Resumen del modelo
 ------------------
@@ -26,7 +26,7 @@ Resumen del modelo
      'residual': el total no domiciliario se fija en recolección EMAC -
                 domiciliaria urbana - domiciliaria rural, y se reparte con los
                 pesos como proporciones.
-   Desde noviembre de 2026 (no_domiciliaria='fuentes', por defecto, docs/18): los
+   Con no_domiciliaria='fuentes' (por defecto): los
    grandes generadores (mercados, universidades, escuelas, hospitales, centros
    comerciales, supermercados) se excluyen porque la EMAC los atiende aparte, y las
    tasas de los demás salen de un estudio con fuente (Puno 2013). Las tasas
@@ -151,7 +151,7 @@ def _union(geoseries):
 
 
 def clasificar_poi_fuentes(row, area_m2):
-    """Tipo de establecimiento (versión con fuentes, docs/18), o None si no aplica.
+    """Tipo de establecimiento (versión con fuentes), o None si no aplica.
 
     Los grandes generadores (P.GRANDES_GENERADORES_EXCLUIDOS) se clasifican para
     poder contarlos y mostrarlos, pero no suman demanda.
@@ -196,7 +196,7 @@ def etiqueta_osm(row):
 
 def cargar_pois(limite_gdf, ruta=None, actualizar=False, verbose=True):
     """Establecimientos de OSM, guardados en un archivo para que todas las corridas
-    usen los mismos (TODO_MEJORAS, Bloque A: OSM cambia entre días y la demanda con
+    usen los mismos (OSM cambia entre días y la demanda con
     él). Si `ruta` existe y no se pide actualizar, se lee; si no, se descarga y se
     guarda. Con ruta=None se descarga sin guardar.
     """
@@ -236,8 +236,8 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
 
     reparto (solo con ubicacion='esquinas'):
         'modelo'     (por defecto): cada esquina recibe la basura de sus calles y de
-                     los locales de esas calles (docs/18, sección 2).
-        'equitativo' (propuesta del profesor, docs/18, sección 5): el total de la
+                     los locales de esas calles (docs/02_demanda.md, sección 3).
+        'equitativo' (docs/02_demanda.md, sección 7): el total de la
                      ciudad B (el mismo del modelo) se reparte entre parroquias solo por
                      población, B_p = B × P_p / P_u, sin tipos de local; luego B_p se
                      divide en partes iguales entre las esquinas de la parroquia.
@@ -246,16 +246,16 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
           Si es None, se descarga.
     dias_acumulados: días de generación que se recogen en una visita (1 = un día).
     no_domiciliaria:
-        'fuentes'  (por defecto, docs/18): se excluyen los grandes generadores
+        'fuentes'  (por defecto): se excluyen los grandes generadores
                    (servicio aparte de la EMAC) y se usan tasas con fuente.
-        'heredada' (docs/13): tasas heredadas; mercados y centros educativos
+        'heredada': tasas heredadas; mercados y centros educativos
                    entran con servicio diario.
     ubicacion:
-        'esquinas' (por defecto, docs/18): la basura de cada calle se reparte entre
+        'esquinas' (por defecto): la basura de cada calle se reparte entre
                    las dos esquinas que la limitan; los establecimientos, según su
                    posición en la calle. Las claves del resultado son esquinas, y
                    stats['mapa_punto'] dice qué esquina atiende cada punto original.
-        'puntos'   (docs/13): cada nodo cliente recibe la basura de la mitad de los
+        'puntos':   cada nodo cliente recibe la basura de la mitad de los
                    tramos que llegan a él; cada establecimiento va al nodo cliente
                    más cercano.
     """
@@ -294,7 +294,8 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
         dom = repartir_domiciliaria(red, G, kg_por_metro)
         destinos = sorted(red['receptores'], key=str)
     else:
-        # Misma fórmula (y mismo orden de operaciones) que la versión del 26 de octubre.
+        # Misma fórmula (y mismo orden de operaciones) que la versión anterior por puntos
+        # (lo comprueba tests/test_esquinas.py, prueba 6).
         dom = {n: pob[G.nodes[n][campo]] * P.GPC_URBANA_KG * L[n] / L_parr[G.nodes[n][campo]]
                for n in clientes}
         destinos = clientes
@@ -472,7 +473,7 @@ def calcular_demanda_poblacion(G, limite_gdf, pois=None, dias_acumulados=1.0,
 def imprimir_equitativo(s):
     eq = s['equitativo_por_parroquia']
     B = s['total_kg']
-    print("\n  REPARTO EQUITATIVO (docs/18, sección 5)")
+    print("\n  REPARTO EQUITATIVO (docs/02_demanda.md, sección 7)")
     print(f"  Total de la ciudad B = {B / 1000:,.1f} t/día (el mismo del modelo). Por parroquia:")
     print("  B_p = B × P_p / P_u (solo población)  |  cada esquina: B_A = B_p / Q_p")
     print(f"  {'Parroquia':<22}{'P_p (hab)':>11}{'B_p (kg)':>11}{'Q_p':>7}{'B_A (kg)':>10}")

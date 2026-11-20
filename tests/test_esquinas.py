@@ -4,7 +4,7 @@ tests/test_esquinas.py
 Validación, sin conexión y en segundos, de la basura en las esquinas
 (src/esquinas.py), la demanda con tasas con fuente y sin grandes generadores
 (src/demanda.py, no_domiciliaria='fuentes') y la compactación sobre esquinas
-(compactacion.compactar_esquinas). Detalle: docs/18_demanda_esquinas.md.
+(compactacion.compactar_esquinas). Detalle: docs/02_demanda.md y docs/03_compactacion.md.
 
     python -X utf8 tests\\test_esquinas.py
 """
@@ -201,7 +201,7 @@ dem2, st2 = calcular_demanda_poblacion(G, limite, pois=pois, dias_acumulados=2.0
 check("dos días acumulados duplican todo (ya no hay grandes generadores con servicio diario)",
       abs(st2['total_kg'] - 2 * st['total_kg']) < 2)
 
-print("\n6. El modo anterior reproduce la demanda del 26 de octubre")
+print("\n6. El modo anterior reproduce la demanda de la versión c8e3af4")
 try:
     viejo = subprocess.run(["git", "show", "c8e3af4:src/demanda.py"], capture_output=True,
                            text=True, check=True, encoding="utf-8").stdout

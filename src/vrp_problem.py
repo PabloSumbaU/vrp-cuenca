@@ -9,7 +9,7 @@ Diferencias respecto al original:
      calcularlos como efecto colateral de `import pipeline_compactación` dentro de
      __init__.
   2. Usa scipy (matrices numpy) en vez de diccionarios Python para la matriz de
-     distancias/caminos (hallazgo H7: el original podía requerir decenas de GB de
+     distancias/caminos (H7: el original podía requerir decenas de GB de
      RAM con miles de clientes).
 """
 
@@ -38,7 +38,7 @@ class VRPSystem:
         except nx.NetworkXNoPath:
             raise RuntimeError(
                 "Garage y Relleno no están conectados en el grafo recibido "
-                "(hallazgo H8 del informe: se aborta en vez de continuar en silencio)."
+                "(se aborta en vez de continuar en silencio)."
             )
 
         self.nodes_of_interest = self.customers + [garage, landfill]

@@ -6,12 +6,11 @@ Cliente->Vertedero) sobre la red DIRIGIDA (respeta sentido único). Un nodo sin 
 en algún sentido se excluye de la lista de clientes -- no se borra del grafo, solo se
 re-etiqueta 'no_accesible', para dejar rastro de qué se excluyó y por qué.
 
-El orden correcto es:
-  recorte (paso 1) -> ACCESIBILIDAD (este paso) -> demanda (paso 3) -> compactación (paso 4)
+Es opcional (main.py --check-accesibilidad): recorte.py conserva solo la componente
+fuertemente conexa, así que todo cliente tiene ida y vuelta por construcción.
 
-Diferencia respecto al original: el original hace esto en un bucle serial (4 llamadas
-a Dijkstra por cliente, una por una) aunque ya importaba ThreadPoolExecutor sin usarlo
-(hallazgo H5 del informe). Aquí sí se paraleliza.
+El código heredado lo hacía en un bucle serial aunque importaba ThreadPoolExecutor
+sin usarlo; aquí se paraleliza.
 """
 
 import networkx as nx
@@ -51,5 +50,6 @@ if __name__ == "__main__":
 
     G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
     G, excluidos = verificar_accesibilidad(G)
-    ox.save_graphml(G, CONFIG['GRAFO_ZONA_PATH'])  # sobreescribe con la etiqueta actualizada
-    print(f"Grafo actualizado y guardado (excluidos: {len(excluidos)})")
+    # Solo informa: el archivo del grafo no se modifica.
+    if excluidos:
+        print(f"Primeros excluidos: {excluidos[:10]}")
