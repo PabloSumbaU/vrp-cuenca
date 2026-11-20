@@ -30,6 +30,8 @@ No son parámetros del modelo, pero lo acotan y sirven para contrastar resultado
 | Recorrido de la flota urbana | 2,670 km/día (rural: 1,456) | [3] | A |
 | Personal de recolección | 190 trabajadores | [4] | B |
 | Jornada del trabajador | 8 h/día | [5] | B |
+| Turnos de personal | 06:00–14:30, 13:00–21:30 y 15:00–24:00; un viaje al relleno por turno | [14] | B |
+| Zona rural | La atiende un consorcio privado | [14] | B |
 | Pendientes de las vías | 2 % a 30 %; 97.5 % asfaltadas | [2], 3.1.1 | B |
 
 ## 2. Parámetros del modelo
@@ -47,9 +49,9 @@ No son parámetros del modelo, pero lo acotan y sirven para contrastar resultado
 
 | Parámetro | Hoy | Propuesto | Fuente | Conf. |
 |---|---|---|---|---|
-| `MAX_CAPACITY` | 12 t | **10 t** | [2], 3.3.2: caja de 15.29 m³ (20 yd³) como mínimo, densidad compactada de 0.595 t/m³ como mínimo (= 9.1 t) y carga útil del chasis de 10 t como mínimo. Con 19.11 m³ (25 yd³) y la misma densidad serían 11.4 t | B |
-| `MAX_TRUCKS` | 28 | 28 por día | [1]. Cada camión cubre dos ventanas (sección 3) | A |
-| Tripulación | 1 chofer + 3 | **1 chofer + 5** | [2], 3.3.2 (cabina para el chofer y 5 recolectores); 190 trabajadores / 28 camiones = 6.8 [4] | B |
+| `MAX_CAPACITY` | 12 t | **12 t** (sin cambio) | Entrevista [14]: nominal 14 t y cargas reales de hasta 12–12.5 t. Pliego [2], 3.3.2, para camiones nuevos: caja de 15.29 m³ (20 yd³) como mínimo, densidad compactada de 0.595 t/m³ como mínimo (= 9.1 t) y carga útil del chasis de 10 t como mínimo. Con 19.11 m³ (25 yd³) y la misma densidad serían 11.4 t | B |
+| `MAX_TRUCKS` | 28 | 28 por ventana | [1]. Un camión cubre hasta dos ventanas al día, cada una con su tripulación (sección 3) | A |
+| Tripulación | 1 chofer + 3 | **1 chofer + 4** | Entrevista [14]. La cabina del pliego [2] admite 1 + 5 | B |
 
 ### 2.3 Velocidades
 
@@ -67,7 +69,7 @@ No son parámetros del modelo, pero lo acotan y sirven para contrastar resultado
 | Parámetro | Hoy | Propuesto | Fuente | Conf. |
 |---|---|---|---|---|
 | `STOP_TIME_SEC` + `SERVICE_SEC_PER_KG` | 10 s + 0.122 s/kg | **0 + 0** (decisión D6) | Si la velocidad de 3.8 km/h es la de recolección medida con las paradas incluidas, sumar tiempo de servicio las cuenta dos veces | C |
-| `MAX_SHIFT_TIME` | 8 h (una jornada) | **12 h** de vehículo, con **8 h de recolección** como máximo (dos ventanas de 4 h) | [2], 3.1.1; [1] | B |
+| `MAX_SHIFT_TIME` | 8 h (una jornada) | **8 h por ruta** (un turno de personal), con **4 h de recolección** como máximo | Jornada del trabajador [5], [14]; ventanas de 4 h [1] | B |
 | Tiempo en el relleno (pesaje, espera y descarga) | No existe | **20 min por viaje**, parámetro nuevo `LANDFILL_TIME_H` | Medido en rellenos de EE. UU.: 14–22 min [13]. Tchobanoglous da 6 min solo para descargar [8]. En Pichacay se pesa al entrar y al salir y se sube a la celda; con 28 camiones puede haber cola | C |
 | Tiempo improductivo (inspección, salida, lavado diario, pausas) | No existe | **15 % de la jornada**, parámetro nuevo `OFF_ROUTE_FRACTION` | Factor fuera de ruta típico de 15 % [8]; la EMAC lava la flota a diario en la planta [1] | B |
 
@@ -76,7 +78,7 @@ No son parámetros del modelo, pero lo acotan y sirven para contrastar resultado
 | Parámetro | Hoy | Propuesto | Fuente | Conf. |
 |---|---|---|---|---|
 | `FUEL_PRICE_PER_GALLON` | 3.063 USD | 3.063 USD | Decreto 531 ([05_costos.md](05_costos.md)). Revisar cada mes | A |
-| `KM_PER_GALLON` | 4.5 km/gal | **3.5 km/gal** | 1.9–2.4 mi/gal (3.1–3.9 km/gal) medidos en recolectores [05_costos.md, fuente 2]; Cuenca está a 2,500 m con pendientes de hasta 30 % [2] | C |
+| `KM_PER_GALLON` | 4.5 km/gal | **2.5 km/gal** | Entrevista [14]: 35–60 gal/día para 95–120 km/día [2][3] = 1.6–3.4 km/gal. En EE. UU. se midieron 3.1–3.9 km/gal [05_costos.md, fuente 2] | B |
 | `MAINTENANCE_USD_PER_KM` | 0.282 | 0.282 | ATRI 2026 ([05_costos.md](05_costos.md)) | C |
 | `SALARY_DRIVER` | 801 USD/mes | **722.44 USD/mes** | Salario mínimo sectorial de chofer de camiones pesados, C1 [9], que sigue vigente en 2026 [10] | B |
 | `SALARY_COLLECTOR` | 665 USD/mes | **482 USD/mes** | Salario básico unificado 2026 (piso legal) ([05_costos.md](05_costos.md)) | B |
@@ -87,19 +89,21 @@ más. Sus remuneraciones (LOTAIP) no se pudieron consultar.
 
 ## 3. Turnos (decisión D5)
 
-- **Lo que hay:**
-  - el vehículo trabaja hasta 12 h al día, con 8 h de recolección
-    "continuas o discontinuas" [2];
-  - las ventanas de recolección son de 4 h [1];
-  - el trabajador hace 8 h [5];
-  - hay 190 trabajadores, unos 6.8 por camión [4].
-- **Lectura propuesta:**
-  - cada camión cubre **dos ventanas de 4 h al día** (por ejemplo, 08–12 y 13–17, o
-    15–19 y 20–24), con los viajes al relleno dentro de las 12 h;
-  - el límite de 28 es por día;
-  - una tripulación de 6 por camión explica los 190 trabajadores sin un segundo turno
-    de personal.
-- **Alternativa para la sensibilidad (Hito 6):** una sola ventana por camión y día.
+- **Entrevista [14]:**
+  - hay tres turnos de personal de 8 h;
+  - el camión pasa de un turno al siguiente;
+  - cada chofer descarga en el relleno el camión que dejó lleno el turno anterior,
+    recolecta en su sector y lo deja lleno.
+- **Modelo:**
+  - una **ruta** es una tripulación en un turno: una ventana de 4 h y un viaje al
+    relleno;
+  - un camión hace hasta 2 rutas al día;
+  - hay como máximo 28 rutas por ventana;
+  - la tripulación se paga por ruta.
+- **Orden de los tramos:** la ruta del modelo (garaje → zona → relleno → garaje)
+  recorre los mismos tramos que la real.
+- **Personal:** 190 trabajadores [4] / 5 = 38 tripulaciones por día.
+- **Alternativa para la sensibilidad (Hito 6):** una sola ventana por camión.
 
 ## 4. Decisiones (todas aceptadas)
 
@@ -108,9 +112,10 @@ La alternativa queda para el análisis de sensibilidad (Hito 6).
 | # | Decisión | Decidido | Alternativa |
 |---|---|---|---|
 | D6 | ¿Los 3.8 km/h incluyen las paradas? | Sí: tiempo de servicio 0. La tesis de 2016 no se pudo leer completa | Mantener 10 s + 0.122 s/kg además de los 3.8 km/h (más conservador) |
-| D7 | Capacidad | 10 t | 9.1 t (caja mínima) o 11.4 t (25 yd³) |
-| D8 | Tripulación y salarios | 1 + 5, con pisos legales | 1 + 3 con los salarios heredados |
+| D7 | Capacidad | 12 t (cambió con D10) | 10 t (pliego) o 14 t (nominal) |
+| D8 | Tripulación y salarios | 1 + 4 (cambió con D10), con pisos legales | 1 + 5; salarios heredados |
 | D9 | Tiempos nuevos | Agregarlos: relleno 20 min por viaje y 15 % improductivo | Relleno 15 o 30 min; sin tiempo improductivo |
+| D10 | Entrevista al chofer [14] | Por confirmar: capacidad 12 t, tripulación 1 + 4, ruta = un turno de 8 h con una ventana, 2.5 km/gal | Los valores anteriores (10 t, 1 + 5, 12 h por camión, 3.5 km/gal) |
 
 ## 5. Cifras para contrastar los resultados
 
@@ -119,6 +124,8 @@ La alternativa queda para el análisis de sensibilidad (Hito 6).
 | km por camión y día | ~120 km (de diseño); 2,670 / 28 = 95 km en 2019 | [2], [3] |
 | Toneladas por turno de 8 h, carga posterior | 14–20 t (Quito) | [11] |
 | Productividad puerta a puerta con 3 recolectores | 2.3–2.6 t/h de recolección | [12] |
+| Carga por ruta | 12–12.5 t lunes y martes; 6–8 t de miércoles a sábado | [14] |
+| km de recolección por ruta | 4–10 km | [14] |
 
 ## Fuentes
 
@@ -152,3 +159,5 @@ La alternativa queda para el análisis de sensibilidad (Hito 6).
     <https://openjicareport.jica.go.jp/pdf/171025_03.pdf>.
 13. M. K. Jaunich et al., "Characterization of municipal solid waste collection
     operations", *Resources, Conservation and Recycling* 114 (2016) 92–102.
+14. Entrevista a un chofer de la EMAC (cuestionario de un grupo anterior del curso,
+    sin fecha, un solo informante).
