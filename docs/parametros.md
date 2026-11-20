@@ -1,0 +1,150 @@
+# Parámetros del modelo y sus fuentes
+
+Cada parámetro del modelo con su valor, unidad, fuente y confianza. Lo que se cambie
+en `src/config.py` tiene que coincidir con esta tabla y llevar la fuente en un
+comentario.
+
+**Confianza:**
+- **A**: dato oficial o medido en Cuenca;
+- **B**: dato de Cuenca indirecto (especificación, estudio con datos de la EMAC) o
+  valor de manual técnico;
+- **C**: referencia de otro lugar o heredado sin fuente.
+
+La columna **Propuesto** es la propuesta para decidir (sección 4); `config.py` no
+se cambia hasta que se decida.
+
+## 1. Operación de la EMAC (datos de contexto)
+
+No son parámetros del modelo, pero lo acotan y sirven para contrastar resultados.
+
+| Dato | Valor | Fuente | Conf. |
+|---|---|---|---|
+| Frecuencias del área consolidada | LMV o MJS; Centro Histórico LMV de 20:00 a 24:00 | [1] | A |
+| Ventanas de recolección | 08–12, 13–17, 15–19 o 20–24 (4 h) | [1] | A |
+| Flota de carga posterior | 28 recolectores (de 43 unidades) | [1] | A |
+| Garaje | Planta de Operaciones, Parque Industrial, Av. del Toril | [1], [2] (IAO 14.7) | A |
+| Disposición final | Relleno Sanitario de Pichacay | [1] | A |
+| Jornada del vehículo | Hasta 12 h/día: 8 h de recolección "continuas o discontinuas" + 4 h de traslado al relleno | [2], sección VII, 3.1.1 | B |
+| Días de operación del vehículo | 26 días/mes | [2], 3.1.1 | B |
+| Recorrido por vehículo | ~120 km/día | [2], 3.1.1 | B |
+| Recorrido de la flota urbana | 2,670 km/día (rural: 1,456) | [3] | A |
+| Personal de recolección | 190 trabajadores | [4] | B |
+| Jornada del trabajador | 8 h/día | [5] | B |
+| Pendientes de las vías | 2 % a 30 %; 97.5 % asfaltadas | [2], 3.1.1 | B |
+
+## 2. Parámetros del modelo
+
+### 2.1 Demanda (decididos en el Hito 1)
+
+| Parámetro | Valor | Fuente | Conf. |
+|---|---|---|---|
+| GPC urbana | 0.566 kg/hab/día | [1] (base 2023) | A |
+| Población urbana | 361,476 hab (596,101 × 0.6064) | INEC, Censo 2022 ([02_demanda.md](02_demanda.md)) | A |
+| *B* (basura generada por día) | 204.6 t/día | Población × GPC | A |
+| Días acumulados | 3 el primer día de la semana (L o M), 2 los demás | Frecuencias de [1] | A |
+
+### 2.2 Vehículo
+
+| Parámetro | Hoy | Propuesto | Fuente | Conf. |
+|---|---|---|---|---|
+| `MAX_CAPACITY` | 12 t | **10 t** | [2], 3.3.2: caja de 15.29 m³ (20 yd³) como mínimo, densidad compactada de 0.595 t/m³ como mínimo (= 9.1 t) y carga útil del chasis de 10 t como mínimo. Con 19.11 m³ (25 yd³) y la misma densidad serían 11.4 t | B |
+| `MAX_TRUCKS` | 28 | 28 por día | [1]. Cada camión cubre dos ventanas (sección 3) | A |
+| Tripulación | 1 chofer + 3 | **1 chofer + 5** | [2], 3.3.2 (cabina para el chofer y 5 recolectores); 190 trabajadores / 28 camiones = 6.8 [4] | B |
+
+### 2.3 Velocidades
+
+| Parámetro | Hoy | Propuesto | Fuente | Conf. |
+|---|---|---|---|---|
+| `SPEED_COLLECTING` | 10 km/h | **3.8 km/h** | Requisito del curso. Estudio de 2016 con la EMAC: 2.93–5.13 km/h en cuatro sectores, promedio 3.88 [6] | A |
+| `SPEED_EMPTY_TO_ZONE` (garaje o relleno → zona) | 50 km/h | **13.9 km/h** | GPS de la EMAC, fase f1 (planta → sector) [7] | B |
+| `SPEED_FULL_TO_LANDFILL` (zona → relleno) | 40 km/h | **20.4 km/h** | GPS de la EMAC, fase f3 (sector → planta) [7] | B |
+| `SPEED_RETURN_EMPTY` (relleno → garaje) | 50 km/h | **20.4 km/h** | Sin dato. Mismo corredor que f3 | C |
+| Traslado dentro de la zona (> 250 m entre clientes) | usa `SPEED_FULL_TO_LANDFILL` | **13.9 km/h**, parámetro nuevo `SPEED_DEADHEAD` | Tráfico urbano como f1 [7] | C |
+| `COLLECTING_THRESHOLD_KM` | 0.25 km | 0.25 km | Sin cambio. Revisar en el Hito 6 qué parte de los km cae de cada lado del umbral | C |
+
+### 2.4 Tiempos
+
+| Parámetro | Hoy | Propuesto | Fuente | Conf. |
+|---|---|---|---|---|
+| `STOP_TIME_SEC` + `SERVICE_SEC_PER_KG` | 10 s + 0.122 s/kg | **0 + 0** (decisión D6) | Si la velocidad de 3.8 km/h es la de recolección medida con las paradas incluidas, sumar tiempo de servicio las cuenta dos veces | C |
+| `MAX_SHIFT_TIME` | 8 h (una jornada) | **12 h** de vehículo, con **8 h de recolección** como máximo (dos ventanas de 4 h) | [2], 3.1.1; [1] | B |
+| Tiempo en el relleno (pesaje, espera y descarga) | No existe | **0.10 h (6 min) por viaje**, parámetro nuevo `LANDFILL_TIME_H` | Valor típico de tiempo en el sitio para recolectores compactadores [8] | C |
+| Tiempo improductivo (inspección, salida, lavado diario, pausas) | No existe | **15 % de la jornada**, parámetro nuevo `OFF_ROUTE_FRACTION` | Factor fuera de ruta típico de 15 % [8]; la EMAC lava la flota a diario en la planta [1] | B |
+
+### 2.5 Costos
+
+| Parámetro | Hoy | Propuesto | Fuente | Conf. |
+|---|---|---|---|---|
+| `FUEL_PRICE_PER_GALLON` | 3.063 USD | 3.063 USD | Decreto 531 ([05_costos.md](05_costos.md)). Revisar cada mes | A |
+| `KM_PER_GALLON` | 4.5 km/gal | **3.5 km/gal** | 1.9–2.4 mi/gal (3.1–3.9 km/gal) medidos en recolectores [05_costos.md, fuente 2]; Cuenca está a 2,500 m con pendientes de hasta 30 % [2] | C |
+| `MAINTENANCE_USD_PER_KM` | 0.282 | 0.282 | ATRI 2026 ([05_costos.md](05_costos.md)) | C |
+| `SALARY_DRIVER` | 801 USD/mes | **722.44 USD/mes** | Salario mínimo sectorial de chofer de camiones pesados, C1 [9], que sigue vigente en 2026 [10] | B |
+| `SALARY_COLLECTOR` | 665 USD/mes | **482 USD/mes** | Salario básico unificado 2026 (piso legal) ([05_costos.md](05_costos.md)) | B |
+| Cargas del empleador, décimo cuarto, días laborables | sin cambio | sin cambio | Código del Trabajo e IESS ([05_costos.md](05_costos.md)) | A |
+
+Los salarios propuestos son pisos legales: la EMAC, como empresa pública, puede pagar
+más. Sus remuneraciones (LOTAIP) no se pudieron consultar.
+
+## 3. Turnos (decisión D5)
+
+- **Lo que hay:**
+  - el vehículo trabaja hasta 12 h al día, con 8 h de recolección
+    "continuas o discontinuas" [2];
+  - las ventanas de recolección son de 4 h [1];
+  - el trabajador hace 8 h [5];
+  - hay 190 trabajadores, unos 6.8 por camión [4].
+- **Lectura propuesta:**
+  - cada camión cubre **dos ventanas de 4 h al día** (por ejemplo, 08–12 y 13–17, o
+    15–19 y 20–24), con los viajes al relleno dentro de las 12 h;
+  - el límite de 28 es por día;
+  - una tripulación de 6 por camión explica los 190 trabajadores sin un segundo turno
+    de personal.
+- **Alternativa para la sensibilidad (Hito 6):** una sola ventana por camión y día.
+
+## 4. Decisiones pendientes
+
+| # | Decisión | Propuesta | Alternativa |
+|---|---|---|---|
+| D6 | ¿Los 3.8 km/h incluyen las paradas? | Sí: tiempo de servicio 0. La tesis de 2016 no se pudo leer completa | Mantener 10 s + 0.122 s/kg además de los 3.8 km/h (más conservador) |
+| D7 | Capacidad | 10 t | 9.1 t (caja mínima) o 11.4 t (25 yd³) |
+| D8 | Tripulación y salarios | 1 + 5, con pisos legales | 1 + 3 con los salarios heredados |
+| D9 | Tiempos nuevos (relleno 6 min, 15 % improductivo) | Agregarlos | Dejarlos para la sensibilidad |
+
+## 5. Cifras para contrastar los resultados
+
+| Indicador | Referencia | Fuente |
+|---|---|---|
+| km por camión y día | ~120 km (de diseño); 2,670 / 28 = 95 km en 2019 | [2], [3] |
+| Toneladas por turno de 8 h, carga posterior | 14–20 t (Quito) | [11] |
+| Productividad puerta a puerta con 3 recolectores | 2.3–2.6 t/h de recolección | [12] |
+
+## Fuentes
+
+1. EMAC EP, *Recolección de desechos y residuos sólidos*,
+   <https://emac.gob.ec/servicio-de-recoleccion-de-desechos-y-residuos-solidos/>.
+2. EMAC EP, *Documento de licitación LPB-EMAC-AFD-001-2026, Renovación de parte de la
+   flota vehicular*, 28 de enero de 2026, sección VII (especificaciones técnicas),
+   <https://emac.gob.ec/wp-content/uploads/2026/01/Documento-de-Licitacion-Pliego-enero-28-2026-signed.pdf>.
+3. EMAC EP, *Informe de rendición de cuentas 2019*.
+4. El Mercurio (Cuenca), agosto de 2025: la EMAC tiene 190 trabajadores en
+   recolección.
+5. El Mercurio (Cuenca), octubre de 2025: declaraciones de la gerencia (jornada de
+   8 h).
+6. *Análisis de rutas de recolección de residuos sólidos domiciliarios en el cantón
+   Cuenca* (2016, con datos de la EMAC). Solo se pudo consultar el resumen.
+7. P. I. Orellana Capelo, *Localización de una estación de transferencia de residuos
+   sólidos para el cantón Cuenca*, Universidad de Cuenca, 2022 (GPS de la EMAC de
+   julio de 2020 a junio de 2021).
+8. G. Tchobanoglous, H. Theisen y S. Vigil, *Integrated Solid Waste Management*,
+   McGraw-Hill, 1993, cap. 8 (sistemas de contenedor fijo: tiempo en el sitio y
+   factor fuera de ruta).
+9. WageIndicator, *Salario mínimo: choferes y conductores* (tabla del Ministerio del
+   Trabajo, vigente desde el 1 de enero de 2025),
+   <https://wageindicator.org/es-ec/trabajo-en-ecuador/salario-minimo/5184-transporte-almacenamiento-y-logistica/5185-choferes-conductores>.
+10. El Diario, *Salarios mínimos sectoriales en Ecuador 2026*, 7 de febrero de 2026:
+    se mantienen los de 2025 salvo los inferiores al SBU.
+11. EMASEO EP, términos de referencia de flota (2018): rutas de 14–20 t por turno de
+    8 h en carga posterior,
+    <https://planv.com.ec/wp-content/uploads/2018/11/terminosdereferenciaemaseo.pdf>.
+12. JICA, *Manual para el mejoramiento del servicio de recolección*,
+    <https://openjicareport.jica.go.jp/pdf/171025_03.pdf>.

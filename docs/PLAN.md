@@ -61,7 +61,7 @@ alternativas.
 | 0 | Decisiones iniciales | Hecho |
 | 1 | Dejar solo el reparto equitativo y quitar el código heredado | Hecho |
 | 2 | Una sola simulación del camión | Hecho |
-| 3 | Parámetros con fuentes (`docs/parametros.md`) | Siguiente |
+| 3 | Parámetros con fuentes (`docs/parametros.md`) | En revisión: faltan las decisiones D6–D9 |
 | 4 | Modelo de la operación real: zonas, días y turnos | Pendiente |
 | 5 | Rendimiento (solo si hace falta) | Pendiente |
 | 6 | Corridas, resultados y sensibilidad | Pendiente |
@@ -131,67 +131,21 @@ Hoy las reglas de tiempo y distancia están repetidas en la reparación, el spli
 - [x] **Verificación:** la corrida de humo da las mismas rutas, el mismo historial,
   el mismo desglose y la misma salida de consola que antes del cambio.
 
-### Hito 3. Parámetros con fuentes
+### Hito 3. Parámetros con fuentes — en revisión
 
-Se revisa cada parámetro y se escribe `docs/parametros.md`: valor, unidad, fuente y
-confianza.
+Cada parámetro está en [parametros.md](parametros.md) con valor, unidad, fuente y
+confianza, y con la propuesta de cambio.
 
-| Parámetro | Hoy | Qué hay que resolver |
-|---|---|---|
-| Velocidad de recolección | 10 km/h (entre paradas a ≤ 250 m) | 3.8 km/h. El estudio de 2016 da 3.88 km/h de promedio en cuatro sectores. Hay que leer si ese promedio incluye las paradas: si las incluye, sumar tiempo de servicio aparte las cuenta dos veces |
-| Velocidad garaje → zona | 50 km/h | ~13.9 km/h (f1, GPS de la EMAC, tesis de 2022). Varía mucho entre zonas |
-| Velocidad zona → relleno | 40 km/h | ~20.4 km/h (f3). Hay que confirmar si el destino es el relleno o la planta |
-| Velocidad relleno → garaje | 50 km/h | Sin dato todavía |
-| Umbral de recolección | 250 m | Revisar si sigue teniendo sentido con las velocidades nuevas |
-| Tiempo por parada | 10 s + 0.122 s/kg | Buscar fuente |
-| Duración del turno | 8 h | Ventanas de 4 h de la EMAC; ¿uno o dos turnos por camión? |
-| Tiempo de descarga en el relleno | No existe | Parámetro nuevo |
-| Tiempos fijos (salida, lavado, inspección) | No existen | Parámetros nuevos; la EMAC lava la flota a diario en la planta |
-| Capacidad | 12 t | 19.11 m³ × densidad compactada con fuente |
-| Flota | 28 por día | 28 recolectores de carga posterior; ¿por turno o por día? |
-| GPC | 0.566 (Hito 1) | Hecho |
-| Costos (diésel, mantenimiento, salarios, rendimiento) | Con fuente parcial | Revisar con los cambios |
-| Parámetros del algoritmo genético | Heredados | No son datos del problema; se documentan, pero no entran en la propuesta común |
-
-### Hito 4. Modelo de la operación real
-
-- **Zonas:**
-  - las dos frecuencias, lunes-miércoles-viernes y martes-jueves-sábado, como
-    grupos de parroquias balanceados por carga;
-  - el Centro Histórico, lunes-miércoles-viernes de 20:00 a 24:00. Hay que definir
-    su límite.
-- **Basura por día:** cada visita recoge los días acumulados desde la anterior.
-  Son 3 días el lunes y el martes (incluyen el domingo) y 2 días los demás.
-- **Turnos:** ventanas de 4 h (08–12, 13–17, 15–19, 20–24), asignadas a las zonas.
-- **Código:**
-  - `main.py` corre una zona en un día y un turno;
-  - un script corre la semana y suma los resultados;
-  - una página nueva muestra las zonas, la demanda por día y las rutas.
-- **Resultado:** camiones por día y por turno, comparados con los 28 disponibles.
-  El lunes y el martes definen la flota necesaria.
-- **Alternativas:** por lo menos dos agrupaciones de parroquias.
-
-### Hito 5. Rendimiento (si hace falta)
-
-Ahora habrá varias corridas por semana. Si son lentas: caché de la élite, vecino
-más cercano vectorizado y vecinos precalculados ([08_pendientes.md](08_pendientes.md)).
-
-### Hito 6. Corridas y resultados
-
-- Corridas de la semana con cada agrupación de zonas.
-- Sensibilidad a lo menos seguro: velocidad de recolección, capacidad, duración y
-  número de turnos.
-- Se registran las cifras de referencia en la documentación.
-
-### Hito 7. Propuesta común
-
-- `docs/propuesta_parametros_comunes.md`:
-  - cada parámetro con su valor y su fuente;
-  - el escenario (zonas, días, turnos);
-  - la definición de "camión" y las métricas que reporta cada grupo.
-- **Paquete de datos:** la demanda por esquina (CSV) y las zonas (GeoJSON), para
-  que todos usen exactamente la misma basura.
-- Se envía con los resultados del Hito 6.
+- [x] Investigación de fuentes. La más útil es el pliego de la licitación de flota
+  de la EMAC (enero de 2026), con la capacidad, la tripulación y la jornada del
+  vehículo.
+- [x] `docs/parametros.md`.
+- [ ] Decidir D6–D9 (sección 4 de `parametros.md`).
+- [ ] Pasar lo decidido a `src/config.py` y a las pruebas. Los parámetros nuevos
+  (tiempo en el relleno, tiempo improductivo, velocidad de traslado en la zona)
+  entran en `src/simulacion.py` y en el split.
+- [ ] Corrida de comparación en local con los parámetros nuevos (una zona y un día
+  todavía no existen: se corre la ciudad entera como en la línea base).
 
 ### Después de esta etapa
 
@@ -229,10 +183,10 @@ Estudios de velocidad que hay que revisar en el Hito 3:
 
 | Pregunta | Dónde se resuelve |
 |---|---|
-| ¿Un camión hace uno o dos turnos de 4 h por día? ¿El límite de 28 es por turno o por día? | Hito 3; si no hay dato, se modelan los dos casos |
+| ¿Un camión hace uno o dos turnos de 4 h por día? ¿El límite de 28 es por turno o por día? | Propuesta: dos ventanas por camión y 28 por día ([parametros.md](parametros.md), sección 3). Una ventana queda para la sensibilidad |
 | ¿Cómo se agrupan las parroquias en las dos frecuencias? | Hito 4, con alternativas |
 | ¿Qué límite tiene el Centro Histórico (qué parroquias o qué polígono)? | Hito 4; buscar la capa del GAD |
-| ¿Los 3.88 km/h incluyen las paradas? | Hito 3 |
+| ¿Los 3.88 km/h incluyen las paradas? | Decisión D6 ([parametros.md](parametros.md)); la tesis de 2016 no se pudo leer completa |
 
 ## 6. Registro de avance
 
@@ -264,3 +218,12 @@ Estudios de velocidad que hay que revisar en el Hito 3:
   - Se corrigió un error heredado de `--export`: el área de recolección trataba las
     coordenadas en grados como si fueran metros.
   - No cambia ningún resultado: no hace falta volver a correr en local.
+- **Hito 3:** en revisión.
+  - `docs/parametros.md` con todos los parámetros, fuentes y propuestas.
+  - Hallazgos principales:
+    - pliego de la EMAC: caja de 15.29 m³ y 0.595 t/m³ como mínimo, carga útil de
+      10 t, cabina para 1 + 5, vehículo hasta 12 h al día con 8 h de recolección,
+      unos 120 km al día;
+    - en 2019 la flota urbana recorría 2,670 km al día.
+  - Sin datos públicos: tiempo de descarga en Pichacay, rendimiento y salarios de la
+    EMAC. Se usan referencias de manual o pisos legales.
