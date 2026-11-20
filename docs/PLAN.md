@@ -62,7 +62,7 @@ alternativas.
 | 1 | Dejar solo el reparto equitativo y quitar el código heredado | Hecho |
 | 2 | Una sola simulación del camión | Hecho |
 | 3 | Parámetros con fuentes (`docs/parametros.md`) | Código listo; falta la corrida de comparación |
-| 4 | Modelo de la operación real: zonas, días y turnos | Diseño acordado; falta el código |
+| 4 | Modelo de la operación real: zonas, días y turnos | Código listo; faltan las 16 corridas en local |
 | 5 | Rendimiento (solo si hace falta) | Pendiente |
 | 6 | Corridas, resultados y sensibilidad | Pendiente |
 | 7 | Propuesta de parámetros y datos comunes | Pendiente |
@@ -80,12 +80,11 @@ alternativas.
   programa heredado: su demanda, la demanda por puntos, la aptitud heredada, la
   decodificación heredada y la reparación heredada. El código original y su informe
   se conservan fuera del repositorio.
-- **D4. Zonas por parroquias.** La EMAC no publica qué barrios van en cada
-  frecuencia. Se agrupan parroquias, y la agrupación se presenta como propuesta,
-  probando alternativas.
-- **D5. Turnos.** No se sabe si un camión hace uno o dos turnos de 4 h por día. Se
-  busca en fuentes no oficiales (Hito 3); si no aparece, se modela como parámetro y
-  se corren los dos casos.
+- **D4. Zonas.** Al principio se pensó agrupar parroquias, porque no se conocía la
+  asignación de barrios. Después apareció el mapa público de zonas de la EMAC, y es
+  el que se usa (Hito 4). La agrupación por parroquias queda como alternativa.
+- **D5. Turnos.** Resuelto en el Hito 3: una ruta es una tripulación en un turno,
+  con una ventana de 4 h; un camión hace hasta 2 rutas al día.
 
 ### Hito 1. Dejar solo el reparto equitativo — hecho
 
@@ -154,7 +153,7 @@ confianza, y con la propuesta de cambio.
 - [ ] Corrida de comparación en local con los parámetros nuevos (una zona y un día
   todavía no existen: se corre la ciudad entera como en la línea base).
 
-### Hito 4. Zonas, días y turnos — diseño acordado
+### Hito 4. Zonas, días y turnos — código listo
 
 El diseño está en [propuesta_zonas.md](propuesta_zonas.md), que también se comparte con
 los demás grupos.
@@ -166,16 +165,20 @@ los demás grupos.
   - *B<sub>p</sub>* se reparte entre zonas por área;
   - el Centro Histórico es la zona 4.
 - Antes se había propuesto agrupar parroquias completas. Queda como alternativa.
-- [ ] Código:
-  - asignación de cada esquina a una zona (la más cercana si queda fuera de todas);
-  - *B<sub>p,z</sub>* repartido en partes iguales entre las esquinas de *p* ∩ *z*;
-  - subgrafo por zona;
-  - días acumulados ×3 y ×2;
-  - una ruta = un turno (4 h de recolección y 8 h de turno), con 28 rutas por horario
-    como máximo;
-  - parámetros del Hito 3.
-- [ ] Ejecución de las 16 corridas y resumen por día y por semana (camiones por día,
-  costo semanal).
+- [x] Código (PR `hito-4-zonas`):
+  - `src/zonas.py`: zona de cada nodo (la del polígono o la más cercana) y días
+    acumulados (3 o 2);
+  - `main.py --zona Z --dia primero|otro`: solo las esquinas de la zona; la basura
+    sigue siendo *B<sub>p</sub>* / *Q<sub>p</sub>* por esquina; el camión usa
+    todas las calles; la fusión de esquinas no cruza zonas;
+  - las reglas de la ruta son las del Hito 3 (4 h de recolección y turno de 8 h),
+    con 28 rutas por corrida como máximo;
+  - `semana.py` y `src/semana.py`: las 16 corridas y el resumen (camiones por día =
+    máx(mañana, tarde + noche); costo de la semana = primero + 2 × otro);
+  - `tests/test_zonas.py`: 19 verificaciones (128 en total).
+- [ ] Ejecución de las 16 corridas en local con `semana.py`, y revisión contra las
+  cifras de referencia de [propuesta_zonas.md](propuesta_zonas.md) y
+  [parametros.md](parametros.md).
 - [ ] Página de zonas y demanda.
 - [ ] Alternativas (Hito 6): incluir la parte rural de las zonas; zonas por
   parroquias completas.
@@ -260,3 +263,7 @@ Estudios de velocidad que hay que revisar en el Hito 3:
     - en 2019 la flota urbana recorría 2,670 km al día.
   - Sin datos públicos: tiempo de descarga en Pichacay, rendimiento y salarios de la
     EMAC. Se usan referencias de manual o pisos legales.
+- **Hito 4:** código listo (PR `hito-4-zonas`, sobre el del Hito 3).
+  - Zonas de la EMAC en `main.py --zona`, `semana.py` para las 16 corridas y su
+    resumen.
+  - Falta correrlo en local con el grafo común.

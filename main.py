@@ -55,8 +55,14 @@ def parse_args():
     parser.add_argument("--fusion-m", type=float, default=80.0,
                          help="Distancia máxima (m) para unir dos esquinas de la misma calle en "
                               "una sola parada; 0 = cada esquina es un cliente")
-    parser.add_argument("--dias-acumulados", type=float, default=1.0,
-                         help="Días de basura que recoge cada visita (docs/02_demanda.md)")
+    parser.add_argument("--zona", type=int, default=None,
+                         help="Zona de recolección de la EMAC (1 a 8; docs/propuesta_zonas.md). "
+                              "Sin --zona se resuelve la ciudad entera")
+    parser.add_argument("--dia", choices=["primero", "otro"], default="primero",
+                         help="Con --zona: 'primero' de la semana (3 días acumulados) u 'otro' (2)")
+    parser.add_argument("--dias-acumulados", type=float, default=None,
+                         help="Días de basura que recoge cada visita (docs/02_demanda.md). "
+                              "Por defecto: 3 o 2 con --zona según --dia; 1 sin --zona")
     parser.add_argument("--reparar", choices=["si", "no"],
                          default="si" if CONFIG['REPARAR'] else "no",
                          help="Aplicar la reparación ('recoger al pasar') antes de evaluar")
@@ -65,7 +71,29 @@ def parse_args():
     parser.add_argument("--sin-reporte", action="store_true",
                          help="No generar el reporte HTML de resultados (mapa de rutas, "
                               "resumen y modelo; src/reporte_rutas.py)")
-    return parser.parse_args()
+    args = parser.parse_args()
+    completar_args(args)
+    return args
+
+
+def completar_args(args):
+    """Valores que dependen de otros argumentos (también para reporte_rutas)."""
+    from src.zonas import dias_acumulados
+    if getattr(args, 'zona', None) is None:
+        args.zona = None
+        if getattr(args, 'dias_acumulados', None) is None:
+            args.dias_acumulados = 1.0
+    elif getattr(args, 'dias_acumulados', None) is None:
+        args.dias_acumulados = dias_acumulados(args.dia)
+    if not hasattr(args, 'dia'):
+        args.dia = None
+
+
+def nombre_corrida(args):
+    """Nombre base del JSON de resultados de la corrida."""
+    if args.zona is None:
+        return f"mejor_solucion_seed{args.seed}"
+    return f"zona{args.zona}_{args.dia}_seed{args.seed}"
 
 
 def preparar_instancia(args, marcar=lambda nombre: None):
@@ -80,11 +108,26 @@ def preparar_instancia(args, marcar=lambda nombre: None):
     G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
     limite = gpd.read_file(CONFIG['POLIGONO_ZONA_PATH'])
     dict_demandas, stats_demanda = calcular_demanda(G, limite, dias_acumulados=args.dias_acumulados)
+    mapa_punto = stats_demanda['mapa_punto']
+    if getattr(args, 'zona', None) is not None:
+        from src.zonas import cargar_zonas, asignar_zonas, filtrar_zona, info_zona
+        Z = cargar_zonas()
+        zona_de, n_fuera = asignar_zonas(G, Z)
+        dict_demandas, mapa_punto = filtrar_zona(dict_demandas, mapa_punto, zona_de, args.zona)
+        if not dict_demandas:
+            raise RuntimeError(f"La zona {args.zona} no tiene esquinas con basura.")
+        iz = info_zona(Z, args.zona)
+        stats_demanda['zona'] = dict(iz, esquinas=len(dict_demandas),
+                                     kg=sum(dict_demandas.values()), nodos_fuera_de_zonas=n_fuera)
+        print(f"  Zona {args.zona} ({iz['dias']}, {iz['hora_inicio']:02d}-{iz['hora_fin']:02d} h, "
+              f"día {args.dia}): {len(dict_demandas):,} esquinas, "
+              f"{sum(dict_demandas.values()) / 1000:,.2f} t ({args.dias_acumulados:g} días acumulados). "
+              f"Nodos fuera de toda zona, asignados a la más cercana: {n_fuera:,}")
     marcar("demanda")
 
     print("\n[3/5] Compactando...")
     clientes_finales, dict_demandas, mapa_compactacion = compactar_esquinas(
-        G, dict_demandas, stats_demanda['mapa_punto'], umbral_lateral_m=args.fusion_m)
+        G, dict_demandas, mapa_punto, umbral_lateral_m=args.fusion_m)
     clientes_finales, dict_demandas = dividir_demandas_grandes(
         G, clientes_finales, dict_demandas, CONFIG['MAX_CAPACITY'] * 1000)
     marcar("compactación")
@@ -92,7 +135,7 @@ def preparar_instancia(args, marcar=lambda nombre: None):
 
 
 def guardar_checkpoint(ruta, gen, fitness, rutas, args, desglose_costo=None, historial=None,
-                       minutos=None):
+                       minutos=None, toneladas=None):
     """Guarda la mejor solución hasta el momento (corrección H13: sin puntos de control).
 
     Guarda también los argumentos de la corrida, para que src/reporte_rutas.py pueda
@@ -107,6 +150,8 @@ def guardar_checkpoint(ruta, gen, fitness, rutas, args, desglose_costo=None, his
                    'semilla': args.seed, 'poblacion': args.population,
                    'generaciones': args.generations, 'reparar': args.reparar,
                    'fusion_m': args.fusion_m, 'dias_acumulados': args.dias_acumulados,
+                   'zona': args.zona, 'dia': args.dia if args.zona is not None else None,
+                   'toneladas': toneladas,
                    'minutos': minutos, 'historial': historial or [],
                    'rutas': [[str(n) for n in r] for r in rutas]},
                   f, ensure_ascii=False)
@@ -204,7 +249,7 @@ def main():
     best_fitness = float('inf')
     best_sol = []
     best_info = {'km': 0.0, 'eventos': 0, 'camiones': 0}
-    ruta_checkpoint = os.path.join("resultados", f"mejor_solucion_seed{args.seed}.json")
+    ruta_checkpoint = os.path.join("resultados", nombre_corrida(args) + ".json")
 
     def eventos_mejor():
         # La evaluación no cuenta los eventos de deadheading (es lo más caro); se
@@ -248,7 +293,8 @@ def main():
 
         if (gen + 1) % CONFIG['CHECKPOINT_EVERY'] == 0 or gen == args.generations - 1:
             guardar_checkpoint(ruta_checkpoint, gen, best_fitness, best_sol, args,
-                               desglose_mejor(), historial, (time.time() - t0) / 60)
+                               desglose_mejor(), historial, (time.time() - t0) / 60,
+                               toneladas=sum(dict_demandas.values()) / 1000)
 
         if gen % 10 == 0 or gen == args.generations - 1:
             elapsed_min = (time.time() - t0) / 60
@@ -292,7 +338,8 @@ def main():
             corrida['minutos'] = (time.time() - t0) / 60
             corrida['cobertura'] = {'completa': completa, 'faltantes': len(faltantes),
                                     'puntos': len(mapa_compactacion)}
-            html = ruta_checkpoint.replace("mejor_solucion", "reporte_rutas").replace(".json", ".html")
+            from src.reporte_rutas import nombre_html
+            html = nombre_html(ruta_checkpoint)
             generar_reporte(vrp, best_sol, corrida, html)
         except Exception as e:
             print(f"[ERROR] Reporte HTML: {e}")
