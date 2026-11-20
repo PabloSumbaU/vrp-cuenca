@@ -29,6 +29,18 @@ from src.exporters import export_routes_to_json
 OK = []
 
 
+class con_config:
+    def __init__(self, **c):
+        self.c = c
+
+    def __enter__(self):
+        self.prev = {k: CONFIG[k] for k in self.c}
+        CONFIG.update(self.c)
+
+    def __exit__(self, *a):
+        CONFIG.update(self.prev)
+
+
 def check(nombre, cond, detalle=""):
     OK.append(bool(cond))
     print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f" -- {detalle}" if detalle else ""))
@@ -49,11 +61,13 @@ def independiente(ruta):
     km = t = carga = 0.0
     cargas = []
     actual = g
+    t_lf = CONFIG['LANDFILL_TIME_H']
+    t0 = t_fin = None
     for n in ruta:
         d = dist(actual, n)
         km += d
         if n == l:
-            t += d / CONFIG['SPEED_FULL_TO_LANDFILL']
+            t += d / CONFIG['SPEED_FULL_TO_LANDFILL'] + t_lf
             cargas.append(carga)
             carga, actual = 0.0, l
             continue
@@ -61,17 +75,22 @@ def independiente(ruta):
             v = CONFIG['SPEED_EMPTY_TO_ZONE']
         else:
             v = (CONFIG['SPEED_COLLECTING'] if d <= CONFIG['COLLECTING_THRESHOLD_KM']
-                 else CONFIG['SPEED_FULL_TO_LANDFILL'])
-        t += d / v + (CONFIG['STOP_TIME_SEC'] + CONFIG['SERVICE_SEC_PER_KG'] * qd[n] * 1000) / 3600
+                 else CONFIG['SPEED_DEADHEAD'])
+        t += d / v
+        if t0 is None:
+            t0 = t
+        t += (CONFIG['STOP_TIME_SEC'] + CONFIG['SERVICE_SEC_PER_KG'] * qd[n] * 1000) / 3600
+        t_fin = t
         carga += qd[n]
         actual = n
     if ruta and ruta[-1] != l:
         d = dist(actual, l)
         km += d
-        t += d / CONFIG['SPEED_FULL_TO_LANDFILL']
+        t += d / CONFIG['SPEED_FULL_TO_LANDFILL'] + t_lf
         cargas.append(carga)
     d = dist(l, g)
-    return km + d, t + d / CONFIG['SPEED_RETURN_EMPTY'], cargas
+    rec = (t_fin - t0) if t0 is not None else 0.0
+    return km + d, t + d / CONFIG['SPEED_RETURN_EMPTY'], cargas, rec
 
 
 def con_descargas(clientes, cap_t):
@@ -98,13 +117,16 @@ check("cliente -> relleno: lleno", velocidad(c1, l, 5.0, g, l) == CONFIG['SPEED_
 check("relleno -> garaje: regreso", velocidad(l, g, 5.0, g, l) == CONFIG['SPEED_RETURN_EMPTY'])
 check("entre clientes cercanos: recolección; lejanos: traslado",
       velocidad(c1, c2, 0.1, g, l) == CONFIG['SPEED_COLLECTING']
-      and velocidad(c1, c2, 1.0, g, l) == CONFIG['SPEED_FULL_TO_LANDFILL'])
-check("servicio: 10 s + 0.122 s/kg", abs(servicio_h(0.1) - (10 + 12.2) / 3600) < 1e-12)
+      and velocidad(c1, c2, 1.0, g, l) == CONFIG['SPEED_DEADHEAD'])
+with con_config(STOP_TIME_SEC=10.0, SERVICE_SEC_PER_KG=0.122):
+    check("servicio: t0 + σ × kg (con 10 s y 0.122 s/kg)", abs(servicio_h(0.1) - (10 + 12.2) / 3600) < 1e-12)
+check("servicio con los parámetros actuales: 0 (incluido en la velocidad)", servicio_h(0.1) == 0.0)
 
 print("\n2. Igual a un simulador independiente")
 for etiqueta, cambios in [("parámetros actuales", {}),
-                          ("otros parámetros", dict(SPEED_COLLECTING=3.8, SPEED_EMPTY_TO_ZONE=14.0,
-                                                    SPEED_FULL_TO_LANDFILL=20.0, SPEED_RETURN_EMPTY=25.0,
+                          ("otros parámetros", dict(SPEED_COLLECTING=10.0, SPEED_EMPTY_TO_ZONE=50.0,
+                                                    SPEED_FULL_TO_LANDFILL=40.0, SPEED_RETURN_EMPTY=45.0,
+                                                    SPEED_DEADHEAD=30.0, LANDFILL_TIME_H=0.1,
                                                     COLLECTING_THRESHOLD_KM=0.6, SERVICE_SEC_PER_KG=0.3,
                                                     STOP_TIME_SEC=20.0))]:
     prev = {k: CONFIG[k] for k in cambios}
@@ -113,12 +135,12 @@ for etiqueta, cambios in [("parámetros actuales", {}),
     cargas_ok = True
     for r in rutas:
         sim = simular_camion(vrp, r)
-        km, h, cargas = independiente(r)
-        dif = max(dif, abs(sim['km'] - km), abs(sim['horas'] - h))
+        km, h, cargas, rec = independiente(r)
+        dif = max(dif, abs(sim['km'] - km), abs(sim['horas'] - h), abs(sim['horas_recoleccion'] - rec))
         cargas_ok &= len(cargas) == len(sim['viajes']) and all(
             abs(a - v['carga_t']) < 1e-9 for a, v in zip(cargas, sim['viajes']))
     CONFIG.update(prev)
-    check(f"{etiqueta}: km, horas y cargas por viaje iguales", dif < 1e-9 and cargas_ok,
+    check(f"{etiqueta}: km, horas, horas de recolección y cargas por viaje iguales", dif < 1e-9 and cargas_ok,
           f"{len(rutas)} rutas, dif. máx. {dif:.1e}")
 sim = simular_camion(vrp, rutas[0])
 check("km por sección suman el total",
@@ -126,6 +148,8 @@ check("km por sección suman el total",
 check("la suma de los viajes más el regreso da los km del camión",
       abs(sum(v['km'] for v in sim['viajes']) + sim['tramos'][-1][4] - sim['km']) < 1e-9)
 check("una ruta vacía no sale del garaje", simular_camion(vrp, [])['km'] == 0.0)
+check("tiempo en el relleno: LANDFILL_TIME_H por viaje",
+      abs(sim['horas_relleno'] - len(sim['viajes']) * CONFIG['LANDFILL_TIME_H']) < 1e-12)
 
 print("\n3. Los reportes salen de la simulación")
 dif = 0.0

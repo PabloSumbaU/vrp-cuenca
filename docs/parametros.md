@@ -10,7 +10,8 @@ comentario.
   valor de manual técnico;
 - **C**: referencia de otro lugar o heredado sin fuente.
 
-La columna **Propuesto** tiene los valores decididos (sección 4). La versión para
+La columna **Propuesto** tiene los valores decididos (sección 4); ya están en
+`src/config.py`. La columna **Hoy** es el valor anterior. La versión para
 compartir con los demás grupos es [propuesta_parametros_comunes.md](propuesta_parametros_comunes.md).
 
 ## 1. Operación de la EMAC (datos de contexto)

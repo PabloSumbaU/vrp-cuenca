@@ -12,23 +12,42 @@ CONFIG = {
     'GRAFO_ZONA_PATH': "data/grafo_urbano_cuenca.graphml",
     'POLIGONO_ZONA_PATH': "data/limite_urbano_oficial.json",
 
-    # --- Capacidad, jornada y flota ---
-    'MAX_CAPACITY': 12.0,          # toneladas por camión (heredado; estimado 7.6-11.5 t, docs/08_pendientes.md)
-    'MAX_SHIFT_TIME': 8.0,         # horas de turno
-    'MAX_TRUCKS': 28,              # flota disponible (la EMAC tiene 28 recolectores de carga posterior)
+    # --- Capacidad, jornada y flota (docs/parametros.md) ---
+    # Una "ruta" (un camión de la evaluación) es una tripulación en un turno.
+    # Carga máxima reportada por un chofer de la EMAC: 12-12.5 t (nominal 14 t).
+    'MAX_CAPACITY': 12.0,          # t
+    # Turno del trabajador: 8 h (gerencia de la EMAC; entrevista a un chofer).
+    'MAX_SHIFT_TIME': 8.0,         # h
+    # Tiempo improductivo (inspección, salida, pausas, lavado diario): factor fuera
+    # de ruta típico de 15 % (Tchobanoglous et al., 1993). Jornada efectiva = 8 x 0.85.
+    'OFF_ROUTE_FRACTION': 0.15,
+    # Recolección de una ruta: dentro de una ventana de 4 h de la EMAC (desde la
+    # llegada al primer cliente hasta el fin del último).
+    'MAX_COLLECTION_TIME': 4.0,    # h
+    'MAX_TRUCKS': 28,              # rutas por horario (28 recolectores de carga posterior)
 
     # --- Velocidades (km/h) ---
-    'SPEED_EMPTY_TO_ZONE': 50.0,
-    'SPEED_COLLECTING': 10.0,
-    'SPEED_FULL_TO_LANDFILL': 40.0,
-    'SPEED_RETURN_EMPTY': 50.0,
+    # GPS de la EMAC (Orellana Capelo, 2022): planta -> sector 13.9; sector -> planta 20.4.
+    'SPEED_EMPTY_TO_ZONE': 13.9,       # garaje o relleno -> primer cliente del viaje
+    'SPEED_FULL_TO_LANDFILL': 20.4,    # último cliente del viaje -> relleno
+    'SPEED_RETURN_EMPTY': 20.4,        # relleno -> garaje (sin dato propio: mismo corredor)
+    # Recolección: 3.8 km/h (requisito del curso; estudio de 2016: 2.93-5.13,
+    # promedio 3.88; chofer de la EMAC: 3-4 km/h). Incluye las paradas.
+    'SPEED_COLLECTING': 3.8,
+    # Traslado dentro de la zona entre clientes lejanos (> umbral): tráfico urbano, como f1.
+    'SPEED_DEADHEAD': 13.9,
+    # Si el siguiente cliente está a <= este umbral, el camión va a velocidad de
+    # recolección; si no, a velocidad de traslado.
+    'COLLECTING_THRESHOLD_KM': 0.25,
 
     # --- Tiempo de parada: STOP_TIME_SEC + SERVICE_SEC_PER_KG x demanda_kg ---
-    'STOP_TIME_SEC': 10.0,
-    'SERVICE_SEC_PER_KG': 0.122,       # antes escrito en operators_genetic.py
-    # Si el siguiente cliente está a <= este umbral, el camión va a velocidad de
-    # recolección; si no, a velocidad de traslado. Antes escrito en el código.
-    'COLLECTING_THRESHOLD_KM': 0.25,
+    # 0: la velocidad de recolección ya incluye las paradas (decisión D6). Valores
+    # anteriores, para la sensibilidad: 10 s y 0.122 s/kg.
+    'STOP_TIME_SEC': 0.0,
+    'SERVICE_SEC_PER_KG': 0.0,
+    # Tiempo en el relleno por viaje (pesaje al entrar y salir, cola y descarga):
+    # medido en rellenos de EE. UU., 14-22 min (Jaunich et al., 2016).
+    'LANDFILL_TIME_H': 20 / 60,
 
     # --- Aptitud (docs/05_costos.md) ---
     # USD de la operación = (combustible + mantenimiento) por km + tripulación por
@@ -40,9 +59,9 @@ CONFIG = {
     'REPARAR': True,
 
     # --- Combustible y emisiones ---
-    # Rendimiento heredado (= 2.8 mi/gal). Referencias medidas en recolectores de
-    # EE. UU.: 1.9-2.4 mi/gal (3.1-3.9 km/gal); por confirmar con la EMAC.
-    'KM_PER_GALLON': 4.5,
+    # Chofer de la EMAC: 35-60 gal/día para 95-120 km/día = 1.6-3.4 km/gal.
+    # Medidos en EE. UU.: 3.1-3.9 km/gal; Cuenca está a 2,500 m y tiene pendientes de hasta 30 %.
+    'KM_PER_GALLON': 2.5,
     # Diésel, precio vigente del 12 de noviembre al 11 de diciembre de 2026
     # (Decreto 531; El Universo, 2026). Cambia cada mes: revisarlo antes de cada
     # corrida que se vaya a presentar. Heredado: 2.99.
@@ -77,11 +96,11 @@ CONFIG = {
     'CROSSOVER_K_NEIGHBORS': 30,
     'CHECKPOINT_EVERY': 50,            # generaciones entre guardados de la mejor solución
 
-    # --- Personal (costo de tripulación por camión usado) ---
-    'NUM_COLLECTORS_PER_TRUCK': 3,
+    # --- Personal (costo de tripulación por ruta) ---
+    'NUM_COLLECTORS_PER_TRUCK': 4,     # chofer de la EMAC: 4 recolectores + el chofer
     'NUM_DRIVERS_PER_TRUCK': 1,
-    'SALARY_COLLECTOR': 665.0,         # USD/mes, heredado (sin fuente; por confirmar)
-    'SALARY_DRIVER': 801.0,            # USD/mes, heredado (sin fuente; por confirmar)
+    'SALARY_COLLECTOR': 482.0,         # USD/mes: salario básico unificado 2026 (piso legal)
+    'SALARY_DRIVER': 722.44,           # USD/mes: mínimo sectorial, chofer de camión pesado C1
     # Cargas de ley del empleador sobre el salario (Código del Trabajo, IESS):
     # aporte patronal 12.15 % (IESS 11.15 + IECE 0.5 + SECAP 0.5), fondos de
     # reserva 1/12, décimo tercero 1/12, vacaciones 15 días al año = 1/24.

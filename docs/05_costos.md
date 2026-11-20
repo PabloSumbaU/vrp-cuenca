@@ -14,7 +14,7 @@ costo (USD) = (combustible + mantenimiento + carbono) por km × km
 
 - **km:** el recorrido completo de cada camión: garaje, clientes, descargas, viaje
   final al relleno y regreso al garaje.
-- **camiones:** cada camión es una jornada de 8 h con su tripulación.
+- **camiones:** cada camión es una ruta: una tripulación en un turno de 8 h.
 - **Exceso de flota:** cada camión por encima de 28 suma 10⁷
   (`PENALTY_FLEET_EXCESS`). Como una solución cuesta del orden de 10⁴ USD, el
   algoritmo siempre prefiere una solución dentro de la flota.
@@ -27,11 +27,11 @@ costo (USD) = (combustible + mantenimiento + carbono) por km × km
 | Parámetro (`config.py`) | Valor | Fuente | Confianza |
 |---|---|---|---|
 | `FUEL_PRICE_PER_GALLON` | 3.063 USD/gal | Precio vigente del 12 de noviembre al 11 de diciembre de 2026 (Decreto 531) [1] | Alta, pero cambia cada mes (sección 5) |
-| `KM_PER_GALLON` | 4.5 km/gal (2.8 mi/gal) | Heredado | Media: recolectores medidos en EE. UU. rinden 3.1–3.9 km/gal [2] |
+| `KM_PER_GALLON` | 2.5 km/gal | Chofer de la EMAC: 35–60 gal/día para 95–120 km/día ([parametros.md](parametros.md)) | Media: recolectores medidos en EE. UU. rinden 3.1–3.9 km/gal [2] |
 | `MAINTENANCE_USD_PER_KM` | 0.282 USD/km | ATRI: 0.404 USD/mi de reparación y mantenimiento + 0.050 USD/mi de llantas [3] | Baja: son camiones pesados de larga distancia en EE. UU. |
 | `CO2_KG_PER_GALLON` | 10.21 kg CO2/gal | EPA, *Emission Factors for Greenhouse Gas Inventories*, diésel [4] | Alta |
-| `SALARY_COLLECTOR`, `SALARY_DRIVER` | 665 y 801 USD/mes | Heredados, sin fuente | Media |
-| `NUM_COLLECTORS_PER_TRUCK`, `NUM_DRIVERS_PER_TRUCK` | 3 + 1 | Heredado | Media |
+| `SALARY_COLLECTOR`, `SALARY_DRIVER` | 482 y 722.44 USD/mes | Salario básico unificado 2026; mínimo sectorial de chofer de camión pesado C1 ([parametros.md](parametros.md)) | Media: son pisos legales |
+| `NUM_COLLECTORS_PER_TRUCK`, `NUM_DRIVERS_PER_TRUCK` | 4 + 1 | Chofer de la EMAC ([parametros.md](parametros.md)) | Media |
 | `EMPLOYER_CHARGES_FRACTION` | 32.98 % | Aporte patronal 12.15 % (IESS 11.15 + IECE 0.5 + SECAP 0.5) + fondos de reserva 1/12 + décimo tercero 1/12 + vacaciones 1/24 [5] | Alta para el esquema |
 | `SBU_USD` | 482 USD | Décimo cuarto: un SBU al año por trabajador (SBU 2026) [6] | Alta |
 | `WORKDAYS_PER_MONTH` | 21.67 | 5 jornadas por semana × 52 ÷ 12 | Alta |
@@ -40,14 +40,14 @@ Valores derivados (los comprueba `tests/test_costos.py`):
 
 | Fórmula (`costos.py`) | Valor |
 |---|---|
-| Combustible: `costo_combustible_km()` = precio ÷ rendimiento | 0.681 USD/km |
-| Combustible + mantenimiento: `costo_variable_km()` | **0.963 USD/km** |
-| Costo mensual de un trabajador = salario × (1 + cargas) + SBU/12: recolector / conductor | 924.50 / 1,105.37 USD |
-| Tripulación: `costo_tripulacion_jornada()` = (3 × recolector + conductor) ÷ jornadas por mes | **179.03 USD** |
-| Emisiones: `emisiones_kg_km()` | 2.269 kg CO2/km |
+| Combustible: `costo_combustible_km()` = precio ÷ rendimiento | 1.225 USD/km |
+| Combustible + mantenimiento: `costo_variable_km()` | **1.507 USD/km** |
+| Costo mensual de un trabajador = salario × (1 + cargas) + SBU/12: recolector / conductor | 681.15 / 1,000.89 USD |
+| Tripulación: `costo_tripulacion_jornada()` = (4 × recolector + conductor) ÷ jornadas por mes | **171.95 USD** |
+| Emisiones: `emisiones_kg_km()` | 4.084 kg CO2/km |
 
 **Qué significa:**
-- Un camión adicional cuesta lo mismo que ~186 km.
+- Un camión adicional cuesta lo mismo que ~114 km.
 - La aptitud del código heredado medía km más penalizaciones: un camión "costaba"
   2,000 km y un evento de deadheading 5,000 km. El algoritmo cambiaba un camión por
   menos de un evento evitado, y agregaba camiones casi vacíos
@@ -87,7 +87,7 @@ del 12 de octubre al 11 de noviembre de 2026 [7]) daba 0.974 USD/km; las cifras 
   2). Conviene un análisis de sensibilidad o el dato de la EMAC.
 - **No incluye el costo fijo del vehículo** (depreciación, seguro). Si se agrega,
   va como costo por camión usado, junto a la tripulación.
-- **No hay horas extra:** la jornada es un límite duro de 8 h. No se modela pagar
+- **No hay horas extra:** la jornada efectiva (6.8 h de un turno de 8 h) es un límite duro. No se modela pagar
   horas extra a cambio de usar menos camiones.
 
 ## Fuentes

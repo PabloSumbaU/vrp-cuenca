@@ -18,16 +18,18 @@ Parámetros operativos (`src/config.py`):
 | Parámetro | Valor | Qué es |
 |---|---|---|
 | `MAX_CAPACITY` | 12 t | Carga máxima de un camión por viaje |
-| `MAX_SHIFT_TIME` | 8 h | Jornada máxima, incluido el viaje final al relleno y el regreso al garaje |
-| `MAX_TRUCKS` | 28 | Flota disponible. Cada "camión" de la evaluación es una jornada |
-| `SPEED_EMPTY_TO_ZONE` | 50 km/h | Desde el garaje o el relleno hasta el primer cliente del viaje |
-| `SPEED_COLLECTING` | 10 km/h | Entre clientes a ≤ `COLLECTING_THRESHOLD_KM` (0.25 km) |
-| `SPEED_FULL_TO_LANDFILL` | 40 km/h | Entre clientes más alejados, y del último cliente al relleno |
-| `SPEED_RETURN_EMPTY` | 50 km/h | Del relleno al garaje |
-| `STOP_TIME_SEC` + `SERVICE_SEC_PER_KG` | 10 s + 0.122 s/kg | Tiempo de servicio de cada parada |
+| `MAX_SHIFT_TIME` × (1 − `OFF_ROUTE_FRACTION`) | 8 h × 0.85 = 6.8 h | Jornada efectiva de una ruta (un turno), incluidos el viaje final al relleno y el regreso al garaje |
+| `MAX_COLLECTION_TIME` | 4 h | De la llegada al primer cliente al fin del último (una ventana de la EMAC) |
+| `MAX_TRUCKS` | 28 | Rutas por horario. Cada "camión" de la evaluación es una ruta |
+| `SPEED_EMPTY_TO_ZONE` | 13.9 km/h | Desde el garaje o el relleno hasta el primer cliente del viaje |
+| `SPEED_COLLECTING` | 3.8 km/h | Entre clientes a ≤ `COLLECTING_THRESHOLD_KM` (0.25 km); incluye las paradas |
+| `SPEED_DEADHEAD` | 13.9 km/h | Entre clientes más alejados |
+| `SPEED_FULL_TO_LANDFILL` | 20.4 km/h | Del último cliente del viaje al relleno |
+| `SPEED_RETURN_EMPTY` | 20.4 km/h | Del relleno al garaje |
+| `STOP_TIME_SEC` + `SERVICE_SEC_PER_KG` | 0 | Tiempo de servicio de cada parada (incluido en la velocidad de recolección) |
+| `LANDFILL_TIME_H` | 20 min | Tiempo en el relleno en cada viaje |
 
-Las velocidades, el tiempo de parada y la capacidad son valores heredados que
-falta confirmar ([08_pendientes.md](08_pendientes.md)).
+Fuentes y alternativas de cada valor: [parametros.md](parametros.md).
 
 ### Simulación de un camión (`src/simulacion.py`)
 
@@ -37,6 +39,8 @@ Las reglas de tiempo y distancia están en un solo módulo:
 |---|---|
 | `velocidad(origen, destino, km, garaje, relleno)` | Velocidad del tramo: al garaje, de regreso; desde el garaje o el relleno, vacío; al relleno, lleno; entre clientes, de recolección si están a ≤ 0.25 km y de traslado si no |
 | `servicio_h(q)` | Tiempo de servicio de una parada con *q* toneladas |
+| `jornada_efectiva_h()` | Horas disponibles por ruta: `MAX_SHIFT_TIME` × (1 − `OFF_ROUTE_FRACTION`) |
+| `factible(sim)` | La ruta cabe en la jornada efectiva, su recolección en `MAX_COLLECTION_TIME` y cada viaje en la capacidad |
 | `simular_camion(vrp, ruta)` | Recorre la jornada completa: garaje → clientes → (relleno → clientes)* → relleno → garaje. Devuelve cada tramo, cada parada con su hora de llegada, cada viaje (clientes, carga, km, duración) y los totales (km por sección, horas, carga) |
 
 **Quién usa cada parte:**
@@ -164,11 +168,16 @@ garaje → π[i] → … → (relleno → …)* → π[j−1] → relleno → ga
 
 - **Descargas:** dentro de la jornada, el camión va al relleno cuando el siguiente
   cliente no cabe en la carga.
-- **Costo:** `w_km × km + w_camión`: 0.963 USD/km y 179.03 USD por camión, los
+- **Costo:** `w_km × km + w_camión`: 1.507 USD/km y 171.95 USD por camión, los
   mismos de la aptitud (`pesos_aptitud`).
-- **Factibilidad:** la jornada es factible si el tiempo total (traslados con las
-  velocidades por umbral, servicio, descargas, viaje final al relleno y regreso al
-  garaje) no supera `MAX_SHIFT_TIME`.
+- **Factibilidad:** la jornada es factible si
+  - el tiempo total (traslados con las velocidades por umbral, servicio, 20 min en
+    el relleno por viaje, viaje final al relleno y regreso al garaje) no supera la
+    jornada efectiva, y
+  - la recolección (de la llegada al primer cliente al fin del último, con las
+    descargas intermedias) no supera `MAX_COLLECTION_TIME`.
+  Los dos tiempos solo crecen al alargar la jornada, así que el kernel deja de
+  extenderla en cuanto uno se pasa.
 
 **Programación dinámica** (`_split_kernel`, compilada con numba):
 
@@ -228,7 +237,7 @@ que es lo más caro. La aptitud no los usa, así que la evaluación no los cuent
 `costos.aptitud(km, camiones)`:
 
 ```
-aptitud = 0.963 USD/km × km + 179.03 USD × camiones + 10⁷ × máx(0, camiones − 28)
+aptitud = 1.507 USD/km × km + 171.95 USD × camiones + 10⁷ × máx(0, camiones − 28)
 ```
 
 Con `con_desglose=True` devuelve además `{'km', 'eventos', 'camiones'}`, con

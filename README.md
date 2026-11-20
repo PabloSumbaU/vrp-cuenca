@@ -7,8 +7,9 @@ Es un problema de ruteo de vehículos con capacidad (VRP), con estas condiciones
 
 - **Capacidad:** cada camión carga hasta 12 t. Cuando se llena, va al relleno de
   Pichacay a descargar y puede volver a la zona.
-- **Jornada:** cada camión trabaja como máximo 8 h. Eso incluye el viaje final al
-  relleno y el regreso al garaje.
+- **Jornada:** cada ruta es un turno de 8 h, con 6.8 h efectivas que incluyen el
+  viaje final al relleno y el regreso al garaje. La recolección dura como máximo
+  4 h, una ventana de la EMAC.
 - **Flota:** hay como máximo 28 camiones.
 - **Sentido de las calles:** el grafo es dirigido, así que ningún camión va contra
   el sentido de una vía.
@@ -106,7 +107,7 @@ python -X utf8 tests/humo_main_sintetico.py    # main.py completo sobre un grafo
 ```
 
 Hay ocho scripts de prueba que corren sin conexión y sin el grafo común, con
-107 verificaciones en total. Cada script se ejecuta por separado y termina con
+109 verificaciones en total. Cada script se ejecuta por separado y termina con
 `TODO OK: n/n pruebas`. El detalle está en [docs/07_pruebas.md](docs/07_pruebas.md).
 
 ## Documentación
