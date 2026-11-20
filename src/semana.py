@@ -17,9 +17,13 @@ sus rutas, km, toneladas y costo. Aquí se combinan:
         camiones = máx(rutas de la mañana, rutas de 13-17 + 15-19 + 20-24)
     Debe ser <= MAX_TRUCKS.
   - Costo de la semana: por zona, día 'primero' + 2 x día 'otro'.
+  - Con varias semillas, para cada zona y día se toma la corrida de menor costo.
+  - Mínimo de rutas por capacidad: techo(toneladas / MAX_CAPACITY). Sirve para ver
+    qué tan cerca está la solución de lo mínimo posible.
 """
 
 import json
+import math
 import os
 
 from src.config import CONFIG
@@ -39,22 +43,33 @@ def camiones_del_dia(rutas_por_horario):
     return max(manana, resto)
 
 
-def resumir(carpeta="resultados", seed=42, zonas=None):
-    """Lee las corridas y arma el resumen. Devuelve un dict; 'faltan' lista las que no hay."""
+def resumir(carpeta="resultados", semillas=(42,), zonas=None):
+    """Lee las corridas y arma el resumen. Con varias semillas, se queda con la de menor
+    costo de cada zona y día. Devuelve un dict; 'faltan' lista las zonas y días sin
+    ninguna corrida."""
+    if isinstance(semillas, int):
+        semillas = (semillas,)
     Z = zonas if zonas is not None else cargar_zonas()
     filas, faltan = [], []
     for _, z in Z.iterrows():
         for dia in ('primero', 'otro'):
-            p = ruta_resultado(carpeta, int(z['zona']), dia, seed)
-            if not os.path.exists(p):
-                faltan.append(p)
+            corridas = []
+            for sem in semillas:
+                p = ruta_resultado(carpeta, int(z['zona']), dia, sem)
+                if os.path.exists(p):
+                    with open(p, encoding="utf-8") as f:
+                        corridas.append((json.load(f), sem))
+            if not corridas:
+                faltan.append(f"zona {int(z['zona'])}, día {dia}")
                 continue
-            with open(p, encoding="utf-8") as f:
-                c = json.load(f)
+            c, sem = min(corridas, key=lambda x: x[0]['fitness'])
             d = c.get('desglose') or {}
+            t = c.get('toneladas')
             filas.append({'zona': int(z['zona']), 'dias': z['dias'], 'dia': dia,
                           'hora_inicio': int(z['hora_inicio']), 'hora_fin': int(z['hora_fin']),
-                          'rutas': c['camiones'], 'km': d.get('km'), 'toneladas': c.get('toneladas'),
+                          'rutas': c['camiones'], 'km': d.get('km'), 'toneladas': t,
+                          'rutas_min': math.ceil(t / CONFIG['MAX_CAPACITY'] - 1e-9) if t else None,
+                          'semilla': sem, 'n_semillas': len(corridas),
                           'costo_usd': d.get('costo_usd'), 'aptitud': c['fitness'],
                           'generaciones': c.get('generaciones'), 'poblacion': c.get('poblacion')})
     por_dia = []
@@ -75,7 +90,7 @@ def resumir(carpeta="resultados", seed=42, zonas=None):
                         'toneladas': sum(f['toneladas'] or 0 for f in fs),
                         'costo_usd': sum(f['costo_usd'] or 0 for f in fs)})
     semana = {k: sum(d[k] for d in por_dia) for k in ('rutas', 'km', 'toneladas', 'costo_usd')}
-    return {'seed': seed, 'filas': filas, 'por_dia': por_dia, 'semana': semana,
+    return {'semillas': list(semillas), 'filas': filas, 'por_dia': por_dia, 'semana': semana,
             'completo': not faltan, 'faltan': faltan, 'max_trucks': CONFIG['MAX_TRUCKS']}
 
 
@@ -85,15 +100,18 @@ def _n(x, d=0):
 
 def tabla_md(R):
     """Resumen en Markdown (zonas, días y semana)."""
-    L = [f"# Resumen de la semana (semilla {R['seed']})", ""]
+    sem = R['semillas']
+    L = [f"# Resumen de la semana (semilla {sem[0]})" if len(sem) == 1 else
+         f"# Resumen de la semana (mejor de las semillas {', '.join(map(str, sem))})", ""]
     if R['faltan']:
         L += [f"**Incompleto:** faltan {len(R['faltan'])} corridas.", ""]
     L += ["## Por zona y tipo de día", "",
-          "| Zona | Días | Horario | Día | Rutas | km | t | Costo (USD) |",
-          "|---|---|---|---|---|---|---|---|"]
+          "| Zona | Días | Horario | Día | Rutas | Mín. por capacidad | km | t | Costo (USD) | Semilla |",
+          "|---|---|---|---|---|---|---|---|---|---|"]
     for f in R['filas']:
         L.append(f"| {f['zona']} | {f['dias']} | {f['hora_inicio']:02d}–{f['hora_fin']:02d} | {f['dia']} | "
-                 f"{f['rutas']} | {_n(f['km'], 1)} | {_n(f['toneladas'], 1)} | {_n(f['costo_usd'], 2)} |")
+                 f"{f['rutas']} | {_n(f['rutas_min'])} | {_n(f['km'], 1)} | {_n(f['toneladas'], 1)} | "
+                 f"{_n(f['costo_usd'], 2)} | {f['semilla']} |")
     L += ["", "## Por día", "",
           "| Día | Grupo | Rutas | Camiones | ≤ flota | km | t | Costo (USD) |",
           "|---|---|---|---|---|---|---|---|"]
@@ -114,7 +132,9 @@ def tabla_md(R):
 
 
 def guardar(R, carpeta="resultados"):
-    base = os.path.join(carpeta, f"semana_seed{R['seed']}")
+    sem = R['semillas']
+    base = os.path.join(carpeta, f"semana_seed{sem[0]}" if len(sem) == 1
+                        else "semana_seeds" + "-".join(map(str, sem)))
     with open(base + ".json", "w", encoding="utf-8") as f:
         json.dump(R, f, ensure_ascii=False, indent=1)
     with open(base + ".md", "w", encoding="utf-8") as f:

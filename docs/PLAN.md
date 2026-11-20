@@ -216,9 +216,37 @@ varía entre semillas.
     mutaciones usan numpy.
   - Dan exactamente el mismo resultado con la misma semilla, unas 10 veces más
     rápido.
-- [ ] Experimento de convergencia con más generaciones (3000), ya con la versión
-  rápida.
-- [ ] Experimento completo y decisión.
+- [x] Experimento de convergencia: zonas 1 y 3, día `primero`, poblaciones 20 y 60,
+  3000 generaciones, semillas 1, 2 y 3. Tomó 42.6 min. La versión rápida dio el
+  mismo costo en la generación 1000 que la anterior (2,224.19 USD), 13 veces más
+  rápido.
+
+  | Zona | Población | gen 0 | gen 500 | gen 1000 | gen 3000 | Rango entre semillas | Rutas | Min/corrida |
+  |---|---|---|---|---|---|---|---|---|
+  | 1 | 20 | 1,820 | 1,777 | 1,769 | 1,760 | 0.3 % | 7 | 1.7 |
+  | 1 | 60 | 1,820 | 1,765 | 1,760 | 1,760 | 0.6 % | 7 | 4.3 |
+  | 3 | 20 | 3,143 | 2,490 | 2,300 | 2,189 | 1.2 % | 8 | 2.1 |
+  | 3 | 60 | 3,143 | 2,510 | 2,399 | 2,318 | 10.5 % | 8.3 | 5.3 |
+
+  - **Zona 1** (limita la capacidad): mejora poco, un 3.3 %. Las 7 rutas ya son el
+    mínimo por capacidad (82.4 t / 12 t). Solo se ganan km, y se estabiliza hacia la
+    generación 1000–2000.
+  - **Zona 3** (limita el tiempo): mejora un 26–30 %, a saltos, cada vez que el
+    algoritmo logra eliminar una ruta. Sigue mejorando hasta el final. Con población
+    60, una semilla se quedó en 9 rutas (de ahí el 10.5 % de rango).
+  - Con las mismas generaciones, población 20 dio igual o mejor que 60, y tarda la
+    mitad: rinden más las generaciones que la población.
+- [x] **Decisión para las corridas finales:**
+  - población 20, hasta 5000 generaciones;
+  - parar tras 1000 generaciones sin mejora (`--sin-mejora 1000`);
+  - 3 semillas por zona y día, quedándose con la de menor costo (`semana.py
+    --semillas 1 2 3`). Esto cubre el caso de una semilla que se queda con una ruta
+    de más.
+  - El resumen muestra el mínimo de rutas por capacidad, para ver qué tan cerca
+    queda cada zona.
+- [ ] Corridas finales de la semana (48 corridas; ~2 h estimadas).
+- Si aun así alguna zona queda lejos del mínimo de rutas, el siguiente paso es un
+  operador que intente eliminar rutas (búsqueda local).
 
 ### Hito 6. Sensibilidad y alternativas — pendiente
 

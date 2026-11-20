@@ -79,6 +79,7 @@ python -X utf8 main.py --dias-acumulados 3               # cada visita recoge 3 
 python -X utf8 main.py --zona 1 --dia primero            # zona 1 de la EMAC, lunes (3 días acumulados)
 
 python -X utf8 semana.py --population 20 --generations 50 --seed 42   # las 16 corridas y el resumen
+python -X utf8 semana.py --population 20 --generations 5000 --sin-mejora 1000 --semillas 1 2 3   # corridas finales
 python -X utf8 semana.py --solo-resumen --seed 42                     # solo el resumen
 python -X utf8 convergencia.py --zonas 1 3 --poblaciones 20 60 --generaciones 1000 --semillas 1 2 3
 
@@ -97,6 +98,7 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 | `--dias-acumulados` | 3 o 2 con `--zona`; 1 sin ella | Días de basura que recoge cada visita ([docs/02_demanda.md](docs/02_demanda.md), sección 4) |
 | `--reparar` | `si` | `no` apaga la reparación ("recoger al pasar"). Úsalo solo para experimentos |
 | `--check-accesibilidad` | no | Verifica que cada cliente tenga ida y vuelta, y excluye los que no ([docs/01_grafo.md](docs/01_grafo.md)) |
+| `--sin-mejora` | 0 | Parar si pasan tantas generaciones sin mejorar (0 = correr todas) |
 | `--carpeta` | `resultados` | Carpeta del JSON y del reporte HTML de la corrida |
 | `--export` | no | Al final, exporta mapas Folium, un GeoPackage y un JSON de las rutas |
 | `--sin-reporte` | no | No genera el reporte HTML de resultados |
@@ -108,7 +110,7 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 | `resultados/mejor_solucion_seed<N>.json` (o `zona<Z>_<dia>_seed<N>.json` con `--zona`) | Cada 50 generaciones y al final. Guarda la mejor solución, el desglose de costos, los argumentos, las toneladas y el historial por generación |
 | `resultados/reporte_rutas_seed<N>.html` (o `reporte_rutas_zona<Z>_<dia>_seed<N>.html`) | Al final, salvo que se use `--sin-reporte` |
 | `resultados/convergencia.md` | Con `convergencia.py`: costo por generación, mejora y variación entre semillas (corridas en `resultados/conv_p<P>_g<G>/`) |
-| `resultados/semana_seed<N>.md` y `.json` | Con `semana.py`: rutas, km, toneladas y costo por zona y por día, camiones por día y costo de la semana |
+| `resultados/semana_seed<N>.md` y `.json` (o `semana_seeds1-2-3` con `--semillas`) | Con `semana.py`: rutas (y mínimo por capacidad), km, toneladas y costo por zona y por día, camiones por día y costo de la semana. Con varias semillas, la de menor costo de cada zona y día |
 | `rutas_optimizadas.html`, `rutas_optimizadas.json`, `solucion_gis.gpkg` | Con `--export`, en el directorio de trabajo |
 
 La carpeta `resultados/` no se versiona. Detalle en
@@ -122,7 +124,7 @@ python -X utf8 tests/humo_main_sintetico.py    # main.py completo sobre un grafo
 ```
 
 Hay ocho scripts de prueba que corren sin conexión y sin el grafo común, con
-137 verificaciones en total. Cada script se ejecuta por separado y termina con
+138 verificaciones en total. Cada script se ejecuta por separado y termina con
 `TODO OK: n/n pruebas`. El detalle está en [docs/07_pruebas.md](docs/07_pruebas.md).
 
 ## Documentación
