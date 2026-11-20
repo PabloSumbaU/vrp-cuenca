@@ -24,10 +24,10 @@ import osmnx as ox
 from src.config import CONFIG
 from src import costos
 from src.metrics import calculate_detailed_route_metrics
-from src.evaluar_plan import _ajustar, demanda_de_clientes
+from src.demanda import calcular_demanda
+from src.compactacion import compactar_esquinas
 from src.vrp_problem import VRPSystem
 from src import reporte_rutas as rr
-import src.demanda as demanda
 from tests.grafo_sintetico import construir
 
 OK = []
@@ -38,10 +38,23 @@ def check(nombre, cond, detalle=""):
     print(f"  [{'OK' if cond else 'FALLA'}] {nombre}" + (f" -- {detalle}" if detalle else ""))
 
 
+def _ajustar(ruta, relleno, kg, cap_kg):
+    """Misma secuencia de paradas; descarga cuando la siguiente no cabe."""
+    nueva, carga = [], 0.0
+    for n in (x for x in ruta if x != relleno):
+        if carga + kg[n] > cap_kg + 1e-9 and carga > 0:
+            nueva.append(relleno)
+            carga = 0.0
+        nueva.append(n)
+        carga += kg[n]
+    return nueva
+
+
 # Plan de prueba: 8 camiones, cada uno con una porción de la ciudad; descargas al llenarse.
 s = construir()
-G, limite, pois = s['G'], s['limite'], s['pois']
-kg = demanda_de_clientes(G, limite, pois, 'modelo', 80.0)
+G, limite = s['G'], s['limite']
+dem, st = calcular_demanda(G, limite, verbose=False)
+_, kg, _ = compactar_esquinas(G, dem, st['mapa_punto'], verbose=False)
 garaje = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'estacion')
 relleno = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'relleno')
 vrp = VRPSystem(G, list(kg), kg, garaje, relleno)
@@ -122,10 +135,8 @@ CONFIG['MAX_CAPACITY'] = 12.0
 ruta_g = os.path.join(tempfile.mkdtemp(), "grafo_sintetico.graphml")
 ox.save_graphml(construir()['G'], ruta_g)
 CONFIG['GRAFO_ZONA_PATH'] = ruta_g
-CONFIG['POIS_PATH'] = None
-demanda.descargar_pois = lambda limite: pois
 rutas12 = [_ajustar(orden[i::8], relleno, kg, 12000) for i in range(8)]
-plan = {'semilla': 0, 'reparto': 'modelo', 'rutas': [[str(n) for n in r] for r in rutas12]}
+plan = {'semilla': 0, 'rutas': [[str(n) for n in r] for r in rutas12]}
 vrp2, rutas2, mapa = rr.reconstruir(plan)
 check("mismas rutas y paradas", [[str(n) for n in r] for r in rutas2] == plan['rutas'])
 km2 = sum(calculate_detailed_route_metrics(vrp2, r)['total_distance'] for r in rutas2)

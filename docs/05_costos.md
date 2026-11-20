@@ -9,7 +9,6 @@ el split, los reportes y las pruebas. Los parámetros están en `src/config.py`.
 ```
 costo (USD) = (combustible + mantenimiento + carbono) por km × km
             + tripulación por jornada × camiones
-            + penalización por deadheading × eventos                (0 por defecto)
             + 10⁷ × máx(0, camiones − MAX_TRUCKS)
 ```
 
@@ -37,7 +36,7 @@ costo (USD) = (combustible + mantenimiento + carbono) por km × km
 | `SBU_USD` | 482 USD | Décimo cuarto: un SBU al año por trabajador (SBU 2026) [6] | Alta |
 | `WORKDAYS_PER_MONTH` | 21.67 | 5 jornadas por semana × 52 ÷ 12 | Alta |
 
-Valores derivados (los comprueba `tests/test_aptitud_costo.py`):
+Valores derivados (los comprueba `tests/test_costos.py`):
 
 | Fórmula (`costos.py`) | Valor |
 |---|---|
@@ -49,39 +48,25 @@ Valores derivados (los comprueba `tests/test_aptitud_costo.py`):
 
 **Qué significa:**
 - Un camión adicional cuesta lo mismo que ~186 km.
-- Con la aptitud heredada, un camión "costaba" 2,000 km y un evento de deadheading
-  5,000 km. El algoritmo cambiaba un camión por menos de un evento evitado, y
-  agregaba camiones casi vacíos ([04_algoritmo.md](04_algoritmo.md), sección 9).
+- La aptitud del código heredado medía km más penalizaciones: un camión "costaba"
+  2,000 km y un evento de deadheading 5,000 km. El algoritmo cambiaba un camión por
+  menos de un evento evitado, y agregaba camiones casi vacíos
+  ([04_algoritmo.md](04_algoritmo.md), sección 9).
 
-## 3. Deadheading: no se penaliza
+## 3. Deadheading: no tiene costo propio
 
-`PENALTY_DEADHEADING_USD` vale 0 por defecto:
 - En la operación real, el camión recoge al pasar, y eso lo modela la reparación.
 - Pasar por una calle sin recoger no cuesta nada por sí mismo. Si obliga a volver
   después, el recorrido extra ya se paga en km.
-- Los eventos se siguen contando para la mejor solución y se reportan.
-- Si se quiere una presión contra el deadheading, se le asigna un valor en USD.
-  Atención: el split no lo tiene en cuenta al elegir los cortes
-  ([08_pendientes.md](08_pendientes.md)).
+- Los eventos se cuentan para la mejor solución y se reportan, pero no entran en la
+  aptitud.
 
-## 4. Modo heredado (`--aptitud heredada`)
+## 4. Uso en el resto del programa
 
-```
-aptitud = km + 5,000 × eventos + 2,000 × (camiones − 1) + 10⁷ × máx(0, camiones − 28)
-```
-
-- Las penalizaciones están en `PENALTY_DEADHEADING` y `PENALTY_TRUCK`.
-- Reproduce **exactamente** la aptitud del código heredado: lo comprueba
-  `tests/test_aptitud_costo.py` con 6 cromosomas de referencia guardados en
-  `tests/datos/aptitud_heredada_referencia.json`.
-- Sirve para comparar con el programa anterior. El costo en USD se imprime en
-  ambos modos, así que dos corridas siempre se pueden comparar con el mismo
-  criterio.
-
-## 5. Uso en el resto del programa
-
-- **`desglose(km, camiones, eventos)`:** devuelve km, camiones, eventos, galones,
-  kg de CO2 y el costo de cada componente en USD. `main.py` lo guarda en el JSON
+- **`aptitud(km, camiones)`:** el costo más la penalización por exceso de flota. La
+  usa `evaluate_chromosome`.
+- **`desglose(km, camiones, eventos)`:** devuelve km, camiones, eventos (solo
+  informativos), galones, kg de CO2 y el costo de cada componente en USD. `main.py` lo guarda en el JSON
   de la solución y lo imprime con `imprimir_desglose`.
 - **`split.pesos_aptitud()`:** toma de aquí el costo por km y por camión, para que
   el split minimice lo mismo que se evalúa.
@@ -96,7 +81,7 @@ antes de cada corrida que se vaya a presentar. El precio anterior (3.113 USD/gal
 del 12 de octubre al 11 de noviembre de 2026 [7]) daba 0.974 USD/km; las cifras de
 [04_algoritmo.md](04_algoritmo.md), sección 9, se calcularon con él.
 
-## 6. Limitaciones
+## 5. Limitaciones
 
 - El mantenimiento y el rendimiento son los parámetros menos confiables (sección
   2). Conviene un análisis de sensibilidad o el dato de la EMAC.

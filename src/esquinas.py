@@ -3,10 +3,10 @@ src/esquinas.py
 ================
 Ubicación de la basura en las esquinas.
 
-Supuesto del modelo: los vecinos sacan la basura a la esquina, y el camión la
-recoge ahí. La basura de cada calle se reparte entre las dos esquinas que la
-limitan. No es como funciona hoy la recolección en Cuenca (el camión recoge a lo
-largo de la calle): es un supuesto del modelo.
+Supuesto del modelo: los vecinos sacan la basura a la esquina más cercana de su
+calle, y el camión la recoge ahí. No es como funciona hoy la recolección en Cuenca
+(el camión recoge a lo largo de la calle), pero deja una parada por esquina en
+lugar de una por nodo de OSM.
 
 Definiciones, sobre la red no dirigida (una calle de doble sentido cuenta una vez):
 
@@ -19,29 +19,25 @@ Definiciones, sobre la red no dirigida (una calle de doble sentido cuenta una ve
                 fines de calle o nodos que no son clientes: tránsito, garaje,
                 relleno). Cada tramo de OSM pertenece a exactamente una calle.
 
-Reglas de reparto (docs/02_demanda.md, sección 3.1):
+Cada calle entrega su basura a sus "receptores":
 
-  1. Calle entre dos esquinas: la basura domiciliaria de la calle se reparte 50 %
-     a cada esquina. Un establecimiento se reparte según su posición: si está a
-     una fracción t del largo de la calle desde la esquina A, A recibe (1 - t) y
-     B recibe t.
+  1. Calle entre dos esquinas: sus dos esquinas.
   2. Calle con una sola esquina (callejón, o calle que termina en un nodo que no es
-     cliente): todo a esa esquina. Los recolectores caminan el tramo.
+     cliente): esa esquina. Los recolectores caminan el tramo.
   3. Calle sin ninguna esquina (p. ej. un callejón que cuelga de un nodo de
      tránsito): la calle queda como su propio punto, en el fin de calle o, si no
-     hay, en el nodo de paso más cercano a su mitad. Mismo criterio que la
-     corrección C4 de la compactación.
+     hay, en el nodo más cercano a su mitad. La basura nunca va a un nodo de
+     tránsito, al garaje ni al relleno.
   4. Un ciclo formado solo por nodos de paso (una rotonda aislada, por ejemplo)
      no tiene esquinas: se toma uno de sus nodos como esquina.
 
-La masa total se conserva exactamente: lo que sale de los nodos de paso y de los
-fines de calle llega a las esquinas.
+Los receptores son las esquinas que reciben basura en el reparto equitativo
+(src/demanda.py), y mapa_punto dice qué receptor atiende a cada nodo cliente.
+Detalle: docs/02_demanda.md.
 """
 
 import math
 from collections import defaultdict
-
-import numpy as np
 
 
 def _clave(a, b):
@@ -220,70 +216,3 @@ def construir_red(G, verbose=False):
               f"{conteo['punto_propio']:,} | calles: {len(calles):,}")
     return dict(clase=clase, calles=calles, mapa_punto=mapa_punto,
                 receptores=receptores, stats=stats)
-
-
-def repartir_domiciliaria(red, G, kg_por_metro):
-    """{receptor: kg} de la basura domiciliaria.
-
-    kg_por_metro(n) da la tasa de la parroquia del nodo cliente n (0 si no es
-    cliente). Cada tramo aporta L/2 x tasa de cada uno de sus dos nodos clientes:
-    es exactamente la masa del modelo por puntos (demanda.longitud_cubierta), así
-    que el total por parroquia antes del traslado es población x GPC. Luego la
-    masa de la calle se reparte entre sus receptores (regla 1: 50 % y 50 %).
-    """
-    dem = defaultdict(float)
-    for c in red['calles']:
-        if not c['receptores']:
-            continue
-        masa = sum(L / 2 * (kg_por_metro(u) + kg_por_metro(v)) for u, v, L in c['tramos'])
-        c['kg_domiciliaria'] = masa
-        parte = masa / len(c['receptores'])
-        for r in c['receptores']:
-            dem[r] += parte
-    return dict(dem)
-
-
-def _proyector(lat0):
-    k = math.cos(math.radians(lat0))
-    return lambda lon, lat: (lon * 111320.0 * k, lat * 110540.0)
-
-
-def ubicar_puntos(red, lonlat):
-    """Para cada punto (lon, lat), la calle más cercana y su reparto entre receptores.
-
-    Devuelve una lista de dicts: {'calle': índice, 't': fracción del largo desde el
-    primer nodo, 'reparto': {receptor: fracción}, 'dist_m': distancia a la calle}.
-    Solo se consideran calles que tienen receptores.
-    """
-    from shapely.geometry import LineString, Point
-    from shapely.strtree import STRtree
-
-    idx_calles = [i for i, c in enumerate(red['calles']) if c['receptores']]
-    if not idx_calles or len(lonlat) == 0:
-        return []
-    lat0 = float(np.mean([y for _, y in lonlat]))
-    proy = _proyector(lat0)
-    lineas = []
-    for i in idx_calles:
-        pts = [proy(x, y) for x, y in red['calles'][i]['coords']]
-        if len(pts) == 1 or all(p == pts[0] for p in pts):
-            pts = [pts[0], (pts[0][0] + 0.01, pts[0][1])]
-        lineas.append(LineString(pts))
-    arbol = STRtree(lineas)
-    puntos = [Point(*proy(x, y)) for x, y in lonlat]
-    cerca = arbol.query_nearest(puntos, return_distance=True, all_matches=False)
-    (i_pts, i_lin), dist = cerca[0], cerca[1]
-    out = [None] * len(puntos)
-    for ip, il, d in zip(i_pts, i_lin, dist):
-        if out[ip] is not None:
-            continue
-        ic = idx_calles[il]
-        c = red['calles'][ic]
-        linea = lineas[il]
-        t = linea.project(puntos[ip], normalized=True) if linea.length > 0 else 0.5
-        if len(c['receptores']) == 2:
-            reparto = {c['nodos'][0]: 1.0 - t, c['nodos'][-1]: t}
-        else:
-            reparto = {c['receptores'][0]: 1.0}
-        out[ip] = {'calle': ic, 't': float(t), 'reparto': reparto, 'dist_m': float(d)}
-    return out

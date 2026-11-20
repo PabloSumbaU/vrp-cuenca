@@ -59,8 +59,8 @@ alternativas.
 | # | Hito | Estado |
 |---|---|---|
 | 0 | Decisiones iniciales | Hecho |
-| 1 | Dejar solo el reparto equitativo y quitar el código heredado | En curso |
-| 2 | Una sola simulación del camión | Pendiente |
+| 1 | Dejar solo el reparto equitativo y quitar el código heredado | Hecho |
+| 2 | Una sola simulación del camión | Siguiente |
 | 3 | Parámetros con fuentes (`docs/parametros.md`) | Pendiente |
 | 4 | Modelo de la operación real: zonas, días y turnos | Pendiente |
 | 5 | Rendimiento (solo si hace falta) | Pendiente |
@@ -87,20 +87,20 @@ alternativas.
   busca en fuentes no oficiales (Hito 3); si no aparece, se modela como parámetro y
   se corren los dos casos.
 
-### Hito 1. Dejar solo el reparto equitativo — en curso
+### Hito 1. Dejar solo el reparto equitativo — hecho
 
 **Se quita:**
-- [ ] Los establecimientos de OSM (descarga, clasificación, tasas, grandes
+- [x] Los establecimientos de OSM (descarga, clasificación, tasas, grandes
   generadores, `data/pois_osm.geojson`), el modo residual y la demanda por puntos.
-- [ ] El reparto por calles y establecimientos (`--reparto modelo`).
-- [ ] `src/pipeline_demanda.py` (demanda heredada) y la compactación por puntos
+- [x] El reparto por calles y establecimientos (`--reparto modelo`).
+- [x] `src/pipeline_demanda.py` (demanda heredada) y la compactación por puntos
   (`compactar`, `identificar_callejones`).
-- [ ] La aptitud heredada, la decodificación heredada y `repair_chromosome_heredado`.
-- [ ] `src/evaluar_plan.py`: comparaba dos demandas, y ahora hay una sola.
-- [ ] La página de la demanda (`src/presentacion.py`): estaba construida sobre el
+- [x] La aptitud heredada, la decodificación heredada y `repair_chromosome_heredado`.
+- [x] `src/evaluar_plan.py`: comparaba dos demandas, y ahora hay una sola.
+- [x] La página de la demanda (`src/presentacion.py`): estaba construida sobre el
   modelo que se descarta. Se rehace en el Hito 4, con zonas y días. El servidor
   local que usa el reporte de rutas pasa a `src/servidor.py`.
-- [ ] Los scripts de prueba, experimentos y perfiladores que dependían de lo
+- [x] Los scripts de prueba, experimentos y perfiladores que dependían de lo
   anterior.
 
 **Se queda:**
@@ -111,8 +111,13 @@ alternativas.
 
 **Cambia:** la GPC pasa de 0.576 a 0.566 kg/hab/día (EMAC, 2023).
 
-**Verificación:** la demanda por esquina tiene que ser la del reparto equitativo
-anterior, escalada al nuevo total (204.6 t): mismas esquinas, misma proporción.
+**Verificación** (hecha):
+- La demanda por esquina es la del reparto equitativo anterior × 0.566 / 0.576:
+  mismas esquinas, diferencia máxima de 0.0008 kg (`tests/test_demanda.py`,
+  prueba 4).
+- Las 7 pruebas pasan (95 verificaciones).
+- La corrida de humo termina con cobertura completa, también con
+  `--dias-acumulados 3 --check-accesibilidad`.
 
 ### Hito 2. Una sola simulación del camión
 
@@ -230,3 +235,18 @@ Estudios de velocidad que hay que revisar en el Hito 3:
 ## 6. Registro de avance
 
 - **Hito 0:** decisiones D1–D5 tomadas.
+- **Hito 1:** cerrado.
+  - La demanda es solo el reparto equitativo: *B* = 204.6 t/día, con GPC 0.566.
+  - Se quitaron los establecimientos (y `data/pois_osm.geojson`), la demanda y la
+    compactación heredadas, la aptitud y la decodificación heredadas, la
+    reparación heredada, `evaluar_plan.py` y la página de la demanda.
+  - El reporte de rutas ahora acepta `--carto-key`.
+  - Las pruebas se reescribieron sobre el grafo sintético; ninguna necesita el
+    grafo común.
+  - **Hallazgo:** la reparación **no es idempotente**. Una segunda pasada baja el
+    costo 1.7–4.6 % en el grafo sintético. La documentación anterior decía lo
+    contrario. Afecta a la caché de la élite (Hito 5) y abre una mejora posible
+    ([08_pendientes.md](08_pendientes.md)).
+  - **Para correr en local:** `python -X utf8 main.py` con el grafo común, y
+    anotar el total (debe dar 204.6 t), las paradas y la tabla de costo. Esa corrida
+    es la línea base antes del Hito 2.

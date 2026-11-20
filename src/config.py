@@ -11,9 +11,6 @@ CONFIG = {
     # --- Rutas de archivos ---
     'GRAFO_ZONA_PATH': "data/grafo_urbano_cuenca.graphml",
     'POLIGONO_ZONA_PATH': "data/limite_urbano_oficial.json",
-    # Establecimientos de OSM guardados la primera vez que se descargan, para que
-    # todas las corridas usen los mismos (main.py --actualizar-pois los renueva).
-    'POIS_PATH': "data/pois_osm.geojson",
 
     # --- Capacidad, jornada y flota ---
     'MAX_CAPACITY': 12.0,          # toneladas por camión (heredado; estimado 7.6-11.5 t, docs/08_pendientes.md)
@@ -33,30 +30,14 @@ CONFIG = {
     # recolección; si no, a velocidad de traslado. Antes escrito en el código.
     'COLLECTING_THRESHOLD_KM': 0.25,
 
-    # --- Aptitud ---
-    # 'costo' (por defecto, docs/05_costos.md): USD de la operación
-    #     = (combustible + mantenimiento) por km + tripulación por camión usado.
-    # 'heredada': km + PENALTY_DEADHEADING x eventos + PENALTY_TRUCK x (camiones - 1),
-    #     para comparar con el programa anterior.
-    # En ambos modos, cada camión sobre MAX_TRUCKS suma PENALTY_FLEET_EXCESS.
-    'APTITUD': 'costo',
-
-    # Cómo se corta el cromosoma en camiones (docs/04_algoritmo.md, sección 6):
-    # 'split': partición óptima por programación dinámica (viajes y jornadas).
-    # 'heredada': llenar el camión mientras quepa (programa anterior).
-    'DECODIFICACION': 'split',
+    # --- Aptitud (docs/05_costos.md) ---
+    # USD de la operación = (combustible + mantenimiento) por km + tripulación por
+    # camión usado. Cada camión sobre MAX_TRUCKS suma PENALTY_FLEET_EXCESS, que
+    # domina cualquier costo real. El cromosoma se corta en camiones con el split
+    # (docs/04_algoritmo.md, sección 6).
+    'PENALTY_FLEET_EXCESS': 1.0e7,
     # Reparación ("recoger al pasar") antes de evaluar cada individuo.
     'REPARAR': True,
-
-    # Penalizaciones del modo heredado (en "km equivalentes").
-    'PENALTY_DEADHEADING': 5000.0,     # por cada cliente no visitado en el camino
-    'PENALTY_TRUCK': 2000.0,           # por cada camión adicional
-    'PENALTY_FLEET_EXCESS': 1.0e7,     # por cada camión por encima de MAX_TRUCKS (ambos modos)
-
-    # Penalización por evento de deadheading en el modo 'costo' (USD). Es 0: en la
-    # operación real el camión recoge al pasar (lo hace la reparación) y pasar por
-    # una calle sin recoger no es un costo en sí; el recorrido extra ya se paga en km.
-    'PENALTY_DEADHEADING_USD': 0.0,
 
     # --- Combustible y emisiones ---
     # Rendimiento heredado (= 2.8 mi/gal). Referencias medidas en recolectores de
@@ -83,8 +64,7 @@ CONFIG = {
     'POPULATION_SIZE': 20,
     'GENERATIONS': 50,
     # Probabilidad de mutar a cada hijo. El código heredado declaraba 0.25 pero
-    # no la usaba: mutaba siempre (equivale a 1.0). Se deja 1.0 para conservar el
-    # comportamiento y poder comparar con el programa anterior; falta calibrarla.
+    # no la usaba: mutaba siempre (equivale a 1.0). Se conserva 1.0; falta calibrarla.
     'MUTATION_PROBABILITY': 1.0,
     # Fracciones de la población. Con población 60 reproducen los valores fijos
     # del código heredado (élite 10, padres entre los 30 mejores).
@@ -110,12 +90,6 @@ CONFIG = {
     'SBU_USD': 482.0,
     # Jornadas de 8 h que trabaja una persona al mes (5 por semana x 52 / 12).
     'WORKDAYS_PER_MONTH': 5 * 52 / 12,
-
-    # --- Meta de basura del reparto heredado ---
-    # Solo la usa `main.py --demanda heredada` (pipeline_demanda.py), para comparar
-    # con el programa anterior. Por defecto la demanda se calcula por población
-    # (src/demanda.py, docs/02_demanda.md).
-    'MAX_BASURA_SUBGRAFO': 60.0,   # toneladas/día, valor heredado
 }
 
 

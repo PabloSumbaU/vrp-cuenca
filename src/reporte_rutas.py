@@ -11,6 +11,7 @@ dibuja el plan del JSON, sin volver a optimizar:
 
     python -X utf8 src\\reporte_rutas.py --plan resultados\\mejor_solucion_seed42.json
     python -X utf8 src\\reporte_rutas.py --plan resultados\\mejor_solucion_seed42.json --servir
+    python -X utf8 src\\reporte_rutas.py --plan resultados\\mejor_solucion_seed42.json --solo-servir --carto-key CLAVE
 
 La simulación de cada camión usa las mismas reglas de distancia, velocidad y tiempo
 de servicio que src/metrics.py (las prueba tests/test_reporte_rutas.py), y el costo
@@ -28,6 +29,7 @@ if __name__ == "__main__":
 
 from src.config import CONFIG
 from src import costos
+from src.parametros_demanda import GPC_URBANA_KG
 
 TIPOS = ['salida', 'recoleccion', 'al_relleno', 'desde_relleno', 'regreso']
 ETQ_CORTA = {'salida': 'Garaje → zona', 'recoleccion': 'Recolección', 'al_relleno': 'Zona → relleno',
@@ -257,11 +259,10 @@ FUENTES = [
     ("osm", "OpenStreetMap, colaboradores. Red vial (licencia ODbL).", "https://www.openstreetmap.org/copyright"),
     ("censo", "INEC (2022). Censo de Población y Vivienda: cantón Cuenca, 596,101 habitantes.",
      "https://www.censoecuador.gob.ec/"),
-    ("emac_pe", "EMAC EP. Plan Estratégico 2024-2053: generación per cápita de 0.576 kg/hab/día.",
-     "https://emac.gob.ec/wp-content/uploads/2025/07/plan_estraegico_2024_2053_Final.pdf"),
-    ("puno", "Municipalidad Provincial de Puno (2013). Estudio de caracterización física de residuos "
-             "sólidos en el distrito de Puno. SINIA, MINAM Perú.",
-     "https://sinia.minam.gob.pe/sites/default/files/siar-puno/archivos/public/docs/907.pdf"),
+    ("emac_gpc", "EMAC EP. Servicio de recolección: generación per cápita urbana de 0.566 kg/hab/día (2023).",
+     "https://emac.gob.ec/servicio-de-recoleccion-de-desechos-y-residuos-solidos/"),
+    ("cvc", "Universidad del Azuay (2025). Cuenca Cómo Vamos 2025, eje 1 Demografía: 60.64 % de la "
+            "población en las parroquias urbanas; densidad por parroquia (GAD Municipal, 2024).", None),
     ("docs", "Documentación del proyecto: docs/02_demanda.md, docs/04_algoritmo.md y "
              "docs/05_costos.md.", None),
 ]
@@ -407,7 +408,7 @@ def panel_resumen(D):
     improd = (km_tot - km_sec['recoleccion']) / km_tot * 100 if km_tot else 0
     cap = CONFIG['MAX_CAPACITY'] * 1000
     jornada = CONFIG['MAX_SHIFT_TIME']
-    unidad = "USD" if cor.get('aptitud', 'costo') == 'costo' else "pts"
+    unidad = "USD"
     cob = cor.get('cobertura') or {}
     aviso = ''
     if D['costo_guardado'] is not None and abs(D['costo_guardado'] - des['costo_usd']) > 0.5:
@@ -450,10 +451,8 @@ def panel_resumen(D):
     params = [
         ('Semilla', cor.get('semilla')), ('Población', cor.get('poblacion')),
         ('Generaciones', cor.get('generaciones') or (cor.get('generacion', -1) + 1)),
-        ('Aptitud', cor.get('aptitud', 'costo')), ('Decodificación', cor.get('decodificacion', 'split')),
-        ('Reparación', cor.get('reparar', 'si')), ('Demanda', cor.get('demanda', 'poblacion')),
-        ('Ubicación de la basura', cor.get('ubicacion', 'esquinas')), ('Reparto', cor.get('reparto', 'modelo')),
-        ('Locales', cor.get('no_domiciliaria', 'fuentes')), ('Fusión de esquinas', f"{cor.get('fusion_m', 80.0):g} m"),
+        ('Reparación', cor.get('reparar', 'si')), ('Días acumulados', f"{cor.get('dias_acumulados', 1.0):g}"),
+        ('Fusión de esquinas', f"{cor.get('fusion_m', 80.0):g} m"),
         ('Tiempo de la corrida', f"{cor['minutos']:.1f} min" if cor.get('minutos') else 'sin dato'),
     ]
     tabla_params = "".join(f'<tr><td>{_e(a)}</td><td>{_e(b)}</td></tr>' for a, b in params)
@@ -490,7 +489,6 @@ def panel_resumen(D):
 <tr><td>Mantenimiento y llantas</td><td>{_n(km_tot, 1)} km × {CONFIG['MAINTENANCE_USD_PER_KM']:.3f} USD/km</td><td>{_n(des['mantenimiento_usd'], 2)}</td><td>{des['mantenimiento_usd'] / des['costo_usd'] * 100:.1f}</td></tr>
 <tr><td>Tripulación</td><td>{n} camiones × {_n(D['c_cam'], 2)} USD</td><td>{_n(des['tripulacion_usd'], 2)}</td><td>{des['tripulacion_usd'] / des['costo_usd'] * 100:.1f}</td></tr>
 {f"<tr><td>Carbono</td><td></td><td>{_n(des['carbono_usd'], 2)}</td><td></td></tr>" if des['carbono_usd'] else ''}
-{f"<tr><td>Penalización deadheading</td><td></td><td>{_n(des['deadheading_usd'], 2)}</td><td></td></tr>" if des['deadheading_usd'] else ''}
 <tr class="suma"><td>Total</td><td></td><td>{_n(des['costo_usd'], 2)}</td><td>100</td></tr>
 </table>
 <p class="nota">Eventos de deadheading (pasar por un cliente aún no visitado): {des['eventos_deadheading'] or 0}. No tienen costo propio: el camión recoge al pasar y el recorrido extra ya está en los km.</p>
@@ -553,8 +551,6 @@ def panel_modelo(D):
     w_r = costos.costo_mensual_trabajador(C['SALARY_COLLECTOR'])
     w_c = costos.costo_mensual_trabajador(C['SALARY_DRIVER'])
     e_km = costos.emisiones_kg_km()
-    heredada = cor.get('aptitud', 'costo') == 'heredada'
-    split = cor.get('decodificacion', 'split') == 'split'
     pob = cor.get('poblacion') or C['POPULATION_SIZE']
     n_cw = min(C['CW_INDIVIDUALS'], pob)
     n_nn = int(pob * C['NN_FRACTION'])
@@ -621,8 +617,7 @@ def panel_modelo(D):
     ('<i>γ</i>', 'Penalización por cada camión sobre la flota: es tan grande que el algoritmo siempre prefiere soluciones dentro de las 28 unidades', '10<sup>7</sup> USD', 'decisión de modelo'),
 ])}
 <p class="nota">Un camión más cuesta lo mismo que {D['c_cam'] / D['c_km']:.0f} km. Así el algoritmo compara directamente agregar un camión con los km que ahorra.
-{" Esta corrida usó la aptitud heredada: <i>F</i> = <i>D</i> + 5,000 × eventos + 2,000 × (<i>C</i> − 1), solo para comparar con el programa anterior." if heredada else ""}
-{f" La penalización por evento de deadheading vale {C['PENALTY_DEADHEADING_USD']:g} USD: en la operación el camión recoge al pasar, y el recorrido extra ya se paga en km."}</p>
+Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el camión recoge al pasar, y el recorrido extra ya se paga en km.</p>
 </section>
 
 <section id="m-km">
@@ -689,22 +684,23 @@ def panel_modelo(D):
 
 <section id="m-demanda">
 <h3>Demanda</h3>
-<p>La basura domiciliaria de cada parroquia es su población por la generación per cápita de la EMAC, 0.576 kg/hab/día {_ref('censo', 'emac_pe')}. Se reparte por metro de calle y se lleva a las esquinas; los restaurantes, hoteles, bares, panaderías y comercios de OSM suman su tasa {_ref('puno')}. Mercados, escuelas, universidades, hospitales y supermercados tienen servicio aparte.</p>
+<p>Reparto equitativo: la basura domiciliaria de cada parroquia es su población por la generación per cápita de la EMAC, {GPC_URBANA_KG} kg/hab/día {_ref('censo', 'cvc', 'emac_gpc')}, y se reparte en partes iguales entre sus esquinas. Los grandes generadores tienen un servicio aparte.</p>
 <div class="ficha"><div class="ecs">
-{_ec('<i>B</i><sub>A</sub>', 'Σ <i>s</i> × <i>L</i> × <i>k</i><sub>p</sub> + Σ <i>f</i> × <i>t</i><sub>i</sub>', '', 's: ½ o 1 de la calle; L: largo (m); k: kg por metro en la parroquia; f: parte del local que va a esta esquina; t: tasa del local')}
+{_ec('<i>B</i><sub>p</sub>', '<i>P</i><sub>p</sub> × GPC', '', 'P: población de la parroquia (censo 2022, repartido por densidad × área)')}
+{_ec('<i>B</i><sub>A</sub>', '<i>B</i><sub>p</sub> / <i>Q</i><sub>p</sub> × días', '', 'Q: esquinas de la parroquia; días: días de basura que recoge cada visita')}
 </div></div>
-<p>Esta corrida: reparto <b>{_e(cor.get('reparto', 'modelo'))}</b>, {kg_tot / 1000:,.2f} t/día en {D['clientes']:,} paradas. El cálculo completo, esquina por esquina, está en la página de la demanda (<code>src\\presentacion.py</code>) y en docs/02_demanda.md.</p>
+<p>Esta corrida: {kg_tot / 1000:,.2f} t en {D['clientes']:,} paradas, con {cor.get('dias_acumulados', 1.0):g} día(s) acumulado(s). El cálculo está en docs/02_demanda.md.</p>
 </section>
 
 <section id="m-repr">
 <h3>Cromosoma y decodificación</h3>
 <p>Un individuo es una permutación de todas las paradas (un "recorrido gigante"): dice en qué orden se atienden, no qué camión atiende a cada una. La decodificación lo corta en camiones y viajes {_ref('prins')}.</p>
-{f"""<p>Con el <b>split</b>, el corte es óptimo para esa permutación: una programación dinámica prueba todas las formas de partirla en jornadas consecutivas que respetan la capacidad y las {C['MAX_SHIFT_TIME']:g} h, y elige la más barata.</p>
+<p>Con el <b>split</b>, el corte es óptimo para esa permutación: una programación dinámica prueba todas las formas de partirla en jornadas consecutivas que respetan la capacidad y las {C['MAX_SHIFT_TIME']:g} h, y elige la más barata.</p>
 <div class="ficha"><div class="ecs">
 {_ec('<i>V</i>[0]', '0')}
 {_ec('<i>V</i>[<i>j</i>]', 'mín<sub><i>i</i> &lt; <i>j</i></sub> { <i>V</i>[<i>i</i>] + <i>c</i><sub>km</sub> × km(<i>i</i>, <i>j</i>) + <i>c</i><sub>cam</sub> }', '', 'si la jornada que atiende las paradas i a j−1 cabe en H; V[n] es el costo mínimo')}
 </div></div>
-<p class="nota">km(<i>i</i>, <i>j</i>) es el recorrido de esa jornada: garaje, paradas con sus descargas, relleno y garaje. Nunca es peor que el corte heredado, que es una de las particiones que prueba.</p>""" if split else "<p>Esta corrida usó la decodificación heredada: agrega paradas al camión mientras quepan en la jornada y luego abre otro.</p>"}
+<p class="nota">km(<i>i</i>, <i>j</i>) es el recorrido de esa jornada: garaje, paradas con sus descargas, relleno y garaje.</p>
 </section>
 
 <section id="m-inicial">
@@ -788,7 +784,7 @@ def pagina(D):
     cor = D['corrida']
     des = D['desglose']
     n = len(D['camiones'])
-    titulo = (f"Semilla {cor.get('semilla')}, reparto {cor.get('reparto', 'modelo')}: "
+    titulo = (f"Semilla {cor.get('semilla')}: "
               f"{n} camiones, {_n(des['km'], 1)} km, {_n(des['costo_usd'], 2)} USD")
     tabs = "".join(f'<button role="tab" id="t-{k}" aria-controls="p-{k}" aria-selected="false" tabindex="-1">{t}</button>'
                    for k, t in PESTANAS)
@@ -1275,11 +1271,8 @@ def reconstruir(plan):
     y devuelve (vrp, rutas, mapa_compactacion)."""
     import main as programa
     from src.vrp_problem import VRPSystem
-    args = argparse.Namespace(
-        demanda=plan.get('demanda', 'poblacion'), ubicacion=plan.get('ubicacion', 'esquinas'),
-        no_domiciliaria=plan.get('no_domiciliaria', 'fuentes'), reparto=plan.get('reparto', 'modelo'),
-        fusion_m=plan.get('fusion_m', 80.0), dias_acumulados=plan.get('dias_acumulados', 1.0),
-        actualizar_pois=False)
+    args = argparse.Namespace(fusion_m=plan.get('fusion_m', 80.0),
+                              dias_acumulados=plan.get('dias_acumulados', 1.0))
     G, clientes, demandas, mapa, _ = programa.preparar_instancia(args)
     garaje = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'estacion')
     relleno = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'relleno')
@@ -1294,7 +1287,7 @@ def reconstruir(plan):
         raise RuntimeError(
             f"El plan no tiene las mismas paradas que la instancia reconstruida "
             f"({len(set(clientes) - en_plan)} faltan, {len(en_plan - set(clientes))} sobran). ¿Se corrió "
-            f"main.py con los mismos establecimientos (data/pois_osm.geojson) y la misma --fusion-m?")
+            f"main.py con el mismo grafo y la misma --fusion-m?")
     return vrp, rutas, mapa
 
 
@@ -1315,6 +1308,9 @@ if __name__ == "__main__":
                     help="No volver a calcular: solo abrir el reporte ya generado")
     ap.add_argument("--puerto", type=int, default=8000,
                     help="Puerto del servidor local (otro número para abrir dos reportes a la vez)")
+    ap.add_argument("--carto-key", default=os.environ.get("CARTO_API_KEY"),
+                    help="Clave de los mapas base de CARTO (o variable de entorno CARTO_API_KEY). "
+                         "Se guarda en clave_carto.js junto al reporte, no en el repositorio")
     a = ap.parse_args()
     salida = a.salida or os.path.join(os.path.dirname(a.plan) or ".",
                                       os.path.basename(a.plan).replace("mejor_solucion", "reporte_rutas")
@@ -1329,6 +1325,9 @@ if __name__ == "__main__":
         completa, faltantes = validar_cobertura(rutas, mapa, vrp.city_graph)
         plan['cobertura'] = {'completa': completa, 'faltantes': len(faltantes), 'puntos': len(mapa)}
         generar(vrp, rutas, plan, salida)
+    if a.carto_key:
+        from src.servidor import guardar_clave_carto
+        guardar_clave_carto(os.path.dirname(os.path.abspath(salida)), a.carto_key)
     if a.servir or a.solo_servir:
-        from src.presentacion import servir
+        from src.servidor import servir
         servir(os.path.dirname(os.path.abspath(salida)), os.path.basename(salida), a.puerto)

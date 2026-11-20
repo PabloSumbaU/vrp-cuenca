@@ -6,26 +6,18 @@ adaptada a camiones con varios viajes al relleno por jornada (D.5; corrige H1 y
 H5, ver docs/04_algoritmo.md, sección 10). Metodología y validación:
 docs/04_algoritmo.md, sección 6.
 
-El cromosoma sigue siendo una permutación de todos los clientes (el cruce y las
-mutaciones no cambian). Lo que cambia es dónde se corta en camiones:
+El cromosoma es una permutación de todos los clientes. El split decide dónde
+cortarla en camiones con programación dinámica: una jornada es un tramo
+consecutivo de clientes [i, j); su costo es el de la aptitud (src/costos.py: USD
+por km + tripulación por camión) y es factible si cabe en MAX_SHIFT_TIME. Entonces
+    V[j] = min_i  V[i] + costo(jornada i..j-1),
+y V[n] es el costo mínimo de cortar esa permutación en jornadas.
 
-  - Decodificación heredada (evaluate_chromosome): recorre la permutación llenando
-    el camión mientras quepa en la jornada; cuando ya no cabe, abre un camión
-    nuevo. El corte depende solo de cuándo se acaba el tiempo, no de dónde
-    conviene cortar.
-  - Split: programación dinámica sobre la permutación. Una jornada es un tramo
-    consecutivo de clientes [i, j); su costo es el de la aptitud activa
-    (src/costos.py: USD por km + tripulación por camión) y es factible si cabe en
-    MAX_SHIFT_TIME. Entonces
-        V[j] = min_i  V[i] + costo(jornada i..j-1),
-    y V[n] es el costo mínimo de cortar esa permutación en jornadas.
-
-Dentro de una jornada, las descargas siguen la regla heredada: el camión va al
-relleno cuando el siguiente cliente no cabe en la carga. Las reglas de tiempo y
-distancia son las MISMAS que evaluate_chromosome (velocidades por umbral, tiempo
-de servicio, viaje final al relleno y regreso al garaje). Por eso el corte de la
-decodificación heredada es una de las particiones que el split considera, y su
-resultado nunca es peor (lo comprueba tests/test_split.py).
+Dentro de una jornada, el camión va al relleno cuando el siguiente cliente no cabe
+en la carga. Las reglas de tiempo y distancia (velocidades por umbral, tiempo de
+servicio, viaje final al relleno y regreso al garaje) son las mismas que usan la
+reparación y los reportes; tests/test_split.py las comprueba con un simulador
+independiente.
 
 Lo que el split NO optimiza: el lugar de las descargas dentro de la jornada (se
 descarga al llenarse). Optimizarlo también exige una programación dinámica anidada
@@ -168,21 +160,17 @@ def preparar(vrp):
     return datos
 
 
-def pesos_aptitud(modo=None):
-    """(peso por km, peso por camión) de la aptitud activa, para que el split
-    minimice lo mismo que se evalúa."""
+def pesos_aptitud():
+    """(USD por km, USD por camión) de la aptitud, para que el split minimice lo
+    mismo que se evalúa."""
     from src.costos import costo_variable_km, costo_tripulacion_jornada
-    modo = modo or CONFIG['APTITUD']
-    if modo == 'costo':
-        return costo_variable_km(), costo_tripulacion_jornada()
-    return 1.0, CONFIG['PENALTY_TRUCK']
+    return costo_variable_km(), costo_tripulacion_jornada()
 
 
 def decodificar(chromosome, vrp):
     """Corta el cromosoma en camiones con el split.
 
-    Devuelve (km, rutas). Las rutas tienen el mismo formato que las de
-    evaluate_chromosome: una lista por camión con sus clientes en orden y el nodo
+    Devuelve (km, rutas): una lista por camión con sus clientes en orden y el nodo
     del relleno intercalado en cada descarga intermedia (el viaje final al relleno
     y el regreso al garaje no se escriben).
     """
