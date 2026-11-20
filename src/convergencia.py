@@ -57,12 +57,14 @@ def leer_corridas(carpetas):
 
 
 def resumen(filas, cortes=CORTES):
-    """Agrupa por (zona, día, población): promedio y rango entre semillas."""
+    """Agrupa por (zona, día, población, generaciones): promedio y rango entre semillas."""
     grupos = {}
     for f in filas:
-        grupos.setdefault((f['zona'], f['dia'], f['poblacion']), []).append(f)
+        grupos.setdefault((f['zona'], f['dia'], f['poblacion'], f['generaciones']), []).append(f)
     out = []
-    for (zona, dia, pob), fs in sorted(grupos.items(), key=lambda kv: tuple(str(x) for x in kv[0])):
+    for (zona, dia, pob, _), fs in sorted(grupos.items(),
+                                          key=lambda kv: (str(kv[0][0]), str(kv[0][1]), kv[0][2] or 0,
+                                                          kv[0][3] or 0)):
         gmax = min(f['generaciones'] or 0 for f in fs)
         en_corte = {}
         for g in cortes:
