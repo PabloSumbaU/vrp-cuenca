@@ -60,8 +60,8 @@ alternativas.
 |---|---|---|
 | 0 | Decisiones iniciales | Hecho |
 | 1 | Dejar solo el reparto equitativo y quitar el código heredado | Hecho |
-| 2 | Una sola simulación del camión | Siguiente |
-| 3 | Parámetros con fuentes (`docs/parametros.md`) | Pendiente |
+| 2 | Una sola simulación del camión | Hecho |
+| 3 | Parámetros con fuentes (`docs/parametros.md`) | Siguiente |
 | 4 | Modelo de la operación real: zonas, días y turnos | Pendiente |
 | 5 | Rendimiento (solo si hace falta) | Pendiente |
 | 6 | Corridas, resultados y sensibilidad | Pendiente |
@@ -119,15 +119,17 @@ alternativas.
 - La corrida de humo termina con cobertura completa, también con
   `--dias-acumulados 3 --check-accesibilidad`.
 
-### Hito 2. Una sola simulación del camión
+### Hito 2. Una sola simulación del camión — hecho
 
 Hoy las reglas de tiempo y distancia están repetidas en la reparación, el split,
 `metrics.py`, `exporters.py` y `reporte_rutas.py`. El Hito 4 agrega reglas nuevas
 (descarga en el relleno, tiempos fijos, ventanas horarias, velocidades por fase).
 
-- [ ] Una función de referencia que simule un camión, usada por los reportes y la
-  reparación. El split (compilado) se valida contra ella con una prueba.
-- **Verificación:** mismos resultados que antes del cambio en la corrida de humo.
+- [x] `src/simulacion.py`: `velocidad`, `servicio_h` y `simular_camion`. La usan la
+  consola, el reporte HTML, el JSON de `--export` y la reparación. El split
+  (compilado) se valida contra ella en `tests/test_split.py`.
+- [x] **Verificación:** la corrida de humo da las mismas rutas, el mismo historial,
+  el mismo desglose y la misma salida de consola que antes del cambio.
 
 ### Hito 3. Parámetros con fuentes
 
@@ -254,3 +256,11 @@ Estudios de velocidad que hay que revisar en el Hito 3:
     - 9.7 min en total (5.8 min de población inicial).
     - Se repite el problema de orden: 5 de los 14 camiones hacen un solo viaje,
       con 140–200 km de recolección cada uno.
+- **Hito 2:** cerrado.
+  - Las reglas de tiempo y distancia están en `src/simulacion.py`.
+  - Se quitaron cuatro simulaciones repetidas: dos en `metrics.py`, una en
+    `exporters.py` y una en `reporte_rutas.py`.
+  - Nueva prueba `tests/test_simulacion.py` (107 verificaciones en total).
+  - Se corrigió un error heredado de `--export`: el área de recolección trataba las
+    coordenadas en grados como si fueran metros.
+  - No cambia ningún resultado: no hace falta volver a correr en local.

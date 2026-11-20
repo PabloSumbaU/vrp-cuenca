@@ -4,9 +4,10 @@ tests/test_split.py
 Validación, sin conexión, de la partición óptima del cromosoma (D.5).
 Detalle: docs/04_algoritmo.md, sección 6.
 
-  1. Las rutas del split son factibles según un simulador independiente (misma
-     regla de tiempos que la evaluación): carga de cada viaje <= capacidad,
-     jornada <= MAX_SHIFT_TIME, todos los clientes en el orden del cromosoma.
+  1. Las rutas del split son factibles según la simulación única del camión
+     (src/simulacion.py, el kernel compilado no puede llamarla): carga de cada
+     viaje <= capacidad, jornada <= MAX_SHIFT_TIME, todos los clientes en el orden
+     del cromosoma.
   2. Los km del split son el recorrido completo de cada camión, y el costo que
      minimiza el split es exactamente la aptitud que se reporta.
   3. Nunca es peor que llenar el camión mientras quepa (un corte que el split
@@ -33,6 +34,7 @@ from src.clarke_wright_numba import generate_cw_chromosome_numba
 from src.operators_genetic import (evaluate_chromosome, repair_chromosome, create_individual,
                                    create_nearest_neighbor_individual)
 from src.split import pesos_aptitud
+from src.simulacion import simular_camion
 
 OK = []
 
@@ -66,40 +68,12 @@ qd = {c: G.nodes[c]['demand'] for c in vrp.customers}
 
 
 # ---------------------------------------------------------------------------
-# Simulador independiente (mismas reglas de tiempo y distancia que el split)
+# Referencia: la simulación única del camión (src/simulacion.py)
 # ---------------------------------------------------------------------------
-def servicio(c):
-    return (CONFIG['STOP_TIME_SEC'] + CONFIG['SERVICE_SEC_PER_KG'] * qd[c] * 1000) / 3600
-
-
 def simular(ruta):
     """(km, horas, cargas por viaje) de una jornada con descargas marcadas."""
-    km = t = carga = 0.0
-    cargas = []
-    actual = g
-    for n in ruta:
-        if n == l:
-            d = dist(actual, l)
-            km += d
-            t += d / CONFIG['SPEED_FULL_TO_LANDFILL']
-            cargas.append(carga)
-            carga, actual = 0.0, l
-            continue
-        d = dist(actual, n)
-        if actual in (g, l):
-            v = CONFIG['SPEED_EMPTY_TO_ZONE']
-        else:
-            v = (CONFIG['SPEED_COLLECTING'] if d <= CONFIG['COLLECTING_THRESHOLD_KM']
-                 else CONFIG['SPEED_FULL_TO_LANDFILL'])
-        km += d
-        t += d / v + servicio(n)
-        carga += qd[n]
-        actual = n
-    d1, d2 = dist(actual, l), dist(l, g)
-    km += d1 + d2
-    t += d1 / CONFIG['SPEED_FULL_TO_LANDFILL'] + d2 / CONFIG['SPEED_RETURN_EMPTY']
-    cargas.append(carga)
-    return km, t, cargas
+    sim = simular_camion(vrp, ruta)
+    return sim['km'], sim['horas'], [v['carga_t'] for v in sim['viajes']]
 
 
 def costo_solucion(rutas):

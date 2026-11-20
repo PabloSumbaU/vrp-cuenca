@@ -4,8 +4,8 @@ tests/test_reporte_rutas.py
 Pruebas, sin conexión, de src/reporte_rutas.py (reporte HTML de una corrida) sobre el
 grafo sintético:
 
-  1. La simulación de cada camión da los mismos km (por sección), horas y carga que
-     src/metrics.py, y el costo coincide con src/costos.py.
+  1. Las cifras por camión de la página (km por tipo de tramo, horas, carga)
+     coinciden con src/metrics.py, y el costo con src/costos.py.
   2. La geometría se codifica y decodifica sin perder más de ~1 m.
   3. La página trae las pestañas y datos válidos.
   4. Una corrida guardada se reconstruye desde su JSON con las mismas paradas.
@@ -28,6 +28,7 @@ from src.demanda import calcular_demanda
 from src.compactacion import compactar_esquinas
 from src.vrp_problem import VRPSystem
 from src import reporte_rutas as rr
+from src.simulacion import simular_camion
 from tests.grafo_sintetico import construir
 
 OK = []
@@ -62,10 +63,11 @@ orden = sorted(kg, key=lambda n: (round(G.nodes[n]['y'], 3), G.nodes[n]['x']))
 CONFIG['MAX_CAPACITY'] = 4.0          # fuerza varios viajes por camión
 rutas = [_ajustar(orden[i::8], relleno, kg, CONFIG['MAX_CAPACITY'] * 1000) for i in range(8)]
 
-print("\n1. Simulación igual a metrics.py")
+print("\n1. Cifras por camión iguales a metrics.py")
 dif_km = dif_h = dif_t = dif_sec = 0.0
 for r in rutas:
-    tramos, paradas, viajes = rr.simular_camion(vrp, r)
+    sim = simular_camion(vrp, r)
+    tramos, paradas, viajes = sim['tramos'], sim['paradas'], sim['viajes']
     m = calculate_detailed_route_metrics(vrp, r)
     km = rr._cifras_camion(tramos)
     dif_km = max(dif_km, abs(km['total'] - m['total_distance']))
@@ -80,23 +82,12 @@ check("km totales iguales", dif_km < 1e-9, f"dif. máx. {dif_km:.2e} km")
 check("km por sección iguales", dif_sec < 1e-9, f"dif. máx. {dif_sec:.2e} km")
 check("horas de jornada iguales", dif_h < 1e-9, f"dif. máx. {dif_h:.2e} h")
 check("carga igual", dif_t < 1e-9, f"dif. máx. {dif_t:.2e} t")
-# Con otros valores de umbral y tiempo por kg, metrics.py debe seguir a CONFIG
-# (antes tenía 0.25 km y 0.122 s/kg escritos en el código).
-umbral0, seg0 = CONFIG['COLLECTING_THRESHOLD_KM'], CONFIG['SERVICE_SEC_PER_KG']
-CONFIG['COLLECTING_THRESHOLD_KM'], CONFIG['SERVICE_SEC_PER_KG'] = 0.6, 0.3
-dif_cfg = max(max(abs(rr.simular_camion(vrp, r)[0][-1][5] - calculate_detailed_route_metrics(vrp, r)['total_time']),
-                  abs(rr._cifras_camion(rr.simular_camion(vrp, r)[0])['recoleccion']
-                      - calculate_detailed_route_metrics(vrp, r)['dist_collecting']))
-              for r in rutas)
-CONFIG['COLLECTING_THRESHOLD_KM'], CONFIG['SERVICE_SEC_PER_KG'] = umbral0, seg0
-check("metrics.py usa el umbral y el tiempo por kg de CONFIG", dif_cfg < 1e-9,
-      f"dif. máx. {dif_cfg:.2e} con umbral 0.6 km y 0.3 s/kg")
-viajes = [v for r in rutas for v in rr.simular_camion(vrp, r)[2]]
+viajes = [v for r in rutas for v in simular_camion(vrp, r)['viajes']]
 check("hay varios viajes por camión y ninguno pasa de la capacidad",
       len(viajes) > len(rutas) and all(v['kg'] <= CONFIG['MAX_CAPACITY'] * 1000 + 1e-6 for v in viajes),
       f"{len(viajes)} viajes")
 check("la suma de los viajes da los km del camión",
-      all(abs(sum(v['km'] for v in rr.simular_camion(vrp, r)[2]) + rr.simular_camion(vrp, r)[0][-1][4]
+      all(abs(sum(v['km'] for v in simular_camion(vrp, r)['viajes']) + simular_camion(vrp, r)['tramos'][-1][4]
               - calculate_detailed_route_metrics(vrp, r)['total_distance']) < 1e-9 for r in rutas))
 
 D = rr.datos_reporte(vrp, rutas, {'semilla': 0, 'desglose': None})

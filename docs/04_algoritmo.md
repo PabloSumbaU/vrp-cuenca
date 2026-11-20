@@ -29,6 +29,29 @@ Parámetros operativos (`src/config.py`):
 Las velocidades, el tiempo de parada y la capacidad son valores heredados que
 falta confirmar ([08_pendientes.md](08_pendientes.md)).
 
+### Simulación de un camión (`src/simulacion.py`)
+
+Las reglas de tiempo y distancia están en un solo módulo:
+
+| Función | Qué hace |
+|---|---|
+| `velocidad(origen, destino, km, garaje, relleno)` | Velocidad del tramo: al garaje, de regreso; desde el garaje o el relleno, vacío; al relleno, lleno; entre clientes, de recolección si están a ≤ 0.25 km y de traslado si no |
+| `servicio_h(q)` | Tiempo de servicio de una parada con *q* toneladas |
+| `simular_camion(vrp, ruta)` | Recorre la jornada completa: garaje → clientes → (relleno → clientes)* → relleno → garaje. Devuelve cada tramo, cada parada con su hora de llegada, cada viaje (clientes, carga, km, duración) y los totales (km por sección, horas, carga) |
+
+**Quién usa cada parte:**
+- `simular_camion` es la referencia de todos los reportes: la consola
+  (`metrics.py`), el reporte HTML y el JSON de `--export`.
+- La reparación usa `velocidad` y `servicio_h`.
+- El split está compilado con numba y no puede llamar a estas funciones. Aplica las
+  mismas reglas, y `tests/test_split.py` comprueba que sus km y horas coinciden con
+  `simular_camion`.
+- `tests/test_simulacion.py` compara `simular_camion` con un simulador escrito a mano
+  en la prueba, también con otros valores de los parámetros.
+
+Cualquier regla nueva (tiempo de descarga en el relleno, tiempos fijos, ventanas
+horarias) se agrega aquí y en el kernel del split.
+
 ## 2. Distancias y caminos (`src/vrp_problem.py`)
 
 `VRPSystem(G, clientes, demandas_kg, garaje, relleno)` hace lo siguiente:
@@ -321,7 +344,7 @@ identificadores:
 | H7 | Distancias en diccionarios de Python (decenas de GB) | `vrp_problem.py` (scipy) |
 | H8 | Fallos silenciosos (p. ej., garaje y relleno sin conexión) | `vrp_problem.py` |
 | H10 | Compactación con dos Dijkstra completos por par | `compactacion.py` (búsqueda acotada) |
-| H12 | Simulación del camión repetida en varias funciones | Pendiente ([08_pendientes.md](08_pendientes.md)) |
+| H12 | Simulación del camión repetida en varias funciones | `simulacion.py` (sección 1) |
 | H13 | Salida no UTF-8, sin puntos de control, varias semillas | `main.py` |
 | H14 | Configuración interactiva por consola | Argumentos de línea de comandos |
 | D.5 | La partición óptima del cromosoma (no es un defecto, sino una mejora) | `split.py` |

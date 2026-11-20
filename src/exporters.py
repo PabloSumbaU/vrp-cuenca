@@ -17,6 +17,7 @@ from shapely.geometry import LineString, Point
 
 from src.config import CONFIG, safe_hours_mins
 from src.metrics import calculate_route_metrics
+from src.simulacion import simular_camion, velocidad
 
 def densify_path(path_coords, step_meters=10):
     """
@@ -339,19 +340,15 @@ def export_area_recoleccion(vrp, filename="solucion_gis.gpkg"):
         print("[GIS WARNING] No hay clientes para calcular el área de recolección.")
         return 0.0, 0.0
         
-    multipoint = MultiPoint(pts_projected)
-    convex_hull = multipoint.convex_hull
-    
+    # El grafo está en WGS84 (grados): se proyecta a UTM 17S antes de medir y de
+    # aplicar el margen de 50 m.
+    crs_grafo = vrp.city_graph.graph.get('crs', 'EPSG:4326')
+    gs_points = gpd.GeoSeries([Point(x, y) for x, y in pts_projected], crs=crs_grafo).to_crs("EPSG:32717")
     try:
-        points_geom = [Point(x, y) for x, y in pts_projected]
-        gs_points = gpd.GeoSeries(points_geom, crs="EPSG:32717")
-        buffered = gs_points.buffer(50)  # Buffer de 50 metros
-        concave_approx = unary_union(buffered).convex_hull
-        area_polygon = concave_approx
+        area_polygon = unary_union(gs_points.buffer(50)).convex_hull   # margen de 50 m
     except Exception as e:
-        print(f"[GIS WARNING] No se pudo calcular aproximación cóncava: {e}")
-        area_polygon = convex_hull
-        
+        print(f"[GIS WARNING] No se pudo calcular el área con margen: {e}")
+        area_polygon = MultiPoint(list(gs_points)).convex_hull
     area_m2 = area_polygon.area
     
     gdf_area = gpd.GeoDataFrame(
@@ -539,94 +536,35 @@ def export_routes_to_json(vrp, routes, filename="rutas_optimizadas.json"):
             full_seq.append(vrp.landfill)
         full_seq.append(vrp.garage)
         
-        # Agrupar la ruta en viajes individuales
-        trips = []
-        current_trip_nodes = []
-        for node in route:
-            current_trip_nodes.append(node)
-            if node == vrp.landfill:
-                trips.append(current_trip_nodes)
-                current_trip_nodes = []
-        if current_trip_nodes:
-            trips.append(current_trip_nodes)
-            
-        trips_list_json = []
-        current_node = vrp.garage
-        stop_time_sec = CONFIG['STOP_TIME_SEC']
+        sim = simular_camion(vrp, route)
         km_per_gallon = CONFIG['KM_PER_GALLON']
         fuel_price = CONFIG['FUEL_PRICE_PER_GALLON']
-        speed_return_empty = CONFIG['SPEED_RETURN_EMPTY']
-        speed_empty_to_zone = CONFIG['SPEED_EMPTY_TO_ZONE']
-        speed_collecting = CONFIG['SPEED_COLLECTING']
-        speed_full_to_landfill = CONFIG['SPEED_FULL_TO_LANDFILL']
-        
-        for trip_idx, trip_nodes in enumerate(trips, 1):
-            trip_dist = 0.0
-            trip_time = 0.0
-            trip_clients = 0
-            trip_load_kg = 0.0
-            
-            origin = "Estación" if current_node == vrp.garage else "Relleno"
-            
-            for node in trip_nodes:
-                dist = vrp.get_dist_km(current_node, node)
-                trip_dist += dist
-                
-                if current_node == vrp.garage:
-                    speed = speed_empty_to_zone
-                elif current_node == vrp.landfill:
-                    speed = speed_empty_to_zone
-                elif node == vrp.landfill:
-                    speed = speed_full_to_landfill
-                else:
-                    if dist <= CONFIG['COLLECTING_THRESHOLD_KM']:
-                        speed = speed_collecting
-                    else:
-                        speed = speed_full_to_landfill
-                        
-                trip_time += dist / speed
-                
-                if node == vrp.landfill:
-                    pass
-                else:
-                    demand = vrp.city_graph.nodes[node].get('demand', 0.0)
-                    trip_load_kg += demand * 1000.0
-                    trip_clients += 1
-                    service_time = (stop_time_sec + CONFIG['SERVICE_SEC_PER_KG'] * (demand * 1000.0)) / 3600.0
-                    trip_time += service_time
-                    
-                current_node = node
-                
-            if current_node != vrp.landfill:
-                dist_to_dump = vrp.get_dist_km(current_node, vrp.landfill)
-                trip_dist += dist_to_dump
-                trip_time += dist_to_dump / speed_full_to_landfill
-                current_node = vrp.landfill
-                
-            gal = trip_dist / km_per_gallon
+        trips_list_json = []
+        for trip_idx, viaje in enumerate(sim['viajes'], 1):
+            gal = viaje['km'] / km_per_gallon
             cost = gal * fuel_price
-            _, _, dur_str = safe_hours_mins(trip_time)
-            
+            _, _, dur_str = safe_hours_mins(viaje['horas'])
             trips_list_json.append({
                 "viaje_nro": trip_idx,
                 "tipo": "Recolección",
-                "origen": origin,
+                "origen": "Estación" if trip_idx == 1 else "Relleno",
                 "destino": "Relleno",
-                "clientes_visitados": trip_clients,
-                "carga_kg": round(trip_load_kg, 2),
-                "distancia_km": round(trip_dist, 2),
+                "clientes_visitados": viaje['clientes'],
+                "carga_kg": round(viaje['kg'], 2),
+                "distancia_km": round(viaje['km'], 2),
                 "galones": round(gal, 2),
                 "costo_combustible_usd": round(cost, 2),
                 "duracion": dur_str
             })
-            
-        # Viaje de Retorno final
-        dist_return = vrp.get_dist_km(vrp.landfill, vrp.garage)
-        time_return = dist_return / speed_return_empty
+
+        # Viaje de retorno final
+        dist_return = sim['tramos'][-1][4]
+        time_return = dist_return / velocidad(vrp.landfill, vrp.garage, dist_return,
+                                              vrp.garage, vrp.landfill)
         gal_return = dist_return / km_per_gallon
         cost_return = gal_return * fuel_price
         _, _, dur_return_str = safe_hours_mins(time_return)
-        
+
         trips_list_json.append({
             "viaje_nro": "FIN",
             "tipo": "Retorno Directo",
@@ -639,7 +577,7 @@ def export_routes_to_json(vrp, routes, filename="rutas_optimizadas.json"):
             "costo_combustible_usd": round(cost_return, 2),
             "duracion": dur_return_str
         })
-        
+
         routes_data[f"camion_{i}"] = {
             "secuencia_nodos": full_seq,
             "distancia_km": round(r_dist, 3),

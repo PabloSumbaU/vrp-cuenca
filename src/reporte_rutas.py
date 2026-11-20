@@ -13,9 +13,8 @@ dibuja el plan del JSON, sin volver a optimizar:
     python -X utf8 src\\reporte_rutas.py --plan resultados\\mejor_solucion_seed42.json --servir
     python -X utf8 src\\reporte_rutas.py --plan resultados\\mejor_solucion_seed42.json --solo-servir --carto-key CLAVE
 
-La simulación de cada camión usa las mismas reglas de distancia, velocidad y tiempo
-de servicio que src/metrics.py (las prueba tests/test_reporte_rutas.py), y el costo
-sale de src/costos.py.
+La simulación de cada camión es la de src/simulacion.py (la misma que usan
+src/metrics.py y los demás reportes), y el costo sale de src/costos.py.
 """
 import argparse
 import html
@@ -30,8 +29,8 @@ if __name__ == "__main__":
 from src.config import CONFIG
 from src import costos
 from src.parametros_demanda import GPC_URBANA_KG
+from src.simulacion import simular_camion, TIPOS
 
-TIPOS = ['salida', 'recoleccion', 'al_relleno', 'desde_relleno', 'regreso']
 ETQ_CORTA = {'salida': 'Garaje → zona', 'recoleccion': 'Recolección', 'al_relleno': 'Zona → relleno',
              'desde_relleno': 'Relleno → zona', 'regreso': 'Relleno → garaje'}
 NOMBRE_TIPO = {
@@ -41,64 +40,6 @@ NOMBRE_TIPO = {
     'desde_relleno': 'Relleno → zona (vacío)',
     'regreso': 'Relleno → garaje (vacío)',
 }
-
-
-# ---------------------------------------------------------------------------
-# Simulación de un camión (mismas reglas que metrics.calculate_detailed_route_metrics)
-# ---------------------------------------------------------------------------
-def simular_camion(vrp, ruta):
-    """Recorre la ruta de un camión tramo por tramo.
-
-    Devuelve tramos [tipo, viaje, desde, hasta, km, hora_llegada], paradas
-    [nodo, kg, viaje, hora_llegada] y viajes (dict por viaje al relleno).
-    """
-    G, g, r = vrp.city_graph, vrp.garage, vrp.landfill
-    umbral = CONFIG['COLLECTING_THRESHOLD_KM']
-    tramos, paradas, viajes = [], [], []
-    t, cur, nv = 0.0, g, 1
-    viaje = dict(clientes=0, kg=0.0, km=0.0, inicio_h=0.0)
-
-    def tramo(a, b, tipo, vel, n_viaje):
-        nonlocal t
-        d = vrp.get_dist_km(a, b)
-        t += d / vel
-        tramos.append([tipo, n_viaje, a, b, d, t])
-        return d
-
-    def cerrar():
-        nonlocal viaje, nv
-        viaje['fin_h'] = t
-        viajes.append(viaje)
-        nv += 1
-        viaje = dict(clientes=0, kg=0.0, km=0.0, inicio_h=t)
-
-    for n in ruta:
-        if cur == g:
-            tipo, vel = 'salida', CONFIG['SPEED_EMPTY_TO_ZONE']
-        elif cur == r:
-            tipo, vel = 'desde_relleno', CONFIG['SPEED_EMPTY_TO_ZONE']
-        elif n == r:
-            tipo, vel = 'al_relleno', CONFIG['SPEED_FULL_TO_LANDFILL']
-        else:
-            tipo = 'recoleccion'
-            vel = (CONFIG['SPEED_COLLECTING'] if vrp.get_dist_km(cur, n) <= umbral
-                   else CONFIG['SPEED_FULL_TO_LANDFILL'])
-        viaje['km'] += tramo(cur, n, tipo, vel, nv)
-        if n == r:
-            cerrar()
-        else:
-            kg = G.nodes[n].get('demand', 0.0) * 1000.0
-            llegada = t
-            t += (CONFIG['STOP_TIME_SEC'] + CONFIG['SERVICE_SEC_PER_KG'] * kg) / 3600.0
-            paradas.append([n, kg, nv, llegada])
-            viaje['clientes'] += 1
-            viaje['kg'] += kg
-        cur = n
-    if ruta and ruta[-1] != r:
-        viaje['km'] += tramo(cur, r, 'al_relleno', CONFIG['SPEED_FULL_TO_LANDFILL'], nv)
-        cerrar()
-    tramo(r, g, 'regreso', CONFIG['SPEED_RETURN_EMPTY'], 0)
-    return tramos, paradas, viajes
 
 
 # ---------------------------------------------------------------------------
@@ -167,7 +108,8 @@ def datos_reporte(vrp, rutas, corrida):
     c_cam = costos.costo_tripulacion_jornada()
     camiones = []
     for k, ruta in enumerate(rutas, 1):
-        tramos, paradas, viajes = simular_camion(vrp, ruta)
+        sim = simular_camion(vrp, ruta)
+        tramos, paradas, viajes = sim['tramos'], sim['paradas'], sim['viajes']
         km = _cifras_camion(tramos)
         # Polilíneas: por viaje, la ida (vacío), la recolección (paradas seguidas) y la
         # ida al relleno; al final, el regreso al garaje.
@@ -180,9 +122,11 @@ def datos_reporte(vrp, rutas, corrida):
             else:
                 actual = [grupo, nv, list(camino)]
                 lineas.append(actual)
-        horas = tramos[-1][5] if tramos else 0.0
+        horas = sim['horas']
+        regreso = tramos[-1][5] - (viajes[-1]['fin_h'] if viajes else 0.0) if tramos else 0.0
         camiones.append(dict(
             id=k, clientes=len(paradas), kg=sum(p[1] for p in paradas), horas=horas,
+            horas_regreso=regreso,
             km=km,
             costo=km['total'] * c_km + c_cam,
             viajes=[dict(clientes=v['clientes'], kg=round(v['kg'], 1), km=round(v['km'], 3),
@@ -529,7 +473,7 @@ def panel_viajes(D):
         kr = c['km']['regreso']
         filas.append(f'<tr class="fin"><td>{c["id"]}</td><td>Regreso</td><td>Relleno</td><td>—</td><td>—</td>'
                      f'<td>{kr:.2f}</td><td>{kr / CONFIG["KM_PER_GALLON"]:.2f}</td><td>{kr * c_km:.2f}</td>'
-                     f'<td>{_h(kr / CONFIG["SPEED_RETURN_EMPTY"])}</td><td>{_h(c["horas"])}</td></tr>')
+                     f'<td>{_h(c["horas_regreso"])}</td><td>{_h(c["horas"])}</td></tr>')
     return f'''
 <h2>Viajes de cada camión</h2>
 <p>Un viaje va del garaje (o del relleno) a sus paradas y termina al descargar en Pichacay. Es el cuadro de viajes que imprime main.py.</p>

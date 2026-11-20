@@ -9,18 +9,7 @@ mutaciones. Detalle: docs/04_algoritmo.md.
 import random
 from src.config import CONFIG
 from src.costos import aptitud
-
-
-def _velocidad(origen, dist_km, garage, landfill):
-    """Velocidad del tramo hacia un cliente (misma regla que el split y los reportes)."""
-    if origen == garage or origen == landfill:
-        return CONFIG['SPEED_EMPTY_TO_ZONE']
-    return (CONFIG['SPEED_COLLECTING'] if dist_km <= CONFIG['COLLECTING_THRESHOLD_KM']
-            else CONFIG['SPEED_FULL_TO_LANDFILL'])
-
-
-def _servicio_h(demanda_t):
-    return (CONFIG['STOP_TIME_SEC'] + CONFIG['SERVICE_SEC_PER_KG'] * demanda_t * 1000.0) / 3600.0
+from src.simulacion import velocidad, servicio_h
 
 
 def repair_chromosome(chromosome, system):
@@ -44,9 +33,12 @@ def repair_chromosome(chromosome, system):
     get_dist_km, get_path = system.get_dist_km, system.get_path
     nodes_data = system.city_graph.nodes
     cap, shift = CONFIG['MAX_CAPACITY'], CONFIG['MAX_SHIFT_TIME']
+    # Tramos hacia y desde el relleno (src/simulacion.py: lleno al relleno, vacío
+    # desde el relleno y regreso al garaje).
     v_full = CONFIG['SPEED_FULL_TO_LANDFILL']
     v_empty = CONFIG['SPEED_EMPTY_TO_ZONE']
-    t_dump_garage = get_dist_km(landfill, garage) / CONFIG['SPEED_RETURN_EMPTY']
+    d_rg = get_dist_km(landfill, garage)
+    t_dump_garage = d_rg / velocidad(landfill, garage, d_rg, garage, landfill)
 
     current_node, current_load, current_time = garage, 0.0, 0.0
 
@@ -57,15 +49,15 @@ def repair_chromosome(chromosome, system):
 
         # 1. ¿Desde dónde sale el camión hacia este cliente?
         dist = get_dist_km(current_node, customer)
-        t_to = dist / _velocidad(current_node, dist, garage, landfill)
+        t_to = dist / velocidad(current_node, customer, dist, garage, landfill)
         t_c_dump = get_dist_km(customer, landfill) / v_full
         cabe = (current_load + d_c <= cap and
-                current_time + t_to + _servicio_h(d_c) + t_c_dump + t_dump_garage <= shift)
+                current_time + t_to + servicio_h(d_c) + t_c_dump + t_dump_garage <= shift)
         if not cabe:
             t_at_dump = current_time + get_dist_km(current_node, landfill) / v_full
             t_dump_c = get_dist_km(landfill, customer) / v_empty
             descarga_intermedia = (current_load + d_c > cap and d_c <= cap and
-                                   t_at_dump + t_dump_c + _servicio_h(d_c) + t_c_dump
+                                   t_at_dump + t_dump_c + servicio_h(d_c) + t_c_dump
                                    + t_dump_garage <= shift)
             if descarga_intermedia:
                 current_node, current_load, current_time = landfill, 0.0, t_at_dump
@@ -81,21 +73,21 @@ def repair_chromosome(chromosome, system):
             if current_load + d_b > cap:
                 continue
             dist_b = get_dist_km(current_node, b)
-            t_b = dist_b / _velocidad(current_node, dist_b, garage, landfill)
-            if (current_time + t_b + _servicio_h(d_b) + get_dist_km(b, landfill) / v_full
+            t_b = dist_b / velocidad(current_node, b, dist_b, garage, landfill)
+            if (current_time + t_b + servicio_h(d_b) + get_dist_km(b, landfill) / v_full
                     + t_dump_garage) > shift:
                 continue
             repaired.append(b)
             unvisited_set.discard(b)
             current_load += d_b
-            current_time += t_b + _servicio_h(d_b)
+            current_time += t_b + servicio_h(d_b)
             current_node = b
 
         # 3. Atender al cliente.
         dist = get_dist_km(current_node, customer)
         repaired.append(customer)
         unvisited_set.discard(customer)
-        current_time += dist / _velocidad(current_node, dist, garage, landfill) + _servicio_h(d_c)
+        current_time += dist / velocidad(current_node, customer, dist, garage, landfill) + servicio_h(d_c)
         current_load += d_c
         current_node = customer
 

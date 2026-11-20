@@ -69,17 +69,6 @@ Hito 5 de [PLAN.md](PLAN.md), si las corridas por zona y día resultan lentas.
 
 ## 4. Estructura del código
 
-- [ ] **Simulación del camión repetida (H12)**, Hito 2 de [PLAN.md](PLAN.md). Las
-  mismas reglas de tiempo y distancia están escritas en:
-  - `operators_genetic.repair_chromosome`;
-  - `split._split_kernel`;
-  - `metrics.calculate_detailed_route_metrics`;
-  - `metrics.print_detailed_solution_analysis`;
-  - `metrics.print_detailed_trips_table`;
-  - `exporters.export_routes_to_json`;
-  - `reporte_rutas.simular_camion`.
-
-  Todas leen sus parámetros de `CONFIG`, y las pruebas comprueban que coinciden.
 - [ ] **`recorte.py`:** las rutas de entrada y salida están escritas en el bloque
   `__main__`. Podrían pasar a argumentos o a `CONFIG`.
 - [ ] **`requirements.txt` sin versiones.** Conviene fijar al menos `osmnx`,
