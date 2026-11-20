@@ -10,8 +10,8 @@ comentario.
   valor de manual técnico;
 - **C**: referencia de otro lugar o heredado sin fuente.
 
-La columna **Propuesto** es la propuesta para decidir (sección 4); `config.py` no
-se cambia hasta que se decida.
+La columna **Propuesto** tiene los valores decididos (sección 4). La versión para
+compartir con los demás grupos es [propuesta_parametros_comunes.md](propuesta_parametros_comunes.md).
 
 ## 1. Operación de la EMAC (datos de contexto)
 
@@ -68,7 +68,7 @@ No son parámetros del modelo, pero lo acotan y sirven para contrastar resultado
 |---|---|---|---|---|
 | `STOP_TIME_SEC` + `SERVICE_SEC_PER_KG` | 10 s + 0.122 s/kg | **0 + 0** (decisión D6) | Si la velocidad de 3.8 km/h es la de recolección medida con las paradas incluidas, sumar tiempo de servicio las cuenta dos veces | C |
 | `MAX_SHIFT_TIME` | 8 h (una jornada) | **12 h** de vehículo, con **8 h de recolección** como máximo (dos ventanas de 4 h) | [2], 3.1.1; [1] | B |
-| Tiempo en el relleno (pesaje, espera y descarga) | No existe | **0.10 h (6 min) por viaje**, parámetro nuevo `LANDFILL_TIME_H` | Valor típico de tiempo en el sitio para recolectores compactadores [8] | C |
+| Tiempo en el relleno (pesaje, espera y descarga) | No existe | **20 min por viaje**, parámetro nuevo `LANDFILL_TIME_H` | Medido en rellenos de EE. UU.: 14–22 min [13]. Tchobanoglous da 6 min solo para descargar [8]. En Pichacay se pesa al entrar y al salir y se sube a la celda; con 28 camiones puede haber cola | C |
 | Tiempo improductivo (inspección, salida, lavado diario, pausas) | No existe | **15 % de la jornada**, parámetro nuevo `OFF_ROUTE_FRACTION` | Factor fuera de ruta típico de 15 % [8]; la EMAC lava la flota a diario en la planta [1] | B |
 
 ### 2.5 Costos
@@ -101,14 +101,16 @@ más. Sus remuneraciones (LOTAIP) no se pudieron consultar.
     de personal.
 - **Alternativa para la sensibilidad (Hito 6):** una sola ventana por camión y día.
 
-## 4. Decisiones pendientes
+## 4. Decisiones (todas aceptadas)
 
-| # | Decisión | Propuesta | Alternativa |
+La alternativa queda para el análisis de sensibilidad (Hito 6).
+
+| # | Decisión | Decidido | Alternativa |
 |---|---|---|---|
 | D6 | ¿Los 3.8 km/h incluyen las paradas? | Sí: tiempo de servicio 0. La tesis de 2016 no se pudo leer completa | Mantener 10 s + 0.122 s/kg además de los 3.8 km/h (más conservador) |
 | D7 | Capacidad | 10 t | 9.1 t (caja mínima) o 11.4 t (25 yd³) |
 | D8 | Tripulación y salarios | 1 + 5, con pisos legales | 1 + 3 con los salarios heredados |
-| D9 | Tiempos nuevos (relleno 6 min, 15 % improductivo) | Agregarlos | Dejarlos para la sensibilidad |
+| D9 | Tiempos nuevos | Agregarlos: relleno 20 min por viaje y 15 % improductivo | Relleno 15 o 30 min; sin tiempo improductivo |
 
 ## 5. Cifras para contrastar los resultados
 
@@ -148,3 +150,5 @@ más. Sus remuneraciones (LOTAIP) no se pudieron consultar.
     <https://planv.com.ec/wp-content/uploads/2018/11/terminosdereferenciaemaseo.pdf>.
 12. JICA, *Manual para el mejoramiento del servicio de recolección*,
     <https://openjicareport.jica.go.jp/pdf/171025_03.pdf>.
+13. M. K. Jaunich et al., "Characterization of municipal solid waste collection
+    operations", *Resources, Conservation and Recycling* 114 (2016) 92–102.
