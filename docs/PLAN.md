@@ -61,7 +61,7 @@ alternativas.
 | 0 | Decisiones iniciales | Hecho |
 | 1 | Dejar solo el reparto equitativo y quitar el código heredado | Hecho |
 | 2 | Una sola simulación del camión | Hecho |
-| 3 | Parámetros con fuentes (`docs/parametros.md`) | En curso: decidido; falta pasarlo al código |
+| 3 | Parámetros con fuentes (`docs/parametros.md`) | Código listo; falta la corrida de comparación |
 | 4 | Modelo de la operación real: zonas, días y turnos | Diseño acordado; falta el código |
 | 5 | Rendimiento (solo si hace falta) | Pendiente |
 | 6 | Corridas, resultados y sensibilidad | Pendiente |
@@ -145,9 +145,12 @@ confianza, y con la propuesta de cambio.
 - [x] Propuesta para los demás grupos:
   [propuesta_parametros_comunes.md](propuesta_parametros_comunes.md). Adelanta parte
   del Hito 7.
-- [ ] Pasar lo decidido a `src/config.py` y a las pruebas. Los parámetros nuevos
-  (tiempo en el relleno, tiempo improductivo, velocidad de traslado en la zona)
-  entran en `src/simulacion.py` y en el split.
+- [x] Lo decidido está en `src/config.py`.
+  - Parámetros nuevos: `SPEED_DEADHEAD`, `LANDFILL_TIME_H`, `OFF_ROUTE_FRACTION` y
+    `MAX_COLLECTION_TIME`.
+  - Entran en `src/simulacion.py` (`jornada_efectiva_h`, `factible`), en el split,
+    en la reparación y en la página.
+  - Pruebas: 109 verificaciones.
 - [ ] Corrida de comparación en local con los parámetros nuevos (una zona y un día
   todavía no existen: se corre la ciudad entera como en la línea base).
 
@@ -248,7 +251,7 @@ Estudios de velocidad que hay que revisar en el Hito 3:
   - Se corrigió un error heredado de `--export`: el área de recolección trataba las
     coordenadas en grados como si fueran metros.
   - No cambia ningún resultado: no hace falta volver a correr en local.
-- **Hito 3:** en curso (decisiones tomadas; falta el código).
+- **Hito 3:** código listo (PR `hito-3-codigo`); falta la corrida de comparación en local.
   - `docs/parametros.md` con todos los parámetros, fuentes y propuestas.
   - Hallazgos principales:
     - pliego de la EMAC: caja de 15.29 m³ y 0.595 t/m³ como mínimo, carga útil de

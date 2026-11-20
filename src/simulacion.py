@@ -6,6 +6,8 @@ sección 1).
 
   velocidad(...)       velocidad de un tramo según de dónde sale y a dónde va.
   servicio_h(q)        tiempo de servicio de una parada con q toneladas.
+  jornada_efectiva_h() horas disponibles por ruta: MAX_SHIFT_TIME x (1 - OFF_ROUTE_FRACTION).
+  LANDFILL_TIME_H      (config) se suma en cada llegada al relleno.
   simular_camion(...)  recorrido completo de un camión, tramo por tramo: es la
                        referencia que usan los reportes (consola, HTML, JSON).
 
@@ -20,6 +22,12 @@ Recorrido de un camión (una "jornada"):
 
 En la ruta solo se escriben los clientes y las descargas intermedias (el nodo del
 relleno); el viaje final al relleno y el regreso al garaje se agregan aquí.
+
+Una ruta es factible si
+  horas <= jornada_efectiva_h()                       (turno), y
+  horas_recoleccion <= MAX_COLLECTION_TIME            (ventana de la zona),
+donde horas_recoleccion va de la llegada al primer cliente al fin del último
+(incluye las descargas intermedias).
 """
 
 from src.config import CONFIG
@@ -42,12 +50,24 @@ def velocidad(origen, destino, dist_km, garaje, relleno):
     if destino == relleno:
         return CONFIG['SPEED_FULL_TO_LANDFILL']
     return (CONFIG['SPEED_COLLECTING'] if dist_km <= CONFIG['COLLECTING_THRESHOLD_KM']
-            else CONFIG['SPEED_FULL_TO_LANDFILL'])
+            else CONFIG['SPEED_DEADHEAD'])
 
 
 def servicio_h(demanda_t):
     """Horas de servicio en una parada con `demanda_t` toneladas."""
     return (CONFIG['STOP_TIME_SEC'] + CONFIG['SERVICE_SEC_PER_KG'] * demanda_t * 1000.0) / 3600.0
+
+
+def jornada_efectiva_h():
+    """Horas de una ruta descontado el tiempo improductivo."""
+    return CONFIG['MAX_SHIFT_TIME'] * (1.0 - CONFIG['OFF_ROUTE_FRACTION'])
+
+
+def factible(sim):
+    """True si la ruta simulada cabe en la jornada, en la ventana y en la capacidad."""
+    return (sim['horas'] <= jornada_efectiva_h() + 1e-9
+            and sim['horas_recoleccion'] <= CONFIG['MAX_COLLECTION_TIME'] + 1e-9
+            and sim['carga_max_t'] <= CONFIG['MAX_CAPACITY'] + 1e-9)
 
 
 def tipo_tramo(origen, destino, garaje, relleno):
@@ -68,6 +88,8 @@ def simular_camion(vrp, ruta):
       viajes   un dict por viaje al relleno: clientes, kg, carga_t, km, horas
                (duración, desde la salida hasta llegar al relleno), inicio_h, fin_h.
       km, horas, carga_t, carga_max_t, clientes
+      horas_recoleccion  de la llegada al primer cliente al fin del último
+      horas_relleno      tiempo en el relleno (LANDFILL_TIME_H por viaje)
       km_vacio  garaje o relleno -> primer cliente de cada viaje
       km_recoleccion, km_al_relleno, km_regreso
     Una ruta vacía no sale del garaje: todo en 0.
@@ -76,7 +98,10 @@ def simular_camion(vrp, ruta):
     nodos = vrp.city_graph.nodes
     tramos, paradas, viajes = [], [], []
     s = dict(km=0.0, horas=0.0, carga_t=0.0, carga_max_t=0.0, clientes=0,
-             km_vacio=0.0, km_recoleccion=0.0, km_al_relleno=0.0, km_regreso=0.0)
+             km_vacio=0.0, km_recoleccion=0.0, km_al_relleno=0.0, km_regreso=0.0,
+             horas_recoleccion=0.0, horas_relleno=0.0)
+    t_lf = CONFIG['LANDFILL_TIME_H']
+    primera_llegada = None
     acumulador = {SALIDA: 'km_vacio', DESDE_RELLENO: 'km_vacio', RECOLECCION: 'km_recoleccion',
                   AL_RELLENO: 'km_al_relleno', REGRESO: 'km_regreso'}
     viaje = dict(clientes=0, kg=0.0, carga_t=0.0, km=0.0, horas=0.0, inicio_h=0.0)
@@ -93,6 +118,11 @@ def simular_camion(vrp, ruta):
         tramos.append([tipo, n, a, b, d, s['horas']])
         return d, dt
 
+    def en_relleno():
+        s['horas'] += t_lf
+        s['horas_relleno'] += t_lf
+        viaje['horas'] += t_lf
+
     def cerrar_viaje():
         nonlocal viaje, n_viaje, carga_viaje
         viaje['fin_h'] = s['horas']
@@ -106,12 +136,16 @@ def simular_camion(vrp, ruta):
         viaje['km'] += d
         viaje['horas'] += dt
         if n == r:
+            en_relleno()
             cerrar_viaje()
         else:
             q = nodos[n].get('demand', 0.0)
             llegada = s['horas']
+            if primera_llegada is None:
+                primera_llegada = llegada
             sv = servicio_h(q)
             s['horas'] += sv
+            s['horas_recoleccion'] = s['horas'] - primera_llegada
             viaje['horas'] += sv
             paradas.append([n, q * 1000.0, n_viaje, llegada])
             viaje['clientes'] += 1
@@ -126,6 +160,7 @@ def simular_camion(vrp, ruta):
         d, dt = tramo(cur, r, n_viaje)
         viaje['km'] += d
         viaje['horas'] += dt
+        en_relleno()
         cerrar_viaje()
     if ruta:
         tramo(r, g, 0)

@@ -9,13 +9,15 @@ docs/04_algoritmo.md, sección 6.
 El cromosoma es una permutación de todos los clientes. El split decide dónde
 cortarla en camiones con programación dinámica: una jornada es un tramo
 consecutivo de clientes [i, j); su costo es el de la aptitud (src/costos.py: USD
-por km + tripulación por camión) y es factible si cabe en MAX_SHIFT_TIME. Entonces
+por km + tripulación por camión) y es factible si cabe en la jornada efectiva y su
+recolección en MAX_COLLECTION_TIME (simulacion.factible). Entonces
     V[j] = min_i  V[i] + costo(jornada i..j-1),
 y V[n] es el costo mínimo de cortar esa permutación en jornadas.
 
 Dentro de una jornada, el camión va al relleno cuando el siguiente cliente no cabe
 en la carga. Las reglas de tiempo y distancia (velocidades por umbral, tiempo de
-servicio, viaje final al relleno y regreso al garaje) son las de src/simulacion.py.
+servicio, tiempo en el relleno, viaje final al relleno y regreso al garaje) son las
+de src/simulacion.py.
 El kernel está compilado y no puede llamarla: tests/test_split.py comprueba que
 los km y las horas de cada jornada coinciden con simulacion.simular_camion.
 
@@ -29,7 +31,7 @@ import numpy as np
 from numba import njit
 
 from src.config import CONFIG
-from src.simulacion import servicio_h
+from src.simulacion import servicio_h, jornada_efectiva_h
 
 _INF = 1e300
 
@@ -38,12 +40,13 @@ _INF = 1e300
 # Kernel compilado
 # ----------------------------------------------------------------------------
 @njit(cache=True)
-def _split_kernel(perm, D, q, s, g, r, Q, H, v_empty, v_rec, v_full, v_ret, thr,
-                  w_km, w_truck):
+def _split_kernel(perm, D, q, s, g, r, Q, H, Hc, v_empty, v_rec, v_full, v_ret, v_dead,
+                  thr, t_lf, w_km, w_truck):
     """
     perm: índices (en D, q, s) de los clientes en el orden del cromosoma.
     D: km entre puntos de interés; q: demanda (t); s: servicio (h); g, r: índices
-    del garaje y del relleno.
+    del garaje y del relleno. H: jornada efectiva (h); Hc: recolección máxima (h);
+    t_lf: horas en el relleno por viaje.
     Devuelve (jornada_ini, descarga_antes, km_total, costo):
       jornada_ini[k] .. jornada_ini[k+1]-1 son las posiciones de la jornada k;
       descarga_antes[m] = 1 si el camión va al relleno justo antes del cliente m.
@@ -57,10 +60,10 @@ def _split_kernel(perm, D, q, s, g, r, Q, H, v_empty, v_rec, v_full, v_ret, thr,
     for k in range(n - 1):
         d = D[perm[k], perm[k + 1]]
         dc[k] = d
-        tc[k] = d / (v_rec if d <= thr else v_full)
+        tc[k] = d / (v_rec if d <= thr else v_dead)
 
     d_rg = D[r, g]
-    t_rg = d_rg / v_ret
+    t_rg = t_lf + d_rg / v_ret          # descarga final + regreso al garaje
 
     V = np.full(n + 1, _INF)
     K = np.zeros(n + 1)              # km de la mejor partición hasta cada posición
@@ -72,12 +75,13 @@ def _split_kernel(perm, D, q, s, g, r, Q, H, v_empty, v_rec, v_full, v_ret, thr,
         # Jornada que empieza en el cliente i: sale del garaje.
         f = perm[i]
         km = D[g, f]
-        t = D[g, f] / v_empty + s[f]
+        t0 = D[g, f] / v_empty           # llegada al primer cliente
+        t = t0 + s[f]
         carga = q[f]
         j = i
         while True:
             c = perm[j]
-            if t + t_rg > H:
+            if t + t_rg > H or t - t0 > Hc:
                 break                 # el tiempo solo crece: ninguna jornada más larga cabe
             # Cerrar la jornada después del cliente j: relleno y garaje.
             if t + D[c, r] / v_full + t_rg <= H:
@@ -97,7 +101,7 @@ def _split_kernel(perm, D, q, s, g, r, Q, H, v_empty, v_rec, v_full, v_ret, thr,
                 carga += q[nx]
             else:
                 km += D[c, r] + D[r, nx]
-                t += D[c, r] / v_full + D[r, nx] / v_empty + s[nx]
+                t += D[c, r] / v_full + t_lf + D[r, nx] / v_empty + s[nx]
                 carga = q[nx]
             j += 1
 
@@ -181,10 +185,12 @@ def decodificar(chromosome, vrp):
     w_km, w_truck = pesos_aptitud()
     ji, descarga, km, _ = _split_kernel(
         perm, d['D'], d['q'], s, d['g'], d['r'],
-        float(CONFIG['MAX_CAPACITY']), float(CONFIG['MAX_SHIFT_TIME']),
+        float(CONFIG['MAX_CAPACITY']), float(jornada_efectiva_h()),
+        float(CONFIG['MAX_COLLECTION_TIME']),
         float(CONFIG['SPEED_EMPTY_TO_ZONE']), float(CONFIG['SPEED_COLLECTING']),
         float(CONFIG['SPEED_FULL_TO_LANDFILL']), float(CONFIG['SPEED_RETURN_EMPTY']),
-        float(CONFIG['COLLECTING_THRESHOLD_KM']), float(w_km), float(w_truck))
+        float(CONFIG['SPEED_DEADHEAD']), float(CONFIG['COLLECTING_THRESHOLD_KM']),
+        float(CONFIG['LANDFILL_TIME_H']), float(w_km), float(w_truck))
     if len(ji) == 0:
         raise RuntimeError("El split no encontró una partición factible: algún cliente "
                            "no cabe ni solo en una jornada (revisar capacidad y tiempo).")

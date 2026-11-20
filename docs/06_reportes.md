@@ -72,7 +72,7 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 
 | Pestaña | Contenido |
 |---|---|
-| **Mapa de rutas** | Un color por camión, que cambia de trazo cada 8 camiones (continuo, guiones, puntos). Traslados al relleno, paradas, garaje y relleno. Al elegir un camión: sus cifras, su jornada frente a las 8 h, la carga de cada viaje frente a las 12 t y un recorrido animado. Al hacer clic en una parada: su orden, viaje, basura y hora de llegada |
+| **Mapa de rutas** | Un color por camión, que cambia de trazo cada 8 camiones (continuo, guiones, puntos). Traslados al relleno, paradas, garaje y relleno. Al elegir un camión: sus cifras, su jornada frente a la jornada efectiva (6.8 h), la carga de cada viaje frente a las 12 t y un recorrido animado. Al hacer clic en una parada: su orden, viaje, basura y hora de llegada |
 | **Resumen** | Costo, camiones, km, toneladas, viajes, jornada, diésel, CO2, km improductivos y cobertura. Desglose del costo, km por sección, jornada y carga por camión, convergencia del algoritmo y parámetros de la corrida |
 | **Viajes** | El cuadro de viajes de la consola |
 | **Modelo y algoritmo** | El problema, los datos de la instancia, la función de aptitud con sus variables y fuentes, los tiempos, las restricciones, la demanda, la representación, los operadores, los parámetros y los supuestos por confirmar |

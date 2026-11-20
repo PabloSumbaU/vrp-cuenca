@@ -6,8 +6,8 @@ Detalle: docs/04_algoritmo.md, sección 6.
 
   1. Las rutas del split son factibles según la simulación única del camión
      (src/simulacion.py, el kernel compilado no puede llamarla): carga de cada
-     viaje <= capacidad, jornada <= MAX_SHIFT_TIME, todos los clientes en el orden
-     del cromosoma.
+     viaje <= capacidad, jornada <= jornada efectiva, recolección <=
+     MAX_COLLECTION_TIME, todos los clientes en el orden del cromosoma.
   2. Los km del split son el recorrido completo de cada camión, y el costo que
      minimiza el split es exactamente la aptitud que se reporta.
   3. Nunca es peor que llenar el camión mientras quepa (un corte que el split
@@ -34,7 +34,7 @@ from src.clarke_wright_numba import generate_cw_chromosome_numba
 from src.operators_genetic import (evaluate_chromosome, repair_chromosome, create_individual,
                                    create_nearest_neighbor_individual)
 from src.split import pesos_aptitud
-from src.simulacion import simular_camion
+from src.simulacion import simular_camion, factible as factible_sim
 
 OK = []
 
@@ -94,8 +94,7 @@ def con_descargas_al_llenarse(clientes):
 
 
 def factible(ruta):
-    _, t, cargas = simular(ruta)
-    return t <= CONFIG['MAX_SHIFT_TIME'] + 1e-9 and max(cargas) <= CONFIG['MAX_CAPACITY'] + 1e-9
+    return factible_sim(simular_camion(vrp, ruta))
 
 
 def corte_llenando(crom):
@@ -158,11 +157,15 @@ while probadas < 15:
     clientes = base[ini:ini + n_chico] if probadas % 2 == 0 else rng.sample(vrp.customers, n_chico)
     total = sum(qd[c] for c in clientes)
     Q = max(max(qd[c] for c in clientes), total / 3)
-    with con_config(MAX_CAPACITY=Q, MAX_SHIFT_TIME=1e9):
+    with con_config(MAX_CAPACITY=Q, MAX_SHIFT_TIME=1e9, OFF_ROUTE_FRACTION=0.0,
+                    MAX_COLLECTION_TIME=1e9):
         t_solo = max(simular([c])[1] for c in clientes)
         t_todo = simular(con_descargas_al_llenarse(clientes))[1]
     H = max(t_solo * 1.05, t_todo * 0.45)
-    with con_config(MAX_CAPACITY=Q, MAX_SHIFT_TIME=H, MAX_TRUCKS=10_000):
+    # En la mitad de las instancias, la ventana de recolección también limita.
+    Hc = 1e9 if probadas % 2 == 0 else 0.6 * H
+    with con_config(MAX_CAPACITY=Q, MAX_SHIFT_TIME=H, OFF_ROUTE_FRACTION=0.0,
+                    MAX_COLLECTION_TIME=Hc, MAX_TRUCKS=10_000):
         try:
             f_split, rutas_split = evaluate_chromosome(clientes, vrp)
         except RuntimeError:

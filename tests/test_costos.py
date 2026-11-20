@@ -49,20 +49,20 @@ class con_config:
 
 # ---------------------------------------------------------------------------
 print("1. Parámetros de costo (cálculo a mano)")
-fuel_km = 3.063 / 4.5                                   # USD/gal / km/gal
+fuel_km = 3.063 / 2.5                                   # USD/gal / km/gal
 mant_km = 0.454 / 1.609344                              # ATRI, USD/mi -> USD/km
 factor = 1 + 0.1215 + 1 / 12 + 1 / 12 + 1 / 24          # cargas de ley
-recolector = 665 * factor + 482 / 12                    # + décimo cuarto
-conductor = 801 * factor + 482 / 12
-jornada = (3 * recolector + conductor) / (5 * 52 / 12)
+recolector = 482 * factor + 482 / 12                    # + décimo cuarto
+conductor = 722.44 * factor + 482 / 12
+jornada = (4 * recolector + conductor) / (5 * 52 / 12)
 check("combustible por km", abs(costos.costo_combustible_km() - fuel_km) < 1e-12,
       f"{fuel_km:.4f} USD/km")
 check("combustible + mantenimiento por km", abs(costos.costo_variable_km() - (fuel_km + mant_km)) < 1e-12,
       f"{fuel_km + mant_km:.4f} USD/km")
 check("tripulación por jornada", abs(costos.costo_tripulacion_jornada() - jornada) < 1e-9,
-      f"{jornada:.2f} USD (3 recolectores + 1 conductor)")
-check("emisiones por km", abs(costos.emisiones_kg_km() - 10.21 / 4.5) < 1e-12,
-      f"{10.21 / 4.5:.3f} kg CO2/km")
+      f"{jornada:.2f} USD (4 recolectores + 1 conductor)")
+check("emisiones por km", abs(costos.emisiones_kg_km() - 10.21 / 2.5) < 1e-12,
+      f"{10.21 / 2.5:.3f} kg CO2/km")
 
 # ---------------------------------------------------------------------------
 s = construir()
@@ -88,7 +88,8 @@ for k, crom in casos.items():
           f"{info['km']:,.1f} km, {info['camiones']} camiones -> {f:,.2f} USD")
 
 crom = casos['cw_reparado']
-f, rutas, info = evaluate_chromosome(crom, vrp, con_desglose=True)
+with con_config(MAX_TRUCKS=10_000):
+    f, rutas, info = evaluate_chromosome(crom, vrp, con_desglose=True)
 g, l = vrp.garage, vrp.landfill
 manual = sum(sum(vrp.get_dist_km(a, b) for a, b in zip(seq, seq[1:]))
              for seq in ([g] + list(r) + [l, g] for r in rutas))
@@ -100,14 +101,16 @@ print("\n3. Flota, carbono y desglose")
 lim = max(1, info['camiones'] - 2)
 with con_config(MAX_TRUCKS=lim):
     f_lim = costos.aptitud(info['km'], info['camiones'])
+with con_config(MAX_TRUCKS=10_000):
+    f = costos.aptitud(info['km'], info['camiones'])
 check("cada camión sobre la flota suma PENALTY_FLEET_EXCESS",
       abs((f_lim - f) - 2 * CONFIG['PENALTY_FLEET_EXCESS']) < 1e-3, f"flota {lim}")
-with con_config(CO2_PRICE_USD_PER_KG=0.05):
+with con_config(CO2_PRICE_USD_PER_KG=0.05, MAX_TRUCKS=10_000):
     f_co2 = costos.aptitud(info['km'], info['camiones'])
 check("el precio del carbono suma km x kg CO2/km x precio",
       abs((f_co2 - f) - info['km'] * costos.emisiones_kg_km() * 0.05) < 1e-6)
 d = costos.desglose(info['km'], info['camiones'])
-check("desglose: el total es la suma de sus partes y coincide con la aptitud",
+check("desglose: el total es la suma de sus partes y coincide con la aptitud sin penalización",
       abs(d['costo_usd'] - f) < 1e-6
       and abs(d['costo_usd'] - (d['combustible_usd'] + d['mantenimiento_usd']
                                 + d['tripulacion_usd'])) < 1e-6)

@@ -29,7 +29,7 @@ if __name__ == "__main__":
 from src.config import CONFIG
 from src import costos
 from src.parametros_demanda import GPC_URBANA_KG
-from src.simulacion import simular_camion, TIPOS
+from src.simulacion import simular_camion, TIPOS, jornada_efectiva_h
 
 ETQ_CORTA = {'salida': 'Garaje → zona', 'recoleccion': 'Recolección', 'al_relleno': 'Zona → relleno',
              'desde_relleno': 'Relleno → zona', 'regreso': 'Relleno → garaje'}
@@ -207,8 +207,23 @@ FUENTES = [
      "https://emac.gob.ec/servicio-de-recoleccion-de-desechos-y-residuos-solidos/"),
     ("cvc", "Universidad del Azuay (2025). Cuenca Cómo Vamos 2025, eje 1 Demografía: 60.64 % de la "
             "población en las parroquias urbanas; densidad por parroquia (GAD Municipal, 2024).", None),
-    ("docs", "Documentación del proyecto: docs/02_demanda.md, docs/04_algoritmo.md y "
-             "docs/05_costos.md.", None),
+    ("orellana", "Orellana Capelo, P. I. (2022). Localización de una estación de transferencia de residuos "
+                 "sólidos para el cantón Cuenca. Universidad de Cuenca (GPS de la EMAC, 2020-2021).", None),
+    ("estudio2016", "Análisis de rutas de recolección de residuos sólidos domiciliarios en el cantón Cuenca "
+                    "(2016): velocidad de recolección de 2.93 a 5.13 km/h, promedio 3.88.", None),
+    ("chofer", "Entrevista a un chofer de la EMAC (cuestionario de un grupo anterior del curso): "
+               "tripulación, carga, turnos, consumo y velocidades.", None),
+    ("pliego", "EMAC EP (2026). Documento de licitación LPB-EMAC-AFD-001-2026, renovación de flota, "
+               "sección VII.", "https://emac.gob.ec/wp-content/uploads/2026/01/Documento-de-Licitacion-Pliego-enero-28-2026-signed.pdf"),
+    ("jaunich", "Jaunich, M. K. et al. (2016). Characterization of municipal solid waste collection "
+                "operations. Resources, Conservation and Recycling, 114, 92-102: 14 a 22 min en el relleno.",
+     "https://econpapers.repec.org/RePEc:eee:recore:v:114:y:2016:i:c:p:92-102"),
+    ("tchob", "Tchobanoglous, G., Theisen, H. y Vigil, S. (1993). Integrated Solid Waste Management. "
+              "McGraw-Hill, cap. 8: factor fuera de ruta de 15 %.", None),
+    ("salarios", "Ministerio del Trabajo: salario mínimo sectorial de chofer de camión pesado C1 "
+                 "(722.44 USD) y salario básico unificado 2026 (482 USD).", None),
+    ("docs", "Documentación del proyecto: docs/02_demanda.md, docs/04_algoritmo.md, "
+             "docs/05_costos.md y docs/parametros.md.", None),
 ]
 _NUM_FUENTE = {k: i + 1 for i, (k, _, _) in enumerate(FUENTES)}
 
@@ -351,7 +366,7 @@ def panel_resumen(D):
     km_tot = des['km']
     improd = (km_tot - km_sec['recoleccion']) / km_tot * 100 if km_tot else 0
     cap = CONFIG['MAX_CAPACITY'] * 1000
-    jornada = CONFIG['MAX_SHIFT_TIME']
+    jornada = jornada_efectiva_h()
     unidad = "USD"
     cob = cor.get('cobertura') or {}
     aviso = ''
@@ -376,7 +391,7 @@ def panel_resumen(D):
     jornadas = svg_barras_h(
         [(f"Camión {c['id']}", c['horas'], color_camion(c['id']),
           f"Camión {c['id']}: {_h(c['horas'])}, {len(c['viajes'])} viaje(s), {c['kg'] / 1000:.2f} t")
-         for c in cams], "h", limite=jornada, etq_limite=f"jornada de {jornada:.0f} h", d=2)
+         for c in cams], "h", limite=jornada, etq_limite=f"jornada efectiva de {jornada:.1f} h", d=2)
     km_barras = svg_barras_h(
         [(ETQ_CORTA[t], km_sec[t], None,
           f"{NOMBRE_TIPO[t]}: {_n(km_sec[t], 1)} km ({km_sec[t] / km_tot * 100:.1f} %)") for t in TIPOS],
@@ -481,7 +496,7 @@ def panel_viajes(D):
 <tr><th>Camión</th><th>Viaje</th><th>Sale de</th><th>Paradas</th><th>Carga (kg)</th><th>km</th><th>Diésel (gal)</th><th>Diésel y mant. (USD)</th><th>Duración</th><th>Termina a las</th></tr>
 {"".join(filas)}
 </table></div>
-<p class="nota">"Termina a las" es el tiempo desde que el camión sale del garaje. La jornada máxima es {CONFIG['MAX_SHIFT_TIME']:.0f} h.</p>
+<p class="nota">"Termina a las" es el tiempo desde que el camión sale del garaje. La jornada efectiva máxima es {jornada_efectiva_h():.1f} h (turno de {CONFIG['MAX_SHIFT_TIME']:g} h menos el tiempo improductivo).</p>
 '''
 
 
@@ -525,7 +540,8 @@ def panel_modelo(D):
 <ul>
 <li>Cada parada se atiende una sola vez y por un solo camión.</li>
 <li>Ningún viaje lleva más de <i>Q</i> = {C['MAX_CAPACITY']:g} t.</li>
-<li>Ninguna jornada dura más de <i>H</i> = {C['MAX_SHIFT_TIME']:g} h, contando el regreso al garaje.</li>
+<li>Ninguna ruta (un turno) dura más de <i>H</i> = {C['MAX_SHIFT_TIME']:g} h × (1 − {C['OFF_ROUTE_FRACTION']:g}) = {jornada_efectiva_h():.2f} h, contando el regreso al garaje.</li>
+<li>La recolección de cada ruta cabe en <i>H</i><sub>rec</sub> = {C['MAX_COLLECTION_TIME']:g} h (una ventana de la EMAC).</li>
 <li>Se usan como máximo <i>C</i><sub>máx</sub> = {C['MAX_TRUCKS']} camiones {_ref('flota')}.</li>
 <li>Objetivo: el menor costo de la jornada en USD.</li>
 </ul>
@@ -572,7 +588,7 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 </div></div>
 {_tabla_vars([
     ('<i>p</i>', 'Precio del diésel Premium automotor', f"{C['FUEL_PRICE_PER_GALLON']:.3f} USD/gal", _ref('dec531') + ' <span class="conf alta">Alta; cambia cada mes</span>'),
-    ('<i>r</i>', 'Rendimiento del camión (2.8 mi/gal)', f"{C['KM_PER_GALLON']:g} km/gal", _ref('heredado') + ' <span class="conf media">Media: en EE. UU. se midió 3.1 a 3.9 km/gal</span> ' + _ref('simpson')),
+    ('<i>r</i>', 'Rendimiento del camión', f"{C['KM_PER_GALLON']:g} km/gal", _ref('chofer', 'pliego') + ' <span class="conf media">Media: en EE. UU. se midió 3.1 a 3.9 km/gal</span> ' + _ref('simpson')),
     ('<i>m</i>', 'Mantenimiento y llantas: (0.404 + 0.050) USD/mi ÷ 1.609 km/mi', f"{C['MAINTENANCE_USD_PER_KM']:.4f} USD/km", _ref('atri') + ' <span class="conf baja">Baja: camiones pesados de EE. UU.</span>'),
     ('<i>p</i> / <i>r</i>', 'Diésel por km', f"{c_comb:.4f} USD/km", ''),
 ])}
@@ -587,8 +603,8 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
      f"({C['NUM_COLLECTORS_PER_TRUCK']} × {_n(w_r, 2)} + {C['NUM_DRIVERS_PER_TRUCK']} × {_n(w_c, 2)}) / {C['WORKDAYS_PER_MONTH']:.2f} = <b>{_n(D['c_cam'], 2)} USD</b>")}
 </div></div>
 {_tabla_vars([
-    ('<i>n</i><sub>r</sub>, <i>n</i><sub>c</sub>', 'Recolectores y conductores por camión', f"{C['NUM_COLLECTORS_PER_TRUCK']} y {C['NUM_DRIVERS_PER_TRUCK']}", _ref('heredado')),
-    ('<i>S</i><sub>r</sub>, <i>S</i><sub>c</sub>', 'Salario mensual del recolector y del conductor', f"{C['SALARY_COLLECTOR']:g} y {C['SALARY_DRIVER']:g} USD", _ref('heredado') + ' <span class="conf media">Media: sin fuente, por confirmar con la EMAC</span>'),
+    ('<i>n</i><sub>r</sub>, <i>n</i><sub>c</sub>', 'Recolectores y conductores por camión', f"{C['NUM_COLLECTORS_PER_TRUCK']} y {C['NUM_DRIVERS_PER_TRUCK']}", _ref('chofer')),
+    ('<i>S</i><sub>r</sub>, <i>S</i><sub>c</sub>', 'Salario mensual del recolector y del conductor', f"{C['SALARY_COLLECTOR']:g} y {C['SALARY_DRIVER']:g} USD", _ref('salarios') + ' <span class="conf media">Pisos legales: la EMAC puede pagar más</span>'),
     ('<i>φ</i>', 'Cargas de ley: aporte patronal 12.15 % + fondos de reserva 1/12 + décimo tercero 1/12 + vacaciones 1/24', f"{phi * 100:.2f} %", _ref('trabajo')),
     ('SBU', 'Salario básico unificado (décimo cuarto: un SBU al año)', f"{C['SBU_USD']:g} USD", _ref('sbu')),
     ('<i>W</i>(<i>S</i><sub>r</sub>), <i>W</i>(<i>S</i><sub>c</sub>)', 'Costo mensual de un recolector y de un conductor', f"{_n(w_r, 2)} y {_n(w_c, 2)} USD", ''),
@@ -611,17 +627,21 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 <div class="ficha"><div class="ecs">
 {_ec('<i>t</i>(<i>u</i>, <i>v</i>)', '<i>d</i>(<i>u</i>, <i>v</i>) / <i>v</i>', '', 'tiempo de un tramo: distancia por la red entre la velocidad que corresponde')}
 {_ec('<i>s</i><sub>i</sub>', '<i>t</i><sub>0</sub> + <i>σ</i> × <i>q</i><sub>i</sub>', f"{C['STOP_TIME_SEC']:g} s + {C['SERVICE_SEC_PER_KG']:g} s/kg × <i>q</i><sub>i</sub>", 'tiempo de servicio de una parada con q kg; una parada de 100 kg tarda ' + f"{C['STOP_TIME_SEC'] + C['SERVICE_SEC_PER_KG'] * 100:.1f} s")}
-{_ec('Jornada', 'Σ <i>t</i>(<i>u</i>, <i>v</i>) + Σ <i>s</i><sub>i</sub> ≤ <i>H</i>', '', 'incluye las descargas en el relleno y el regreso al garaje')}
+{_ec('Ruta', 'Σ <i>t</i>(<i>u</i>, <i>v</i>) + Σ <i>s</i><sub>i</sub> + <i>t</i><sub>rell</sub> × viajes ≤ <i>H</i> × (1 − <i>w</i>)', '', 'incluye las descargas en el relleno y el regreso al garaje')}
+{_ec('Recolección', 'fin de la última parada − llegada a la primera ≤ <i>H</i><sub>rec</sub>', '', 'incluye las descargas intermedias')}
 </div></div>
 {_tabla_vars([
-    ('<i>v</i><sub>vacío</sub>', 'Velocidad del garaje o del relleno a la zona', f"{C['SPEED_EMPTY_TO_ZONE']:g} km/h", _ref('heredado')),
-    ('<i>v</i><sub>rec</sub>', 'Velocidad entre paradas cercanas (a ≤ <i>δ</i>)', f"{C['SPEED_COLLECTING']:g} km/h", _ref('heredado')),
-    ('<i>v</i><sub>lleno</sub>', 'Velocidad entre paradas lejanas y hacia el relleno', f"{C['SPEED_FULL_TO_LANDFILL']:g} km/h", _ref('heredado')),
-    ('<i>v</i><sub>regreso</sub>', 'Velocidad del relleno al garaje', f"{C['SPEED_RETURN_EMPTY']:g} km/h", _ref('heredado')),
+    ('<i>v</i><sub>vacío</sub>', 'Velocidad del garaje o del relleno a la zona', f"{C['SPEED_EMPTY_TO_ZONE']:g} km/h", _ref('orellana')),
+    ('<i>v</i><sub>rec</sub>', 'Velocidad de recolección, con las paradas (a ≤ <i>δ</i>)', f"{C['SPEED_COLLECTING']:g} km/h", _ref('estudio2016', 'chofer')),
+    ('<i>v</i><sub>tras</sub>', 'Velocidad entre paradas lejanas (a más de <i>δ</i>)', f"{C['SPEED_DEADHEAD']:g} km/h", _ref('orellana')),
+    ('<i>v</i><sub>lleno</sub>', 'Velocidad hacia el relleno', f"{C['SPEED_FULL_TO_LANDFILL']:g} km/h", _ref('orellana')),
+    ('<i>v</i><sub>regreso</sub>', 'Velocidad del relleno al garaje', f"{C['SPEED_RETURN_EMPTY']:g} km/h", _ref('orellana') + ' <span class="conf media">Sin dato propio: mismo corredor</span>'),
     ('<i>δ</i>', 'Distancia máxima para ir a velocidad de recolección', f"{C['COLLECTING_THRESHOLD_KM'] * 1000:g} m", _ref('heredado')),
-    ('<i>t</i><sub>0</sub>, <i>σ</i>', 'Tiempo fijo por parada; tiempo por kg', f"{C['STOP_TIME_SEC']:g} s; {C['SERVICE_SEC_PER_KG']:g} s/kg", _ref('heredado') + ' <span class="conf media">Por confirmar: ¿medidos por la EMAC?</span>'),
-    ('<i>Q</i>', 'Capacidad por viaje', f"{C['MAX_CAPACITY']:g} t", _ref('heredado') + ' <span class="conf media">Los recolectores actuales cargarían 7.6 a 11.5 t</span>'),
-    ('<i>H</i>', 'Jornada máxima', f"{C['MAX_SHIFT_TIME']:g} h", _ref('heredado')),
+    ('<i>t</i><sub>0</sub>, <i>σ</i>', 'Tiempo fijo por parada; tiempo por kg', f"{C['STOP_TIME_SEC']:g} s; {C['SERVICE_SEC_PER_KG']:g} s/kg", 'Incluidos en <i>v</i><sub>rec</sub>'),
+    ('<i>t</i><sub>rell</sub>', 'Tiempo en el relleno por viaje (pesaje, cola y descarga)', f"{C['LANDFILL_TIME_H'] * 60:g} min", _ref('jaunich')),
+    ('<i>Q</i>', 'Capacidad por viaje', f"{C['MAX_CAPACITY']:g} t", _ref('chofer', 'pliego')),
+    ('<i>H</i>', 'Turno; tiempo improductivo', f"{C['MAX_SHIFT_TIME']:g} h; {C['OFF_ROUTE_FRACTION'] * 100:g} %", _ref('chofer', 'tchob')),
+    ('<i>H</i><sub>rec</sub>', 'Recolección máxima por ruta (ventana)', f"{C['MAX_COLLECTION_TIME']:g} h", _ref('emac_gpc')),
 ])}
 <p class="nota">Dentro de un viaje, el camión va al relleno cuando la siguiente parada ya no le cabe.</p>
 </section>
@@ -639,7 +659,7 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 <section id="m-repr">
 <h3>Cromosoma y decodificación</h3>
 <p>Un individuo es una permutación de todas las paradas (un "recorrido gigante"): dice en qué orden se atienden, no qué camión atiende a cada una. La decodificación lo corta en camiones y viajes {_ref('prins')}.</p>
-<p>Con el <b>split</b>, el corte es óptimo para esa permutación: una programación dinámica prueba todas las formas de partirla en jornadas consecutivas que respetan la capacidad y las {C['MAX_SHIFT_TIME']:g} h, y elige la más barata.</p>
+<p>Con el <b>split</b>, el corte es óptimo para esa permutación: una programación dinámica prueba todas las formas de partirla en jornadas consecutivas que respetan la capacidad, la jornada efectiva de {jornada_efectiva_h():.2f} h y la recolección de {C['MAX_COLLECTION_TIME']:g} h, y elige la más barata.</p>
 <div class="ficha"><div class="ecs">
 {_ec('<i>V</i>[0]', '0')}
 {_ec('<i>V</i>[<i>j</i>]', 'mín<sub><i>i</i> &lt; <i>j</i></sub> { <i>V</i>[<i>i</i>] + <i>c</i><sub>km</sub> × km(<i>i</i>, <i>j</i>) + <i>c</i><sub>cam</sub> }', '', 'si la jornada que atiende las paradas i a j−1 cabe en H; V[n] es el costo mínimo')}
@@ -738,7 +758,7 @@ def pagina(D):
                        km={t: round(v, 3) for t, v in c['km'].items()}, costo=round(c['costo'], 2), viajes=c['viajes'], paradas=c['paradas'],
                        lineas=c['lineas']) for c in D['camiones']],
         garaje=D['garaje'], relleno=D['relleno'], tipos=TIPOS, nombre_tipo=NOMBRE_TIPO,
-        cap_kg=CONFIG['MAX_CAPACITY'] * 1000, jornada=CONFIG['MAX_SHIFT_TIME'],
+        cap_kg=CONFIG['MAX_CAPACITY'] * 1000, jornada=round(jornada_efectiva_h(), 2),
         c_km=D['c_km'], c_cam=D['c_cam'], km_gal=CONFIG['KM_PER_GALLON'], limite=D.get('limite'))
     cuerpo = f'''
 <header class="barra">
