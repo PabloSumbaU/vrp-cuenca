@@ -1,33 +1,30 @@
 """
-tests/test_aptitud_costo.py
-============================
-Validación, sin conexión y en segundos, de la aptitud en costo (H4).
+tests/test_costos.py
+=====================
+Validación, sin conexión y en segundos, de la aptitud en costo (src/costos.py).
 Detalle: docs/05_costos.md.
 
-  1. El modo 'heredada' reproduce EXACTAMENTE la aptitud del código anterior
-     (referencia guardada en tests/datos/aptitud_heredada_referencia.json).
-  2. El modo 'costo' es exactamente (combustible + mantenimiento) x km +
-     tripulación x camiones, y no depende de las penalizaciones heredadas.
-  3. Los parámetros de costo dan los valores calculados a mano.
-  4. Los km siguen siendo el recorrido completo de cada camión; la flota sigue
-     limitada; la penalización opcional por deadheading se suma bien.
+  1. Los parámetros de costo dan los valores calculados a mano.
+  2. La aptitud es exactamente (combustible + mantenimiento) x km + tripulación x
+     camiones, con los km del recorrido completo de cada camión.
+  3. Cada camión sobre la flota suma PENALTY_FLEET_EXCESS; el precio del carbono
+     se suma por km; el desglose cuadra.
 
-    python tests\\test_aptitud_costo.py
+    python -X utf8 tests\\test_costos.py
 """
-import json
+import random
 import sys
 sys.path.append(".")
 
 from tests.grafo_sintetico import construir
 from src.config import CONFIG
-# Estas pruebas validan las fórmulas de la aptitud sobre la decodificación heredada
-# (la que reproduce la referencia); el split se prueba en tests/test_split.py.
-CONFIG['DECODIFICACION'] = 'heredada'
 from src import costos
-from src.demanda import calcular_demanda_poblacion
-from src.compactacion import compactar, dividir_demandas_grandes
+from src.demanda import calcular_demanda
+from src.compactacion import compactar_esquinas, dividir_demandas_grandes
 from src.vrp_problem import VRPSystem
-from src.operators_genetic import evaluate_chromosome
+from src.clarke_wright_numba import generate_cw_chromosome_numba
+from src.operators_genetic import (evaluate_chromosome, repair_chromosome,
+                                   create_nearest_neighbor_individual, create_individual)
 
 OK = []
 
@@ -51,7 +48,7 @@ class con_config:
 
 
 # ---------------------------------------------------------------------------
-print("3 -- Parámetros de costo (cálculo a mano)")
+print("1. Parámetros de costo (cálculo a mano)")
 fuel_km = 3.063 / 4.5                                   # USD/gal / km/gal
 mant_km = 0.454 / 1.609344                              # ATRI, USD/mi -> USD/km
 factor = 1 + 0.1215 + 1 / 12 + 1 / 12 + 1 / 24          # cargas de ley
@@ -70,44 +67,28 @@ check("emisiones por km", abs(costos.emisiones_kg_km() - 10.21 / 4.5) < 1e-12,
 # ---------------------------------------------------------------------------
 s = construir()
 G = s['G']
-dem, _ = calcular_demanda_poblacion(G, s['limite'], pois=s['pois'], ubicacion='puntos', no_domiciliaria='heredada', verbose=False)
-cf, dc = compactar(G, dem, verbose=False)
+dem, st = calcular_demanda(G, s['limite'], verbose=False)
+cf, dc, _ = compactar_esquinas(G, dem, st['mapa_punto'], verbose=False)
 cf, dc = dividir_demandas_grandes(G, cf, dc, CONFIG['MAX_CAPACITY'] * 1000, verbose=False)
 vrp = VRPSystem(G, cf, dc, s['garaje'], s['relleno'])
-por_nombre = {str(n): n for n in vrp.customers}
+random.seed(7)
+casos = {
+    'cw_reparado': repair_chromosome(generate_cw_chromosome_numba(vrp, CONFIG['MAX_CAPACITY']), vrp),
+    'nn_reparado': repair_chromosome(create_nearest_neighbor_individual(vrp, 0.2), vrp),
+    'azar_reparado': repair_chromosome(create_individual(vrp.customers), vrp),
+}
 
-ref = json.load(open("tests/datos/aptitud_heredada_referencia.json", encoding="utf-8"))
-casos = {k: [por_nombre[x] for x in v['cromosoma']] for k, v in ref['casos'].items()}
-
-# ---------------------------------------------------------------------------
-print("\n1 -- El modo heredado reproduce el código anterior")
+print("\n2. La aptitud es la fórmula exacta")
 for k, crom in casos.items():
-    esperado = ref['casos'][k]['aptitud']
-    with con_config(APTITUD='heredada'):
-        f, rutas = evaluate_chromosome(crom, vrp)
-    check(f"{k}: misma aptitud y camiones que antes",
-          abs(f - esperado) <= 1e-9 * max(1.0, abs(esperado))
-          and len(rutas) == ref['casos'][k]['camiones'],
-          f"{f:,.2f} (antes {esperado:,.2f}), {len(rutas)} camiones")
-
-# ---------------------------------------------------------------------------
-print("\n2 -- El modo costo es la fórmula exacta")
-for k in ('cw_reparado', 'nn_reparado', 'azar_reparado'):
-    crom = casos[k]
-    with con_config(APTITUD='costo', MAX_TRUCKS=10_000):
+    with con_config(MAX_TRUCKS=10_000):
         f, rutas, info = evaluate_chromosome(crom, vrp, con_desglose=True)
-        with con_config(PENALTY_DEADHEADING=123456.0, PENALTY_TRUCK=98765.0):
-            f2, _ = evaluate_chromosome(crom, vrp)
     formula = info['km'] * (fuel_km + mant_km) + info['camiones'] * jornada
     check(f"{k}: aptitud = km x {fuel_km + mant_km:.4f} + camiones x {jornada:.2f}",
           abs(f - formula) < 1e-6 * formula,
           f"{info['km']:,.1f} km, {info['camiones']} camiones -> {f:,.2f} USD")
-    check(f"{k}: no depende de las penalizaciones heredadas", f2 == f)
 
-# km de la aptitud = recorrido de cada camión (corrección H3 se conserva)
 crom = casos['cw_reparado']
-with con_config(APTITUD='costo'):
-    f, rutas, info = evaluate_chromosome(crom, vrp, con_desglose=True)
+f, rutas, info = evaluate_chromosome(crom, vrp, con_desglose=True)
 g, l = vrp.garage, vrp.landfill
 manual = sum(sum(vrp.get_dist_km(a, b) for a, b in zip(seq, seq[1:]))
              for seq in ([g] + list(r) + [l, g] for r in rutas))
@@ -115,27 +96,21 @@ check("km del desglose = recorrido completo de cada camión", abs(info['km'] - m
       f"{manual:,.2f} km")
 
 # ---------------------------------------------------------------------------
-print("\n4 -- Flota y penalización opcional")
+print("\n3. Flota, carbono y desglose")
 lim = max(1, info['camiones'] - 2)
-with con_config(APTITUD='costo', MAX_TRUCKS=lim):
-    f_lim, _ = evaluate_chromosome(crom, vrp)
+with con_config(MAX_TRUCKS=lim):
+    f_lim = costos.aptitud(info['km'], info['camiones'])
 check("cada camión sobre la flota suma PENALTY_FLEET_EXCESS",
       abs((f_lim - f) - 2 * CONFIG['PENALTY_FLEET_EXCESS']) < 1e-3, f"flota {lim}")
-with con_config(APTITUD='costo', PENALTY_DEADHEADING_USD=50.0):
-    f_dh, _ = evaluate_chromosome(crom, vrp)
-check("PENALTY_DEADHEADING_USD suma por evento", abs((f_dh - f) - 50.0 * info['eventos']) < 1e-6,
-      f"{info['eventos']} eventos")
-d = costos.desglose(info['km'], info['camiones'], info['eventos'])
+with con_config(CO2_PRICE_USD_PER_KG=0.05):
+    f_co2 = costos.aptitud(info['km'], info['camiones'])
+check("el precio del carbono suma km x kg CO2/km x precio",
+      abs((f_co2 - f) - info['km'] * costos.emisiones_kg_km() * 0.05) < 1e-6)
+d = costos.desglose(info['km'], info['camiones'])
 check("desglose: el total es la suma de sus partes y coincide con la aptitud",
       abs(d['costo_usd'] - f) < 1e-6
       and abs(d['costo_usd'] - (d['combustible_usd'] + d['mantenimiento_usd']
                                 + d['tripulacion_usd'])) < 1e-6)
-try:
-    with con_config(APTITUD='otra'):
-        evaluate_chromosome(crom, vrp)
-    check("un modo de aptitud desconocido se rechaza", False)
-except ValueError:
-    check("un modo de aptitud desconocido se rechaza", True)
 
 costos.imprimir_desglose(d, titulo="Ejemplo: Clarke & Wright reparado (grafo sintético)")
 

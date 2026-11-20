@@ -4,7 +4,7 @@ tests/grafo_sintetico.py
 Grafo de prueba en cuadrícula construido DENTRO del límite urbano real, con
 atributos como los de OSMnx (x, y, length, name, oneway, tipo_nodo, parroquia),
 calles de un sentido, puntos intermedios, una arista paralela, garaje, relleno,
-un nodo de tránsito con un callejón, y establecimientos inventados.
+un nodo de tránsito con un callejón.
 Lo usan las pruebas que deben correr sin conexión y en segundos.
 """
 import math
@@ -12,7 +12,7 @@ import random
 
 import networkx as nx
 import geopandas as gpd
-from shapely.geometry import Point, box
+from shapely.geometry import Point
 
 
 def construir(semilla=1):
@@ -93,21 +93,5 @@ def construir(semilla=1):
     print(f"Grafo sintético: {G.number_of_nodes()} nodos, {G.number_of_edges()} aristas, "
           f"{len(set(nx.get_node_attributes(G, 'parroquia').values()) - {''})} parroquias")
 
-    # Establecimientos inventados: 2 mercados (uno grande, uno chico), restaurantes, tiendas.
-    c_ref = [n for n, d in G.nodes(data=True) if d['tipo_nodo'] == 'cliente']
-    def punto(n):
-        return Point(G.nodes[n]['x'], G.nodes[n]['y'])
-    filas, geoms = [], []
-    xg, yg = G.nodes[c_ref[50]]['x'], G.nodes[c_ref[50]]['y']
-    filas.append({'amenity': 'marketplace'}); geoms.append(box(xg, yg, xg + 0.0006, yg + 0.0006))  # ~4,400 m2
-    filas.append({'amenity': 'marketplace'}); geoms.append(punto(c_ref[80]))
-    for n in random.sample(c_ref, 40):
-        filas.append({'amenity': 'restaurant'}); geoms.append(punto(n))
-    for n in random.sample(c_ref, 60):
-        filas.append({'shop': 'convenience'}); geoms.append(punto(n))
-    filas.append({'amenity': 'parking'}); geoms.append(punto(c_ref[5]))          # sin tipo
-    pois = gpd.GeoDataFrame(filas, geometry=geoms, crs="EPSG:4326")
-
-
-    return dict(G=G, limite=limite, pois=pois, garaje=garaje, relleno=relleno,
+    return dict(G=G, limite=limite, garaje=garaje, relleno=relleno,
                 transito=transito, callejon=callejon, u0=u0, v0=v0, metros=metros)

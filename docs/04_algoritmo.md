@@ -104,7 +104,7 @@ reparación lo convierte en `[A, B, D, C]`.
 La reparación simula los camiones, **cada uno con su propio reloj y su propia
 carga**. Para cada cliente pendiente:
 
-1. **Decide de dónde sale el camión**, con las reglas de la decodificación heredada:
+1. **Decide de dónde sale el camión**, llenándolo mientras quepa:
    - desde el último cliente, si el nuevo cabe en carga y jornada;
    - desde el relleno, si falta capacidad pero hay tiempo para descargar y volver;
    - si no, desde el garaje, con un camión nuevo (reloj y carga en 0).
@@ -118,18 +118,17 @@ Sobre el modelo:
 - Sus cortes internos no son los definitivos, porque los decide el split después.
   Funciona como una heurística de mejora.
 - Se puede apagar con `--reparar no`, pero el costo final sube 50–60 % (sección 9).
-- **Es idempotente:** reparar dos veces da lo mismo (13 de 13 muestras).
+- **No es idempotente.** Reparar de nuevo un cromosoma ya reparado lo vuelve a
+  cambiar. En el grafo sintético, una segunda pasada bajó el costo entre 1.7 % y
+  4.6 % en 5 cromosomas, y una tercera ya no mejoró de forma consistente. Como
+  `main.py` repara de nuevo a la élite en cada generación, parte de la mejora
+  durante la corrida puede venir de ahí.
 
-`repair_chromosome_heredado` es la reparación del código heredado, sin cambios. Se
-conserva solo para las pruebas. Usa un único reloj para todo el cromosoma que
-nunca se reinicia al cambiar de camión, así que solo reparaba el primer ~11 % del
-cromosoma.
+La reparación del código heredado usaba un único reloj para todo el cromosoma, que
+nunca se reiniciaba al cambiar de camión, así que solo reparaba el primer ~11 % del
+cromosoma (H1).
 
-## 6. Decodificación: cortar el cromosoma en camiones
-
-La elige `CONFIG['DECODIFICACION']` (`--decodificacion`).
-
-### 6.1 Split (por defecto, `src/split.py`)
+## 6. Decodificación: cortar el cromosoma en camiones (`src/split.py`)
 
 Es la representación "tour gigante + *split*" de Prins (2004), adaptada a camiones
 que hacen varios viajes al relleno en una jornada.
@@ -142,9 +141,8 @@ garaje → π[i] → … → (relleno → …)* → π[j−1] → relleno → ga
 
 - **Descargas:** dentro de la jornada, el camión va al relleno cuando el siguiente
   cliente no cabe en la carga.
-- **Costo:** `w_km × km + w_camión`. Con la aptitud en costo, los pesos son
-  0.963 USD/km y 179.03 USD por camión; con la heredada, 1 por km y 2,000 por
-  camión (`pesos_aptitud`).
+- **Costo:** `w_km × km + w_camión`: 0.963 USD/km y 179.03 USD por camión, los
+  mismos de la aptitud (`pesos_aptitud`).
 - **Factibilidad:** la jornada es factible si el tiempo total (traslados con las
   velocidades por umbral, servicio, descargas, viaje final al relleno y regreso al
   garaje) no supera `MAX_SHIFT_TIME`.
@@ -178,10 +176,9 @@ traslado si no.
 
 **Propiedades:**
 - **Complejidad:** O(n × L), con L el número de clientes que caben en una jornada.
-  Tarda 3–4 ms por cromosoma con 3,219 clientes, frente a 24–26 ms de la
-  decodificación heredada.
-- **Nunca es peor que la decodificación heredada:** el corte heredado es una de las
-  particiones que considera (comprobado).
+  Tarda ~4 ms por cromosoma con 3,822 clientes.
+- **Nunca es peor que llenar el camión mientras quepa:** ese corte es una de las
+  particiones que considera (comprobado en `tests/test_split.py`).
 - **Es el óptimo exacto de su modelo:** coincide con la fuerza bruta en instancias
   pequeñas.
 - **No optimiza el lugar de las descargas** dentro de la jornada; descarga al
@@ -198,39 +195,21 @@ traslado si no.
   clientes).
 
 **Eventos de deadheading.** El split no recorre caminos: contarlos exige `get_path`,
-que es lo más caro. Por eso solo se cuentan cuando la aptitud los usa (modo
-heredado, o `PENALTY_DEADHEADING_USD > 0`). `main.py` los cuenta para la mejor
-solución al reportarla (`split.contar_eventos`), sobre el camino realmente
-recorrido.
-
-### 6.2 Decodificación heredada (`--decodificacion heredada`)
-
-Está en `evaluate_chromosome`. Recorre la permutación llenando el camión mientras
-quepa. Para cada cliente:
-
-1. Cuenta como **evento de deadheading** cada cliente no visitado que está en el
-   camino desde el nodo actual.
-2. **Si cabe** (en carga y en jornada, contando el viaje al relleno y el regreso al
-   garaje), lo agrega.
-3. **Si solo falta capacidad** (el cliente no supera por sí solo la capacidad y hay
-   tiempo), el camión va al relleno, descarga y vuelve por él.
-4. **Si no**, el camión va al relleno, **vuelve al garaje** y sale un camión nuevo.
-
-Al final, el último camión va al relleno y vuelve al garaje. Los km de la aptitud
-coinciden exactamente con el recorrido calculado ruta por ruta.
+que es lo más caro. La aptitud no los usa, así que la evaluación no los cuenta.
+`main.py` los cuenta solo para la mejor solución, al reportarla
+(`split.contar_eventos`), sobre el camino realmente recorrido.
 
 ## 7. Aptitud
 
-Con cualquiera de las dos decodificaciones, la aptitud se calcula con
-`costos.aptitud(km, camiones, eventos)`, según `CONFIG['APTITUD']`:
+`evaluate_chromosome` corta el cromosoma con el split y calcula
+`costos.aptitud(km, camiones)`:
 
 ```
-costo (por defecto) = 0.963 USD/km × km + 179.03 USD × camiones + 10⁷ × máx(0, camiones − 28)
-heredada            = km + 5,000 × eventos + 2,000 × (camiones − 1) + 10⁷ × máx(0, camiones − 28)
+aptitud = 0.963 USD/km × km + 179.03 USD × camiones + 10⁷ × máx(0, camiones − 28)
 ```
 
-`evaluate_chromosome(..., con_desglose=True)` devuelve además
-`{'km', 'eventos', 'camiones'}`. El detalle de los parámetros y sus fuentes está en
+Con `con_desglose=True` devuelve además `{'km', 'eventos', 'camiones'}`, con
+`eventos = None`. El detalle de los parámetros y sus fuentes está en
 [05_costos.md](05_costos.md).
 
 ## 8. Bucle evolutivo (`main.py`)
@@ -288,36 +267,25 @@ para usar solo 30 o 15.
 
 ## 9. Evidencia de las decisiones de diseño
 
-Corridas cortas (población 12–20, 30–50 generaciones), hechas con un diésel de
-3.113 USD/gal (0.974 USD/km). Indican tendencias, no magnitudes definitivas.
+Corridas cortas (población 12–20, 30–50 generaciones), hechas antes de pasar al
+reparto equitativo: demanda por puntos de 318 t, 4,511 clientes y diésel a
+0.974 USD/km. El código con el que se compararon ya no está en el repositorio.
+Indican tendencias, no magnitudes.
 
-**Aptitud en costo frente a la heredada.**
-
-*Grafo sintético* (`tests/comparar_aptitud_sintetico.py`, 3,219 clientes, 3
-semillas, misma población inicial):
-- La solución final es **32–38 % más barata**, con 39–46 % menos km y 4–5 camiones
-  menos.
-- Con la aptitud heredada, el costo real sube o se estanca mientras la aptitud
-  "mejora".
-
-*Grafo común* (demanda por puntos con tasas heredadas, 4,511 clientes, 318 t,
-decodificación heredada en ambas corridas):
-
-| Aptitud | Camiones | Viajes | Km | CO2 (t) | Costo (USD) |
-|---|---|---|---|---|---|
-| heredada | 26 | 38 | 6,411.1 | 14.5 | 10,898 |
-| **costo** | **17** | **30** | **3,320.8** | **7.5** | **6,278** |
-
+**Aptitud en costo frente a la del código heredado** (km + 5,000 por evento de
+deadheading + 2,000 por camión):
+- *Grafo sintético* (3 semillas, misma población inicial): la solución final es
+  **32–38 % más barata**, con 39–46 % menos km y 4–5 camiones menos.
+- *Grafo común:* 17 camiones y 6,278 USD, frente a 26 camiones y 10,898 USD.
 - Con la aptitud heredada, 17 de 26 camiones hacían un solo viaje con 5.9 t en
   promedio: agregaba camiones casi vacíos para evitar eventos de deadheading.
 
-**Split frente a la decodificación heredada.**
-- *Grafo sintético* (`tests/comparar_split_sintetico.py`): costo final **4–8 %
-  menor**, 9–12 % menos km y un tercio menos de tiempo por generación.
-- *Grafo común* (misma instancia de 4,511 clientes): −0.24 % de costo a igual
-  número de generaciones; el efecto es pequeño. Una explicación plausible, no
-  medida: casi todos los viajes salen llenos y la jornada se agota, así que cortar
-  en otro lugar ahorra poco.
+**Split frente a llenar el camión mientras quepa:**
+- *Grafo sintético:* costo final **4–8 % menor**, 9–12 % menos km y un tercio menos
+  de tiempo por generación.
+- *Grafo común:* −0.24 % de costo a igual número de generaciones; el efecto es
+  pequeño. Una explicación plausible, no medida: casi todos los viajes salen llenos
+  y la jornada se agota, así que cortar en otro lugar ahorra poco.
 
 **La reparación sigue haciendo falta.** Sin ella (split sin reparación), el costo
 casi no baja durante la corrida (−0.2 % a −0.6 % en 40 generaciones) y termina
@@ -345,14 +313,14 @@ identificadores:
 | Id | Qué designa | Dónde se resolvió |
 |---|---|---|
 | H1 | La reparación usaba un único reloj para todo el cromosoma | `repair_chromosome` (sección 5) |
-| H2 | Reparto de demanda con meta arbitraria, concentración en mercados y demanda negativa | `demanda.py` ([02_demanda.md](02_demanda.md)) |
-| H3 | Solo el último camión sumaba el regreso al garaje; la flota no tenía límite | `evaluate_chromosome`, `costos.aptitud` |
+| H2 | Reparto de demanda con meta arbitraria, concentración en mercados y demanda negativa | `demanda.py`: reparto equitativo ([02_demanda.md](02_demanda.md)) |
+| H3 | Solo el último camión sumaba el regreso al garaje; la flota no tenía límite | `split.py`, `costos.aptitud` |
 | H4 | La aptitud no medía el costo real | `costos.py` ([05_costos.md](05_costos.md)) |
 | H5 | Las rutas de Clarke & Wright se volvían a cortar con otro criterio | `split.py` |
 | H6 | Parámetros escritos en el código; élite y padres fijos; probabilidad de mutación sin efecto | `config.py`, `main.py` |
 | H7 | Distancias en diccionarios de Python (decenas de GB) | `vrp_problem.py` (scipy) |
 | H8 | Fallos silenciosos (p. ej., garaje y relleno sin conexión) | `vrp_problem.py` |
-| H10 | Compactación con dos Dijkstra completos por par | `compactacion.py` |
+| H10 | Compactación con dos Dijkstra completos por par | `compactacion.py` (búsqueda acotada) |
 | H12 | Simulación del camión repetida en varias funciones | Pendiente ([08_pendientes.md](08_pendientes.md)) |
 | H13 | Salida no UTF-8, sin puntos de control, varias semillas | `main.py` |
 | H14 | Configuración interactiva por consola | Argumentos de línea de comandos |

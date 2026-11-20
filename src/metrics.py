@@ -358,9 +358,7 @@ def print_detailed_trips_table(vrp, routes):
     routes : list of lists
         Rutas optimizadas.
     """
-    # El escenario es la basura que realmente recolecta la solución. Antes se leía
-    # MAX_BASURA_SUBGRAFO (60 t, meta del reparto heredado), que con la demanda por
-    # población ya no corresponde a lo recolectado.
+    # El escenario es la basura que realmente recolecta la solución.
     nodos = vrp.city_graph.nodes
     total_kg = sum(nodos[n].get('demand', 0.0) for r in routes for n in r
                    if n != vrp.landfill) * 1000

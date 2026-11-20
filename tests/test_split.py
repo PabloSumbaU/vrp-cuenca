@@ -9,7 +9,8 @@ Detalle: docs/04_algoritmo.md, sección 6.
      jornada <= MAX_SHIFT_TIME, todos los clientes en el orden del cromosoma.
   2. Los km del split son el recorrido completo de cada camión, y el costo que
      minimiza el split es exactamente la aptitud que se reporta.
-  3. Nunca es peor que la decodificación heredada (mismo cromosoma, misma aptitud).
+  3. Nunca es peor que llenar el camión mientras quepa (un corte que el split
+     también considera).
   4. Es el óptimo exacto de su modelo: en instancias chicas coincide con la fuerza
      bruta sobre todos los cortes en jornadas.
   5. Informativo: cuánto se pierde por descargar al llenarse en vez de elegir el
@@ -18,7 +19,6 @@ Detalle: docs/04_algoritmo.md, sección 6.
     python -X utf8 tests\\test_split.py
 """
 import itertools
-import json
 import random
 import sys
 import time
@@ -26,14 +26,14 @@ sys.path.append(".")
 
 from tests.grafo_sintetico import construir
 from src.config import CONFIG
-from src.costos import aptitud
-from src.demanda import calcular_demanda_poblacion
-from src.compactacion import compactar, dividir_demandas_grandes
+from src.demanda import calcular_demanda
+from src.compactacion import compactar_esquinas, dividir_demandas_grandes
 from src.vrp_problem import VRPSystem
-from src.operators_genetic import evaluate_chromosome, repair_chromosome, create_individual
-from src.split import decodificar, pesos_aptitud, contar_eventos
+from src.clarke_wright_numba import generate_cw_chromosome_numba
+from src.operators_genetic import (evaluate_chromosome, repair_chromosome, create_individual,
+                                   create_nearest_neighbor_individual)
+from src.split import pesos_aptitud
 
-CONFIG['APTITUD'] = 'costo'
 OK = []
 
 
@@ -56,8 +56,8 @@ class con_config:
 
 s = construir()
 G = s['G']
-dem, _ = calcular_demanda_poblacion(G, s['limite'], pois=s['pois'], ubicacion='puntos', no_domiciliaria='heredada', verbose=False)
-cf, dc = compactar(G, dem, verbose=False)
+dem, st = calcular_demanda(G, s['limite'], verbose=False)
+cf, dc, _ = compactar_esquinas(G, dem, st['mapa_punto'], verbose=False)
 cf, dc = dividir_demandas_grandes(G, cf, dc, CONFIG['MAX_CAPACITY'] * 1000, verbose=False)
 vrp = VRPSystem(G, cf, dc, s['garaje'], s['relleno'])
 g, l = vrp.garage, vrp.landfill
@@ -66,7 +66,7 @@ qd = {c: G.nodes[c]['demand'] for c in vrp.customers}
 
 
 # ---------------------------------------------------------------------------
-# Simulador independiente (mismas reglas que evaluate_chromosome)
+# Simulador independiente (mismas reglas de tiempo y distancia que el split)
 # ---------------------------------------------------------------------------
 def servicio(c):
     return (CONFIG['STOP_TIME_SEC'] + CONFIG['SERVICE_SEC_PER_KG'] * qd[c] * 1000) / 3600
@@ -124,11 +124,24 @@ def factible(ruta):
     return t <= CONFIG['MAX_SHIFT_TIME'] + 1e-9 and max(cargas) <= CONFIG['MAX_CAPACITY'] + 1e-9
 
 
+def corte_llenando(crom):
+    """Llenar el camión mientras quepa (descargas al llenarse) y abrir otro."""
+    rutas, actual = [], []
+    for c in crom:
+        if actual and not factible(con_descargas_al_llenarse(actual + [c])):
+            rutas.append(con_descargas_al_llenarse(actual))
+            actual = []
+        actual.append(c)
+    rutas.append(con_descargas_al_llenarse(actual))
+    return rutas
+
+
 # ---------------------------------------------------------------------------
-pn = {str(n): n for n in vrp.customers}
-ref = json.load(open("tests/datos/aptitud_heredada_referencia.json", encoding="utf-8"))
-casos = {k: [pn[x] for x in v['cromosoma']] for k, v in ref['casos'].items()}
 random.seed(3)
+casos = {
+    'cw_reparado': repair_chromosome(generate_cw_chromosome_numba(vrp, CONFIG['MAX_CAPACITY']), vrp),
+    'nn_reparado': repair_chromosome(create_nearest_neighbor_individual(vrp, 0.2), vrp),
+}
 for i in range(6):
     casos[f"azar_reparado_{i}"] = repair_chromosome(create_individual(vrp.customers), vrp)
 
@@ -136,7 +149,7 @@ print("1-2 -- Factibilidad, km y costo")
 peor = 0
 mejoras = []
 for k, crom in casos.items():
-    with con_config(DECODIFICACION='split', MAX_TRUCKS=10_000):
+    with con_config(MAX_TRUCKS=10_000):
         f, rutas, info = evaluate_chromosome(crom, vrp, con_desglose=True)
     sec = [n for r in rutas for n in r if n != l]
     ok_orden = sec == list(crom)
@@ -147,14 +160,13 @@ for k, crom in casos.items():
     check(f"{k}: rutas factibles, mismo orden, km y costo exactos",
           ok_orden and ok_fact and ok_km and ok_costo,
           f"{info['camiones']} camiones, {info['km']:,.1f} km, {f:,.2f} USD")
-    with con_config(DECODIFICACION='heredada', MAX_TRUCKS=10_000):
-        fh, _ = evaluate_chromosome(crom, vrp)
+    fh = costo_solucion(corte_llenando(crom))[0]
     mejoras.append((f - fh) / fh * 100)
     if f > fh + 1e-6:
         peor += 1
 
-print("\n3 -- Nunca peor que la decodificación heredada")
-check("en ningún cromosoma el split cuesta más que la decodificación heredada", peor == 0,
+print("\n3 -- Nunca peor que llenar el camión mientras quepa")
+check("en ningún cromosoma el split cuesta más que llenar mientras quepa", peor == 0,
       f"{len(casos)} cromosomas; cambio del costo entre {min(mejoras):+.1f} % y "
       f"{max(mejoras):+.1f} % (promedio {sum(mejoras) / len(mejoras):+.1f} %)")
 
@@ -176,7 +188,7 @@ while probadas < 15:
         t_solo = max(simular([c])[1] for c in clientes)
         t_todo = simular(con_descargas_al_llenarse(clientes))[1]
     H = max(t_solo * 1.05, t_todo * 0.45)
-    with con_config(MAX_CAPACITY=Q, MAX_SHIFT_TIME=H, DECODIFICACION='split', MAX_TRUCKS=10_000):
+    with con_config(MAX_CAPACITY=Q, MAX_SHIFT_TIME=H, MAX_TRUCKS=10_000):
         try:
             f_split, rutas_split = evaluate_chromosome(clientes, vrp)
         except RuntimeError:
@@ -225,27 +237,11 @@ print(f"  [info] diferencia contra el óptimo con descargas libres: promedio "
       f"igual en {sum(b < 1e-6 for b in brechas)}/{len(brechas)}")
 
 # ---------------------------------------------------------------------------
-print("\nVelocidad")
 crom = casos['cw_reparado']
-with con_config(DECODIFICACION='split'):
-    t = time.perf_counter()
-    for _ in range(20):
-        evaluate_chromosome(crom, vrp)
-    t_split = (time.perf_counter() - t) / 20
-with con_config(DECODIFICACION='heredada'):
-    t = time.perf_counter()
-    for _ in range(3):
-        evaluate_chromosome(crom, vrp)
-    t_her = (time.perf_counter() - t) / 3
-check("el split evalúa más rápido que la decodificación heredada", t_split < t_her,
-      f"{t_split * 1000:.1f} ms frente a {t_her * 1000:.1f} ms por cromosoma "
-      f"({len(crom)} clientes)")
-with con_config(DECODIFICACION='split', APTITUD='heredada'):
-    f_h, rutas_h, info_h = evaluate_chromosome(crom, vrp, con_desglose=True)
-check("con la aptitud heredada se cuentan los eventos y se suman a la aptitud",
-      info_h['eventos'] == contar_eventos(rutas_h, vrp)
-      and abs(f_h - aptitud(info_h['km'], info_h['camiones'], info_h['eventos'], 'heredada')) < 1e-6,
-      f"{info_h['eventos']} eventos")
+t = time.perf_counter()
+for _ in range(20):
+    evaluate_chromosome(crom, vrp)
+print(f"\n  [info] {(time.perf_counter() - t) / 20 * 1000:.1f} ms por evaluación ({len(crom)} clientes)")
 
 print(f"\n{'TODO OK' if all(OK) else 'HAY FALLAS'}: {sum(OK)}/{len(OK)} pruebas")
 sys.exit(0 if all(OK) else 1)

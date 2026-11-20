@@ -9,7 +9,7 @@ La aptitud deja de medirse en "km + penalizaciones" y pasa a medirse en dólares
     costo = (combustible + mantenimiento) por km x km recorridos
           + tripulación por jornada x camiones usados
           [+ precio del carbono x kg CO2]          (0 por defecto)
-          [+ penalización por evento de deadheading] (0 por defecto)
+          + PENALTY_FLEET_EXCESS x camiones sobre MAX_TRUCKS
 
 Cada "camión" de la evaluación es una jornada de MAX_SHIFT_TIME horas con su
 tripulación. Las emisiones se derivan del combustible.
@@ -50,7 +50,9 @@ def costo_tripulacion_jornada():
 
 
 def desglose(km, camiones, eventos=0):
-    """Componentes del costo de una solución (USD, galones y kg de CO2)."""
+    """Componentes del costo de una solución (USD, galones y kg de CO2).
+
+    `eventos` (deadheading) solo se informa: no tiene costo propio."""
     galones = km / CONFIG['KM_PER_GALLON']
     co2 = km * emisiones_kg_km()
     d = {
@@ -63,28 +65,17 @@ def desglose(km, camiones, eventos=0):
         'mantenimiento_usd': km * CONFIG['MAINTENANCE_USD_PER_KM'],
         'tripulacion_usd': camiones * costo_tripulacion_jornada(),
         'carbono_usd': co2 * CONFIG['CO2_PRICE_USD_PER_KG'],
-        'deadheading_usd': eventos * CONFIG['PENALTY_DEADHEADING_USD'],
     }
     d['costo_usd'] = (d['combustible_usd'] + d['mantenimiento_usd'] + d['tripulacion_usd']
-                      + d['carbono_usd'] + d['deadheading_usd'])
+                      + d['carbono_usd'])
     return d
 
 
-def aptitud(km, camiones, eventos, modo=None):
-    """Aptitud de una solución, a minimizar, según CONFIG['APTITUD'] (o `modo`).
-
-    'costo':    USD de la operación (desglose()['costo_usd']).
-    'heredada': km + PENALTY_DEADHEADING x eventos + PENALTY_TRUCK x (camiones - 1).
-    En ambos modos, cada camión por encima de MAX_TRUCKS suma PENALTY_FLEET_EXCESS.
-    """
-    modo = modo or CONFIG['APTITUD']
-    if modo == 'costo':
-        f = desglose(km, camiones, eventos)['costo_usd']
-    elif modo == 'heredada':
-        f = (km + CONFIG['PENALTY_DEADHEADING'] * eventos
-             + CONFIG['PENALTY_TRUCK'] * max(0, camiones - 1))
-    else:
-        raise ValueError(f"CONFIG['APTITUD'] debe ser 'costo' o 'heredada', no {modo!r}")
+def aptitud(km, camiones):
+    """Aptitud de una solución, a minimizar: costo de la operación en USD
+    (desglose()['costo_usd']) más PENALTY_FLEET_EXCESS por cada camión por encima
+    de MAX_TRUCKS."""
+    f = desglose(km, camiones)['costo_usd']
     exceso = camiones - CONFIG['MAX_TRUCKS']
     if exceso > 0:
         f += CONFIG['PENALTY_FLEET_EXCESS'] * exceso
@@ -106,8 +97,6 @@ def imprimir_desglose(d, titulo="COSTO DE LA OPERACIÓN"):
           f"({costo_tripulacion_jornada():,.2f} por camión)")
     if d['carbono_usd']:
         print(f"  Carbono:                   {d['carbono_usd']:>12,.2f} USD")
-    if d['deadheading_usd']:
-        print(f"  Penalización deadheading:  {d['deadheading_usd']:>12,.2f} USD")
     print(f"  {'-' * 50}")
     print(f"  COSTO TOTAL:               {d['costo_usd']:>12,.2f} USD")
     if d['camiones'] > CONFIG['MAX_TRUCKS']:

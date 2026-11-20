@@ -23,10 +23,8 @@ import osmnx as ox
 
 from src.config import CONFIG
 from src.accesibilidad import verificar_accesibilidad
-from src.pipeline_demanda import calcular_demanda
-from src.demanda import calcular_demanda_poblacion, cargar_pois
-from src.compactacion import (compactar, compactar_esquinas, dividir_demandas_grandes,
-                              validar_cobertura)
+from src.demanda import calcular_demanda
+from src.compactacion import compactar_esquinas, dividir_demandas_grandes, validar_cobertura
 from src.vrp_problem import VRPSystem
 # Versión numba validada como idéntica al original (tests/test_cw_numba.py).
 # El original sigue en src/clarke_wright.py como referencia de validación.
@@ -54,36 +52,11 @@ def parse_args():
     parser.add_argument("--check-accesibilidad", action="store_true",
                          help="Verificar accesibilidad de clientes (opcional: recorte.py ya garantiza "
                               "ida y vuelta al conservar solo la componente fuertemente conexa)")
-    parser.add_argument("--demanda", choices=["poblacion", "heredada"], default="poblacion",
-                         help="'poblacion': modelo por población (docs/02_demanda.md). 'heredada': reparto "
-                              "del programa anterior, con su compactación, para comparar")
-    parser.add_argument("--ubicacion", choices=["esquinas", "puntos"], default="esquinas",
-                         help="'esquinas': la basura de cada calle se reparte entre sus dos "
-                              "esquinas. 'puntos': en los nodos de OSM, con la compactación "
-                              "por puntos (docs/02_demanda.md, docs/03_compactacion.md)")
-    parser.add_argument("--no-domiciliaria", choices=["fuentes", "heredada"], default="fuentes",
-                         help="'fuentes': sin grandes generadores (servicio aparte de la EMAC) y "
-                              "tasas con fuente. 'heredada': tasas heredadas con mercados y "
-                              "centros educativos (docs/02_demanda.md)")
-    parser.add_argument("--reparto", choices=["modelo", "equitativo"], default="modelo",
-                         help="Con --ubicacion esquinas: 'modelo' (basura de las calles y locales de "
-                              "cada esquina) o 'equitativo' (la basura de cada parroquia, en partes "
-                              "iguales entre sus esquinas; docs/02_demanda.md, sección 7)")
     parser.add_argument("--fusion-m", type=float, default=80.0,
-                         help="Con --ubicacion esquinas: distancia máxima (m) para unir dos esquinas "
-                              "de la misma calle en una sola parada; 0 = cada esquina es un cliente")
-    parser.add_argument("--actualizar-pois", action="store_true",
-                         help="Volver a descargar los establecimientos de OSM (por defecto se "
-                              "leen de CONFIG['POIS_PATH'] si existe)")
+                         help="Distancia máxima (m) para unir dos esquinas de la misma calle en "
+                              "una sola parada; 0 = cada esquina es un cliente")
     parser.add_argument("--dias-acumulados", type=float, default=1.0,
-                         help="Días de generación que se recogen en una visita (solo modelo por población)")
-    parser.add_argument("--aptitud", choices=["costo", "heredada"], default=CONFIG['APTITUD'],
-                         help="'costo': USD de la operación (docs/05_costos.md). 'heredada': km + "
-                              "penalizaciones del programa anterior, para comparar")
-    parser.add_argument("--decodificacion", choices=["split", "heredada"],
-                         default=CONFIG['DECODIFICACION'],
-                         help="'split': corte óptimo en camiones (docs/04_algoritmo.md). 'heredada': llenar "
-                              "el camión mientras quepa, para comparar")
+                         help="Días de basura que recoge cada visita (docs/02_demanda.md)")
     parser.add_argument("--reparar", choices=["si", "no"],
                          default="si" if CONFIG['REPARAR'] else "no",
                          help="Aplicar la reparación ('recoger al pasar') antes de evaluar")
@@ -92,10 +65,7 @@ def parse_args():
     parser.add_argument("--sin-reporte", action="store_true",
                          help="No generar el reporte HTML de resultados (mapa de rutas, "
                               "resumen y modelo; src/reporte_rutas.py)")
-    args = parser.parse_args()
-    if args.reparto == "equitativo" and (args.ubicacion != "esquinas" or args.demanda == "heredada"):
-        parser.error("--reparto equitativo requiere --ubicacion esquinas y --demanda poblacion")
-    return args
+    return parser.parse_args()
 
 
 def preparar_instancia(args, marcar=lambda nombre: None):
@@ -105,39 +75,18 @@ def preparar_instancia(args, marcar=lambda nombre: None):
     también src/reporte_rutas.py para reconstruir la instancia de una corrida
     guardada en resultados/ y dibujar sus rutas.
     """
+    import geopandas as gpd
     print("\n[2/5] Calculando demanda...")
-    if args.demanda == "heredada":
-        G, dict_demandas, stats_demanda = calcular_demanda(
-            grafo_zona_path=CONFIG['GRAFO_ZONA_PATH'],
-            polygon_path=CONFIG['POLIGONO_ZONA_PATH'],
-            total_basura_ton=CONFIG['MAX_BASURA_SUBGRAFO'],
-        )
-    else:
-        import geopandas as gpd
-        G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
-        limite = gpd.read_file(CONFIG['POLIGONO_ZONA_PATH'])
-        pois = cargar_pois(limite, CONFIG.get('POIS_PATH'), actualizar=args.actualizar_pois)
-        dict_demandas, stats_demanda = calcular_demanda_poblacion(
-            G, limite, pois=pois, dias_acumulados=args.dias_acumulados,
-            no_domiciliaria=args.no_domiciliaria, ubicacion=args.ubicacion,
-            reparto=args.reparto)
+    G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
+    limite = gpd.read_file(CONFIG['POLIGONO_ZONA_PATH'])
+    dict_demandas, stats_demanda = calcular_demanda(G, limite, dias_acumulados=args.dias_acumulados)
+    marcar("demanda")
 
-    marcar("demanda (incluye descarga de POIs)")
     print("\n[3/5] Compactando...")
-    if args.demanda == "heredada":
-        # Reproduce la compactación del programa anterior (v2).
-        clientes_finales, dict_demandas, mapa_compactacion = compactar(
-            G, dict_demandas, exigir_destino_cliente=False, devolver_mapa=True)
-    elif args.ubicacion == "esquinas":
-        clientes_finales, dict_demandas, mapa_compactacion = compactar_esquinas(
-            G, dict_demandas, stats_demanda['mapa_punto'], umbral_lateral_m=args.fusion_m)
-        clientes_finales, dict_demandas = dividir_demandas_grandes(
-            G, clientes_finales, dict_demandas, CONFIG['MAX_CAPACITY'] * 1000)
-    else:
-        clientes_finales, dict_demandas, mapa_compactacion = compactar(
-            G, dict_demandas, devolver_mapa=True)
-        clientes_finales, dict_demandas = dividir_demandas_grandes(
-            G, clientes_finales, dict_demandas, CONFIG['MAX_CAPACITY'] * 1000)
+    clientes_finales, dict_demandas, mapa_compactacion = compactar_esquinas(
+        G, dict_demandas, stats_demanda['mapa_punto'], umbral_lateral_m=args.fusion_m)
+    clientes_finales, dict_demandas = dividir_demandas_grandes(
+        G, clientes_finales, dict_demandas, CONFIG['MAX_CAPACITY'] * 1000)
     marcar("compactación")
     return G, clientes_finales, dict_demandas, mapa_compactacion, stats_demanda
 
@@ -153,15 +102,11 @@ def guardar_checkpoint(ruta, gen, fitness, rutas, args, desglose_costo=None, his
     os.makedirs(os.path.dirname(ruta), exist_ok=True)
     tmp = ruta + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json.dump({'generacion': gen, 'fitness': fitness, 'aptitud': args.aptitud,
+        json.dump({'generacion': gen, 'fitness': fitness,
                    'camiones': len(rutas), 'desglose': desglose_costo,
                    'semilla': args.seed, 'poblacion': args.population,
-                   'generaciones': args.generations,
-                   'decodificacion': args.decodificacion, 'reparar': args.reparar,
-                   'demanda': args.demanda, 'ubicacion': args.ubicacion,
-                   'reparto': args.reparto, 'fusion_m': args.fusion_m,
-                   'dias_acumulados': args.dias_acumulados,
-                   'no_domiciliaria': args.no_domiciliaria,
+                   'generaciones': args.generations, 'reparar': args.reparar,
+                   'fusion_m': args.fusion_m, 'dias_acumulados': args.dias_acumulados,
                    'minutos': minutos, 'historial': historial or [],
                    'rutas': [[str(n) for n in r] for r in rutas]},
                   f, ensure_ascii=False)
@@ -178,8 +123,6 @@ def main():
             pass
 
     args = parse_args()
-    CONFIG['APTITUD'] = args.aptitud
-    CONFIG['DECODIFICACION'] = args.decodificacion
     CONFIG['REPARAR'] = args.reparar == "si"
     random.seed(args.seed)
     import numpy as np
@@ -241,13 +184,9 @@ def main():
           f"población inicial {cw_count} C&W + {nn_count} vecino más cercano + "
           f"{random_count} al azar, flota máxima {CONFIG['MAX_TRUCKS']}, "
           f"capacidad {CONFIG['MAX_CAPACITY']} t")
-    if args.aptitud == 'costo':
-        print(f"  Aptitud: costo en USD -- {costo_variable_km():.3f} USD/km "
-              f"(diésel + mantenimiento), {costo_tripulacion_jornada():.2f} USD por camión "
-              f"(tripulación), {emisiones_kg_km():.2f} kg CO2/km")
-    else:
-        print("  Aptitud: heredada (km + penalizaciones), para comparar con el programa anterior")
-    print(f"  Decodificación: {args.decodificacion} | reparación: {args.reparar}")
+    print(f"  Aptitud: costo en USD -- {costo_variable_km():.3f} USD/km "
+          f"(diésel + mantenimiento), {costo_tripulacion_jornada():.2f} USD por camión "
+          f"(tripulación), {emisiones_kg_km():.2f} kg CO2/km | reparación: {args.reparar}")
 
     pop = []
     print("  -> Generando semillas de élite con Clarke & Wright...")
@@ -265,13 +204,11 @@ def main():
     best_fitness = float('inf')
     best_sol = []
     best_info = {'km': 0.0, 'eventos': 0, 'camiones': 0}
-    unidad = "USD" if args.aptitud == 'costo' else "pts"
-    sufijo = "_equitativo" if args.reparto == "equitativo" else ""
-    ruta_checkpoint = os.path.join("resultados", f"mejor_solucion{sufijo}_seed{args.seed}.json")
+    ruta_checkpoint = os.path.join("resultados", f"mejor_solucion_seed{args.seed}.json")
 
     def eventos_mejor():
-        # Con el split y la aptitud en costo, la evaluación no cuenta los eventos
-        # (es lo más caro); se cuentan solo para la mejor solución, al reportarla.
+        # La evaluación no cuenta los eventos de deadheading (es lo más caro); se
+        # cuentan solo para la mejor solución, al reportarla.
         if best_info['eventos'] is None:
             best_info['eventos'] = contar_eventos(best_sol, vrp)
         return best_info['eventos']
@@ -315,13 +252,13 @@ def main():
 
         if gen % 10 == 0 or gen == args.generations - 1:
             elapsed_min = (time.time() - t0) / 60
-            print(f"  Gen {gen:4d} | Aptitud: {best_fitness:,.2f} {unidad} | "
+            print(f"  Gen {gen:4d} | Aptitud: {best_fitness:,.2f} USD | "
                   f"Camiones: {best_info['camiones']} | Km: {best_info['km']:,.1f} | "
                   f"Eventos: {eventos_mejor()} | Transcurrido: {elapsed_min:.1f} min")
 
     # Reportes finales
     print("\n" + "=" * 60)
-    print(f"RESULTADOS FINALES (Aptitud {args.aptitud}: {best_fitness:,.2f} {unidad})")
+    print(f"RESULTADOS FINALES (Aptitud: {best_fitness:,.2f} USD)")
     print("=" * 60)
     completa, faltantes = validar_cobertura(best_sol, mapa_compactacion, G)
     print(f"  Cobertura: {'COMPLETA' if completa else f'FALTAN {len(faltantes)} puntos'} "
@@ -329,7 +266,6 @@ def main():
           f"de {CONFIG['MAX_TRUCKS']} disponibles"
           + (" -- EXCEDE LA FLOTA" if len(best_sol) > CONFIG['MAX_TRUCKS'] else ""))
     print(f"  Mejor solución guardada en {ruta_checkpoint}")
-    # El costo se reporta en ambos modos, para poder comparar soluciones.
     imprimir_desglose(desglose_mejor(), titulo="COSTO DE LA OPERACIÓN (mejor solución)")
     print_detailed_solution_analysis(vrp, best_sol, title="SOLUCIÓN OPTIMIZADA FINAL")
     print_detailed_trips_table(vrp, best_sol)

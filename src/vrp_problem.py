@@ -98,24 +98,3 @@ class VRPSystem:
             path_idx.append(cur)
         path_idx.reverse()
         return [self._idx_to_node[k] for k in path_idx]
-
-
-if __name__ == "__main__":
-    import sys
-    sys.path.append(".")
-    from src.config import CONFIG
-    from src.pipeline_demanda import calcular_demanda
-    from src.compactacion import compactar
-
-    G, dict_demandas, stats = calcular_demanda(
-        grafo_zona_path=CONFIG['GRAFO_ZONA_PATH'],
-        polygon_path=CONFIG['POLIGONO_ZONA_PATH'],
-        total_basura_ton=CONFIG['MAX_BASURA_SUBGRAFO'],
-    )
-    clientes_finales, dict_demandas = compactar(G, dict_demandas)
-
-    garage = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'estacion')
-    relleno = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'relleno')
-
-    vrp = VRPSystem(G, clientes_finales, dict_demandas, garage, relleno)
-    print("\nPrueba rápida:", vrp.get_dist_km(garage, clientes_finales[0]), "km")
