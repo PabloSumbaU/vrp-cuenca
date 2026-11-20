@@ -37,13 +37,14 @@ la población urbana es la misma que en el grafo común, porque usa el mismo lí
 | `test_cw_numba.py` | 7 | Clarke & Wright compilado da el mismo cromosoma que la versión en Python; reproducibilidad con la semilla |
 | `test_simulacion.py` | 15 | Reglas de velocidad; tiempo de servicio; tiempo en el relleno; `simular_camion` igual a un simulador independiente (km, horas, horas de recolección, carga por viaje), también con otros parámetros; `metrics.py` y el JSON de `--export` salen de la simulación |
 | `test_zonas.py` | 19 | Archivo de zonas; zona de cada nodo (polígono o la más cercana); reparto de esquinas entre zonas sin perder basura; días acumulados 3 y 2; `main.py --zona` (solo clientes de la zona, la fusión no cruza zonas, reconstrucción en `reporte_rutas`); camiones por día y costo semanal |
+| `test_convergencia.py` | 5 | Costo en cada corte de generaciones según el historial; última generación con mejora; promedio y rango entre semillas; tabla |
 | `test_reporte_rutas.py` | 18 | Cifras por camión de la página iguales a `metrics.py` (km por sección, horas, carga); codificación de la geometría; pestañas de la página; reconstrucción desde el JSON |
 
-En total son 128 verificaciones; cada script tarda segundos o pocos minutos.
+En total son 133 verificaciones; cada script tarda segundos o pocos minutos.
 
 `test_demanda.py`, prueba 4, compara con `src/demanda.py` del commit `05d9cba`
 leyéndolo con `git show`. En un clon superficial que no tenga ese commit, la prueba
-se omite: `test_demanda.py` queda con 24 y el total con 127.
+se omite: `test_demanda.py` queda con 24 y el total con 132.
 
 ## 3. Prueba de punta a punta
 

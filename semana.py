@@ -40,18 +40,19 @@ def main():
     ap.add_argument("--rehacer", action="store_true", help="Repetir las corridas que ya existen")
     ap.add_argument("--sin-reporte", action="store_true", help="No generar el HTML de cada corrida")
     ap.add_argument("--solo-resumen", action="store_true", help="No correr nada: solo resumir")
+    ap.add_argument("--carpeta", default="resultados", help="Carpeta de los resultados")
     a = ap.parse_args()
 
     if not a.solo_resumen:
         t0 = time.time()
         for z in a.zonas:
             for d in a.dias:
-                destino = ruta_resultado("resultados", z, d, a.seed)
+                destino = ruta_resultado(a.carpeta, z, d, a.seed)
                 if os.path.exists(destino) and not a.rehacer:
                     print(f"[semana] zona {z}, día {d}: ya existe {destino}")
                     continue
                 cmd = [sys.executable, "-X", "utf8", "main.py", "--zona", str(z), "--dia", d,
-                       "--seed", str(a.seed)]
+                       "--seed", str(a.seed), "--carpeta", a.carpeta]
                 if a.population:
                     cmd += ["--population", str(a.population)]
                 if a.generations:
@@ -64,9 +65,9 @@ def main():
                     print(f"[semana] La corrida de la zona {z}, día {d} falló (código {r.returncode}).")
         print(f"\n[semana] Corridas terminadas en {(time.time() - t0) / 60:.1f} min")
 
-    R = resumir("resultados", a.seed)
-    os.makedirs("resultados", exist_ok=True)
-    md = guardar(R, "resultados")
+    R = resumir(a.carpeta, a.seed)
+    os.makedirs(a.carpeta, exist_ok=True)
+    md = guardar(R, a.carpeta)
     print("\n" + tabla_md(R))
     print(f"[semana] Resumen guardado en {md}")
 

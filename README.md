@@ -80,6 +80,7 @@ python -X utf8 main.py --zona 1 --dia primero            # zona 1 de la EMAC, lu
 
 python -X utf8 semana.py --population 20 --generations 50 --seed 42   # las 16 corridas y el resumen
 python -X utf8 semana.py --solo-resumen --seed 42                     # solo el resumen
+python -X utf8 convergencia.py --zonas 1 3 --poblaciones 20 60 --generaciones 1000 --semillas 1 2 3
 
 python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json --servir
 ```
@@ -96,6 +97,7 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 | `--dias-acumulados` | 3 o 2 con `--zona`; 1 sin ella | Días de basura que recoge cada visita ([docs/02_demanda.md](docs/02_demanda.md), sección 4) |
 | `--reparar` | `si` | `no` apaga la reparación ("recoger al pasar"). Úsalo solo para experimentos |
 | `--check-accesibilidad` | no | Verifica que cada cliente tenga ida y vuelta, y excluye los que no ([docs/01_grafo.md](docs/01_grafo.md)) |
+| `--carpeta` | `resultados` | Carpeta del JSON y del reporte HTML de la corrida |
 | `--export` | no | Al final, exporta mapas Folium, un GeoPackage y un JSON de las rutas |
 | `--sin-reporte` | no | No genera el reporte HTML de resultados |
 
@@ -105,6 +107,7 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 |---|---|
 | `resultados/mejor_solucion_seed<N>.json` (o `zona<Z>_<dia>_seed<N>.json` con `--zona`) | Cada 50 generaciones y al final. Guarda la mejor solución, el desglose de costos, los argumentos, las toneladas y el historial por generación |
 | `resultados/reporte_rutas_seed<N>.html` (o `reporte_rutas_zona<Z>_<dia>_seed<N>.html`) | Al final, salvo que se use `--sin-reporte` |
+| `resultados/convergencia.md` | Con `convergencia.py`: costo por generación, mejora y variación entre semillas (corridas en `resultados/conv_p<P>_g<G>/`) |
 | `resultados/semana_seed<N>.md` y `.json` | Con `semana.py`: rutas, km, toneladas y costo por zona y por día, camiones por día y costo de la semana |
 | `rutas_optimizadas.html`, `rutas_optimizadas.json`, `solucion_gis.gpkg` | Con `--export`, en el directorio de trabajo |
 
@@ -119,7 +122,7 @@ python -X utf8 tests/humo_main_sintetico.py    # main.py completo sobre un grafo
 ```
 
 Hay ocho scripts de prueba que corren sin conexión y sin el grafo común, con
-128 verificaciones en total. Cada script se ejecuta por separado y termina con
+133 verificaciones en total. Cada script se ejecuta por separado y termina con
 `TODO OK: n/n pruebas`. El detalle está en [docs/07_pruebas.md](docs/07_pruebas.md).
 
 ## Documentación
@@ -145,6 +148,7 @@ Hay ocho scripts de prueba que corren sin conexión y sin el grafo común, con
 vrp-cuenca/
 ├── main.py                    programa principal (una corrida)
 ├── semana.py                  las 16 corridas de la semana y su resumen
+├── convergencia.py            experimento de convergencia del algoritmo genético
 ├── requirements.txt
 ├── data/                      límite urbano y zonas de la EMAC (el grafo es local)
 ├── src/
@@ -155,6 +159,7 @@ vrp-cuenca/
 │   ├── demanda.py             reparto equitativo de la basura entre las esquinas
 │   ├── zonas.py               zonas de la EMAC: zona de cada nodo, días acumulados
 │   ├── semana.py              resumen semanal: camiones por día y costo
+│   ├── convergencia.py        resumen del experimento de convergencia
 │   ├── esquinas.py            calles y esquinas; qué esquina atiende a cada punto
 │   ├── compactacion.py        fusión de esquinas, entrega dividida y cobertura
 │   ├── vrp_problem.py         VRPSystem: matriz de distancias y caminos

@@ -66,6 +66,8 @@ def parse_args():
     parser.add_argument("--reparar", choices=["si", "no"],
                          default="si" if CONFIG['REPARAR'] else "no",
                          help="Aplicar la reparación ('recoger al pasar') antes de evaluar")
+    parser.add_argument("--carpeta", default="resultados",
+                         help="Carpeta de los resultados (JSON y reporte HTML)")
     parser.add_argument("--export", action="store_true",
                          help="Generar mapas HTML y capas GIS al final (más lento, opcional)")
     parser.add_argument("--sin-reporte", action="store_true",
@@ -249,7 +251,7 @@ def main():
     best_fitness = float('inf')
     best_sol = []
     best_info = {'km': 0.0, 'eventos': 0, 'camiones': 0}
-    ruta_checkpoint = os.path.join("resultados", nombre_corrida(args) + ".json")
+    ruta_checkpoint = os.path.join(args.carpeta, nombre_corrida(args) + ".json")
 
     def eventos_mejor():
         # La evaluación no cuenta los eventos de deadheading (es lo más caro); se
