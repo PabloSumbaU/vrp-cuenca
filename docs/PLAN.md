@@ -61,7 +61,7 @@ alternativas.
 | 0 | Decisiones iniciales | Hecho |
 | 1 | Dejar solo el reparto equitativo y quitar el código heredado | Hecho |
 | 2 | Una sola simulación del camión | Hecho |
-| 3 | Parámetros con fuentes (`docs/parametros.md`) | En revisión: faltan las decisiones D6–D9 |
+| 3 | Parámetros con fuentes (`docs/parametros.md`) | En curso: decidido; falta pasarlo al código |
 | 4 | Modelo de la operación real: zonas, días y turnos | Pendiente |
 | 5 | Rendimiento (solo si hace falta) | Pendiente |
 | 6 | Corridas, resultados y sensibilidad | Pendiente |
@@ -131,7 +131,7 @@ Hoy las reglas de tiempo y distancia están repetidas en la reparación, el spli
 - [x] **Verificación:** la corrida de humo da las mismas rutas, el mismo historial,
   el mismo desglose y la misma salida de consola que antes del cambio.
 
-### Hito 3. Parámetros con fuentes — en revisión
+### Hito 3. Parámetros con fuentes — en curso
 
 Cada parámetro está en [parametros.md](parametros.md) con valor, unidad, fuente y
 confianza, y con la propuesta de cambio.
@@ -140,7 +140,11 @@ confianza, y con la propuesta de cambio.
   de la EMAC (enero de 2026), con la capacidad, la tripulación y la jornada del
   vehículo.
 - [x] `docs/parametros.md`.
-- [ ] Decidir D6–D9 (sección 4 de `parametros.md`).
+- [x] D6–D9 decididas: todas las propuestas, con el tiempo en el relleno subido a
+  20 min por viaje.
+- [x] Propuesta para los demás grupos:
+  [propuesta_parametros_comunes.md](propuesta_parametros_comunes.md). Adelanta parte
+  del Hito 7.
 - [ ] Pasar lo decidido a `src/config.py` y a las pruebas. Los parámetros nuevos
   (tiempo en el relleno, tiempo improductivo, velocidad de traslado en la zona)
   entran en `src/simulacion.py` y en el split.
@@ -218,7 +222,7 @@ Estudios de velocidad que hay que revisar en el Hito 3:
   - Se corrigió un error heredado de `--export`: el área de recolección trataba las
     coordenadas en grados como si fueran metros.
   - No cambia ningún resultado: no hace falta volver a correr en local.
-- **Hito 3:** en revisión.
+- **Hito 3:** en curso (decisiones tomadas; falta el código).
   - `docs/parametros.md` con todos los parámetros, fuentes y propuestas.
   - Hallazgos principales:
     - pliego de la EMAC: caja de 15.29 m³ y 0.595 t/m³ como mínimo, carga útil de
