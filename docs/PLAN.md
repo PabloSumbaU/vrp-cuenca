@@ -61,8 +61,8 @@ alternativas.
 | 0 | Decisiones iniciales | Hecho |
 | 1 | Dejar solo el reparto equitativo y quitar el código heredado | Hecho |
 | 2 | Una sola simulación del camión | Hecho |
-| 3 | Parámetros con fuentes (`docs/parametros.md`) | Código listo; falta la corrida de comparación |
-| 4 | Modelo de la operación real: zonas, días y turnos | Código listo; faltan las 16 corridas en local |
+| 3 | Parámetros con fuentes (`docs/parametros.md`) | Hecho |
+| 4 | Modelo de la operación real: zonas, días y turnos | Hecho (primera corrida); falta la página de zonas |
 | 5 | Rendimiento (solo si hace falta) | Pendiente |
 | 6 | Corridas, resultados y sensibilidad | Pendiente |
 | 7 | Propuesta de parámetros y datos comunes | Pendiente |
@@ -130,7 +130,7 @@ Hoy las reglas de tiempo y distancia están repetidas en la reparación, el spli
 - [x] **Verificación:** la corrida de humo da las mismas rutas, el mismo historial,
   el mismo desglose y la misma salida de consola que antes del cambio.
 
-### Hito 3. Parámetros con fuentes — en curso
+### Hito 3. Parámetros con fuentes — hecho
 
 Cada parámetro está en [parametros.md](parametros.md) con valor, unidad, fuente y
 confianza, y con la propuesta de cambio.
@@ -150,10 +150,10 @@ confianza, y con la propuesta de cambio.
   - Entran en `src/simulacion.py` (`jornada_efectiva_h`, `factible`), en el split,
     en la reparación y en la página.
   - Pruebas: 109 verificaciones.
-- [ ] Corrida de comparación en local con los parámetros nuevos (una zona y un día
-  todavía no existen: se corre la ciudad entera como en la línea base).
+- [x] La corrida con los parámetros nuevos se hizo directamente por zonas (Hito 4):
+  la ciudad entera en una sola corrida ya no cabe en 28 rutas de 4 h.
 
-### Hito 4. Zonas, días y turnos — código listo
+### Hito 4. Zonas, días y turnos — hecho (primera corrida)
 
 El diseño está en [propuesta_zonas.md](propuesta_zonas.md), que también se comparte con
 los demás grupos.
@@ -176,9 +176,8 @@ los demás grupos.
   - `semana.py` y `src/semana.py`: las 16 corridas y el resumen (camiones por día =
     máx(mañana, tarde + noche); costo de la semana = primero + 2 × otro);
   - `tests/test_zonas.py`: 19 verificaciones (128 en total).
-- [ ] Ejecución de las 16 corridas en local con `semana.py`, y revisión contra las
-  cifras de referencia de [propuesta_zonas.md](propuesta_zonas.md) y
-  [parametros.md](parametros.md).
+- [x] Las 16 corridas en local con `semana.py` (población 20, 50 generaciones,
+  semilla 42). Resultados en el registro de avance.
 - [ ] Página de zonas y demanda.
 - [ ] Alternativas (Hito 6): incluir la parte rural de las zonas; zonas por
   parroquias completas.
@@ -267,3 +266,21 @@ Estudios de velocidad que hay que revisar en el Hito 3:
   - Zonas de la EMAC en `main.py --zona`, `semana.py` para las 16 corridas y su
     resumen.
   - Falta correrlo en local con el grafo común.
+- **Hito 4, primera corrida** (`semana.py`, población 20, 50 generaciones, semilla 42):
+
+  | Indicador | Resultado | Referencia |
+  |---|---|---|
+  | Toneladas en la semana | 1,432.2 t | 7 × 204.6 = 1,432.2 t |
+  | Rutas por día | 23–32 (159 en la semana) | — |
+  | Camiones por día | 18–22 (máx. tarde + noche) | ≤ 28 |
+  | Personal en el día más cargado | 32 rutas × 5 = 160 | 190 trabajadores de recolección |
+  | km por camión y día | 84–110 | 95 (2019) a ~120 (pliego) |
+  | Carga por ruta | 6.3–11.8 t | 12–12.5 t (lunes y martes) y 6–8 t (resto), según el chofer |
+  | Costo de la semana | 44,448 USD (31.0 USD/t) | — |
+
+  - Toneladas por zona frente a la tabla de referencia por área de
+    `propuesta_zonas.md`: de −24 % (zona 7) a +16 % (zona 1). La diferencia viene de
+    repartir *B<sub>p</sub>* por esquina y no por área.
+  - En las zonas compactas la capacidad limita (≈ 11–12 t por ruta). En las zonas
+    grandes y lejanas del relleno (3, 5 y 7) limita el tiempo: 6–9 t por ruta y
+    70–86 km por ruta.
