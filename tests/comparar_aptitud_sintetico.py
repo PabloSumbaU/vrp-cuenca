@@ -8,7 +8,7 @@ se seleccionan los individuos. Al final, las dos mejores soluciones se miden con
 el mismo criterio (costo en USD, km, camiones, eventos).
 
 Es un experimento, no una prueba con aserciones: sirve para ver qué cambia en el
-comportamiento del algoritmo (docs/16_aptitud_costo.md, sección de resultados).
+comportamiento del algoritmo (docs/04_algoritmo.md, sección 9).
 
     python -X utf8 tests\\comparar_aptitud_sintetico.py [--population 12] [--generations 40]
 """

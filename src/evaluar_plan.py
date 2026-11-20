@@ -7,7 +7,7 @@ Las rutas se planifican con una demanda supuesta y se ejecutan con la basura que
 de verdad hay en cada esquina. Este script toma un plan ya optimizado (un JSON de
 resultados/ guardado por main.py) y lo evalúa con otra demanda, sin volver a
 optimizar. Uso típico: el plan del reparto equitativo, evaluado con la basura del
-modelo (docs/18_demanda_esquinas.md, sección 5).
+modelo (docs/06_reportes.md, sección 6).
 
     python -X utf8 src\\evaluar_plan.py
     python -X utf8 src\\evaluar_plan.py --plan resultados\\mejor_solucion_equitativo_seed42.json --real modelo

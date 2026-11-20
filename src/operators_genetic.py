@@ -1,9 +1,9 @@
 """
 src/operators_genetic.py
 ==========================
-el import de config (`from src.config import CONFIG` en vez de
-`from config import CONFIG`), para que funcione dentro de la estructura de paquete
-`src/`.
+Operadores del algoritmo genético: reparación ("recoger al pasar"), evaluación con
+la decodificación heredada (con split, delega en src/split.py), población inicial
+(vecino más cercano y aleatoria), cruce y mutaciones. Detalle: docs/04_algoritmo.md.
 """
 
 import random
@@ -205,13 +205,13 @@ def evaluate_chromosome(chromosome, system, con_desglose=False):
     cierra suma su regreso al garaje). La simulación mide por separado los km, los
     eventos de deadheading y los camiones, y la aptitud se calcula con
     src/costos.py según CONFIG['APTITUD']: 'costo' (USD, por defecto) o 'heredada'
-    (km + penalizaciones). Ver docs/16_aptitud_costo.md.
+    (km + penalizaciones). Ver docs/05_costos.md.
 
     Devuelve (aptitud, rutas), o (aptitud, rutas, {'km', 'eventos', 'camiones'})
     con con_desglose=True.
 
     Con CONFIG['DECODIFICACION'] = 'split' (por defecto) el corte en camiones lo
-    hace src/split.py (fase 2, D.5, docs/17_split.md); lo que sigue en esta función
+    hace src/split.py (D.5, docs/04_algoritmo.md); lo que sigue en esta función
     es la decodificación heredada.
     """
     if CONFIG['DECODIFICACION'] == 'split':
@@ -344,7 +344,7 @@ def evaluate_chromosome(chromosome, system, con_desglose=False):
         total_distance += dist_return
         routes.append(current_route)
 
-    # Aptitud (fase 2): costo en USD o fórmula heredada, según CONFIG['APTITUD'].
+    # Aptitud: costo en USD o fórmula heredada, según CONFIG['APTITUD'].
     # Incluye la corrección H3: cada camión sobre MAX_TRUCKS suma PENALTY_FLEET_EXCESS.
     fitness = aptitud(total_distance, len(routes), n_eventos)
 
@@ -386,14 +386,15 @@ def _evaluar_split(chromosome, system, con_desglose):
 
 
 def create_individual(node_list):
-    """Individuo completamente aleatorio. Sin cambios."""
+    """Individuo completamente aleatorio (igual que en el código heredado)."""
     ind = node_list.copy()
     random.shuffle(ind)
     return ind
 
 
 def create_nearest_neighbor_individual(system, randomness=0.3):
-    """Heurística de Vecino Más Cercano. Sin cambios."""
+    """Vecino más cercano: desde el garaje, elige al azar entre el `randomness` (fracción)
+    de los clientes no visitados más cercanos. Igual que en el código heredado."""
     unvisited = set(system.customers)
     route = []
 
@@ -418,7 +419,9 @@ def create_nearest_neighbor_individual(system, randomness=0.3):
 
 
 def greedy_subtour_crossover(vrp, parent1, parent2, k_neighbors=20):
-    """Cruce por Subtours Cercanos. Sin cambios."""
+    """Cruce por subtours cercanos: copia del padre 1 un barrio de k_neighbors clientes
+    alrededor de un centro al azar y completa con el orden del padre 2. Igual que en el
+    código heredado."""
     size = len(parent1)
     if size < 3:
         return parent1.copy()
@@ -453,7 +456,8 @@ def greedy_subtour_crossover(vrp, parent1, parent2, k_neighbors=20):
 
 
 def mutate(vrp, ind, n_closest=15):
-    """Mutación por Intercambio Cercano (Swap). Sin cambios."""
+    """Intercambia un cliente al azar con uno de sus n_closest clientes más cercanos.
+    Igual que en el código heredado."""
     if len(ind) < 2:
         return ind
 
@@ -477,7 +481,8 @@ def mutate(vrp, ind, n_closest=15):
 
 
 def smart_inversion_mutation(vrp, ind):
-    """Mutación por Inversión Inteligente (2-opt local). Sin cambios."""
+    """Invierte un tramo al azar si eso acorta su distancia en km (un paso de 2-opt).
+    Igual que en el código heredado."""
     if len(ind) < 3:
         return ind
 

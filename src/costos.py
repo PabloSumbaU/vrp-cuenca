@@ -1,8 +1,8 @@
 """
 src/costos.py
 ==============
-Modelo de costo de la operación de recolección (fase 2, hallazgo H4 del informe).
-Metodología, fuentes y validación: docs/16_aptitud_costo.md.
+Modelo de costo de la operación de recolección (corrige H4: la aptitud heredada no
+medía el costo). Metodología, fuentes y validación: docs/05_costos.md.
 
 La aptitud deja de medirse en "km + penalizaciones" y pasa a medirse en dólares:
 

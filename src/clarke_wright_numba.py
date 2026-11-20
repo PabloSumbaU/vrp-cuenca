@@ -25,8 +25,7 @@ Qué cambia respecto al original (misma lógica, distinta implementación):
 Acoplamiento a tener presente: _distance_arrays() lee atributos "privados" de
 VRPSystem (_dist_matrix, _interest_pos, _node_to_idx). Si algún día se cambia la
 estructura interna de VRPSystem, hay que actualizar esa función (lo ideal sería
-exponer un método público en VRPSystem; se deja así para no tocar el paso 5
-mientras se valida).
+exponer un método público en VRPSystem).
 """
 
 import random
@@ -112,7 +111,7 @@ def _merge_kernel(order_first, order_second, demand, max_capacity):
 # ----------------------------------------------------------------------------
 def _distance_arrays(vrp):
     """
-    Extrae de VRPSystem (matriz scipy del paso 5) los arrays que necesita el kernel:
+    Extrae de VRPSystem (matriz de distancias de scipy) los arrays que necesita el kernel:
       D[i, j] = km cliente_i -> cliente_j ; dg[i] = km garaje -> i ; gd[i] = km i -> garaje
     Misma conversión (m / 1000.0) que get_dist_km, así los floats son idénticos.
     """

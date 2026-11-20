@@ -1,8 +1,8 @@
 """
 tests/test_aptitud_costo.py
 ============================
-Validación, sin conexión y en segundos, de la aptitud en costo (fase 2, H4).
-Detalle: docs/16_aptitud_costo.md.
+Validación, sin conexión y en segundos, de la aptitud en costo (H4).
+Detalle: docs/05_costos.md.
 
   1. El modo 'heredada' reproduce EXACTAMENTE la aptitud del código anterior
      (referencia guardada en tests/datos/aptitud_heredada_referencia.json).
@@ -52,7 +52,7 @@ class con_config:
 
 # ---------------------------------------------------------------------------
 print("3 -- Parámetros de costo (cálculo a mano)")
-fuel_km = 3.113 / 4.5                                   # USD/gal / km/gal
+fuel_km = 3.063 / 4.5                                   # USD/gal / km/gal
 mant_km = 0.454 / 1.609344                              # ATRI, USD/mi -> USD/km
 factor = 1 + 0.1215 + 1 / 12 + 1 / 12 + 1 / 24          # cargas de ley
 recolector = 665 * factor + 482 / 12                    # + décimo cuarto

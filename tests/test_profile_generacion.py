@@ -1,7 +1,7 @@
 r"""
 tests/test_profile_generacion.py
 ==================================
-Paso B.0b: perfilar el BUCLE del GA a escala completa (todos los clientes
+Perfila el BUCLE del GA a escala completa (todos los clientes
 compactados), operador por operador. El bucle es lo que pesa horas; la inicialización
 solo decenas de minutos (ver tests/test_profile_inicializacion.py).
 

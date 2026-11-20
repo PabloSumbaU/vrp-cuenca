@@ -169,7 +169,7 @@ def calcular(G, limite, pois, verbose=True, fusion_m=80.0):
     # de llevarla a las esquinas.
     dem_pts, _ = calcular_demanda_poblacion(G, limite, pois=pois, ubicacion='puntos',
                                             verbose=False)
-    # Modelo del 26 de octubre (para comparar): puntos + tasas heredadas + compactación v3.
+    # Modelo anterior (para comparar): puntos + tasas heredadas + compactación por puntos.
     dem_old, st_old = calcular_demanda_poblacion(G, limite, pois=pois, ubicacion='puntos',
                                                  no_domiciliaria='heredada', verbose=False)
     cf_old, dc_old = compactar(G, dem_old, verbose=False)
@@ -177,7 +177,7 @@ def calcular(G, limite, pois, verbose=True, fusion_m=80.0):
     dem, st = calcular_demanda_poblacion(G, limite, pois=pois, verbose=verbose)
     red = st['red']
     cf, dc, mapa = compactar_esquinas(G, dem, st['mapa_punto'], umbral_lateral_m=fusion_m, verbose=verbose)
-    # Reparto equitativo (propuesta del profesor): mismas esquinas y mismas paradas.
+    # Reparto equitativo: mismas esquinas y mismas paradas.
     dem_eq, st_eq = calcular_demanda_poblacion(G, limite, pois=pois, reparto='equitativo', verbose=False)
     for n, kg in dem.items():
         G.nodes[n]['demanda_kg'] = kg                # deja en el grafo la del modelo
@@ -719,7 +719,7 @@ def pagina(r):
          ('clientes', 'esquinas con basura − esquinas que se unen a otra',
           f'{_n(r["n_esquinas"])} − {_n(r["n_fusiones"])} = <b>{_n(r["n_finales"])}</b>', '')],
         [('', 'Puntos de OSM en la zona urbana', _n(r['n_puntos']), 'osm'),
-         ('', 'Clientes de la compactación del 26 de octubre', _n(r['n_clientes_old']), '')],
+         ('', 'Clientes de la compactación por puntos (modelo anterior)', _n(r['n_clientes_old']), '')],
         ref)
 
     # --- Reparto equitativo -------------------------------------------------------------
@@ -846,7 +846,7 @@ def pagina(r):
       <figcaption>La EMAC recolecta {P.RECOLECCION_EMAC_T_DIA:.0f} t/día en todo el cantón {ref('emac_serv')}. Restando la parte rural ({_n(P.POBLACION_CANTON_2022 * P.PROPORCION_RURAL)} hab × {P.GPC_RURAL_KG} kg {ref('fiallo')}) quedan {_n(st['recoleccion_emac_urbana_estimada_kg'] / 1000, 1)} t urbanas. La barra roja es lo que no recogen las rutas domiciliarias o que OSM no registra.</figcaption>
     </figure>
     <p>Grandes generadores registrados en OSM y excluidos: {excl_txt}.</p>
-    <p>Modelo del 26 de octubre: {_n(old_tot, 1)} t/día. Diferencia: {_n(old_gg, 1)} t de mercados, universidades y centros educativos, hoy excluidos, y {_n(old_tot - tot - old_gg, 1)} t por el cambio de tasas de los demás locales.</p>
+    <p>Modelo anterior (puntos de OSM y tasas heredadas): {_n(old_tot, 1)} t/día. Diferencia: {_n(old_gg, 1)} t de mercados, universidades y centros educativos, hoy excluidos, y {_n(old_tot - tot - old_gg, 1)} t por el cambio de tasas de los demás locales.</p>
   </details>
 </section>
 
@@ -952,7 +952,7 @@ def pagina(r):
 <section class="panel" id="p-fuentes" role="tabpanel" aria-labelledby="t-fuentes" hidden>
   <h2>Fuentes</h2>
   <ol class="fuentes">{fuentes}</ol>
-  <p class="nota">Generada por <code>src/presentacion.py</code>. Capas en GeoJSON en la carpeta <code>capas/</code>. Metodología: <code>docs/18_demanda_esquinas.md</code>.</p>
+  <p class="nota">Generada por <code>src/presentacion.py</code>. Capas en GeoJSON en la carpeta <code>capas/</code>. Metodología: <code>docs/02_demanda.md</code>.</p>
 </section>
 """
     return PLANTILLA.replace("__CUERPO__", cuerpo).replace("__DATOS__", datos_js)
@@ -1411,10 +1411,10 @@ const CAPAS = [
     n: D.esquinas.filter(e => { const f = D.finales[e[6]]; return f[0] !== e[0] || f[1] !== e[1]; }).length,
     crear: () => { const g = L.layerGroup(); D.esquinas.forEach(e => { const f = D.finales[e[6]];
       if (f[0] !== e[0] || f[1] !== e[1]) L.polyline([ll(e[0], e[1]), ll(f[0], f[1])], { renderer: lienzo, color: C.excl, weight: 3 }).addTo(g); }); return g; } },
-  { grupo: 'Compactación', id: 'anteriores', nombre: 'Clientes de la compactación del 26 oct', sw: 'anillo', color: C.tinta,
+  { grupo: 'Compactación', id: 'anteriores', nombre: 'Clientes de la compactación por puntos', sw: 'anillo', color: C.tinta,
     n: D.anteriores.length,
     crear: () => { const g = L.layerGroup(); D.anteriores.forEach(a => L.circleMarker(ll(a[0], a[1]), { renderer: lienzo,
-      radius: radio(a[2], 0.4), color: C.tinta, weight: 1, fill: false }).bindTooltip(`26 oct: ${fmt(a[2], 1)} kg/día`).addTo(g)); return g; } },
+      radius: radio(a[2], 0.4), color: C.tinta, weight: 1, fill: false }).bindTooltip(`Compactación por puntos: ${fmt(a[2], 1)} kg/día`).addTo(g)); return g; } },
   { grupo: 'Compactación', id: 'especiales', nombre: 'Garaje, relleno y tránsito', color: C.excl, on: true, n: D.otros.length,
     crear: () => { const g = L.layerGroup(); D.otros.forEach(o => { const c = D.clases[o[2]];
       L.circleMarker(ll(o[0], o[1]), { renderer: lienzo, radius: c === 'transito' ? 2.5 : 8, stroke: c !== 'transito',
@@ -1626,8 +1626,34 @@ def servir(carpeta, archivo="presentacion_demanda.html", puerto=8000):
     import functools
     import http.server
     import webbrowser
+    import socket
+
+    class Servidor(http.server.ThreadingHTTPServer):
+        # En Windows, SO_REUSEADDR deja que dos servidores tomen el mismo puerto y el
+        # navegador termina en el viejo (404). Se pide el puerto en exclusiva.
+        allow_reuse_address = False
+
+        def server_bind(self):
+            if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            super().server_bind()
+
+    if not os.path.exists(os.path.join(carpeta, archivo)):
+        print(f"\n  [ERROR] No existe {os.path.join(carpeta, archivo)}: genere la página primero.")
+        return
     manejador = functools.partial(http.server.SimpleHTTPRequestHandler, directory=carpeta)
-    with http.server.ThreadingHTTPServer(("127.0.0.1", puerto), manejador) as srv:
+    srv = None
+    for p in range(puerto, puerto + 20):
+        try:
+            srv = Servidor(("127.0.0.1", p), manejador)
+            break
+        except OSError:
+            print(f"  El puerto {p} está ocupado (¿otra página abierta?); se prueba el {p + 1}.")
+    if srv is None:
+        print("  [ERROR] No hay puertos libres; cierre los otros servidores con Ctrl+C.")
+        return
+    puerto = p
+    with srv:
         url = f"http://127.0.0.1:{puerto}/{archivo}"
         print(f"\n  Abriendo {url}  (Ctrl+C para cerrar el servidor)")
         webbrowser.open(url)

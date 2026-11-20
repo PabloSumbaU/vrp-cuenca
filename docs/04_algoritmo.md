@@ -1,0 +1,368 @@
+# Algoritmo genético
+
+Este documento explica cómo `main.py` busca las rutas: la matriz de distancias,
+qué es un cromosoma, cómo se arma la población inicial, la reparación, el corte en
+camiones (*split*), los operadores y el bucle evolutivo. La función de aptitud y
+sus parámetros de costo están en [05_costos.md](05_costos.md).
+
+## 1. El problema
+
+Hay miles de clientes (paradas con basura), un **garaje** del que salen los
+camiones y un **relleno** donde descargan. Hay que decidir **qué camión visita qué
+clientes y en qué orden**. Es demasiado grande para resolverlo de forma exacta, así
+que se usa un algoritmo genético: encuentra soluciones buenas, aunque no
+necesariamente la óptima.
+
+Parámetros operativos (`src/config.py`):
+
+| Parámetro | Valor | Qué es |
+|---|---|---|
+| `MAX_CAPACITY` | 12 t | Carga máxima de un camión por viaje |
+| `MAX_SHIFT_TIME` | 8 h | Jornada máxima, incluido el viaje final al relleno y el regreso al garaje |
+| `MAX_TRUCKS` | 28 | Flota disponible. Cada "camión" de la evaluación es una jornada |
+| `SPEED_EMPTY_TO_ZONE` | 50 km/h | Desde el garaje o el relleno hasta el primer cliente del viaje |
+| `SPEED_COLLECTING` | 10 km/h | Entre clientes a ≤ `COLLECTING_THRESHOLD_KM` (0.25 km) |
+| `SPEED_FULL_TO_LANDFILL` | 40 km/h | Entre clientes más alejados, y del último cliente al relleno |
+| `SPEED_RETURN_EMPTY` | 50 km/h | Del relleno al garaje |
+| `STOP_TIME_SEC` + `SERVICE_SEC_PER_KG` | 10 s + 0.122 s/kg | Tiempo de servicio de cada parada |
+
+Las velocidades, el tiempo de parada y la capacidad son valores heredados que
+falta confirmar ([08_pendientes.md](08_pendientes.md)).
+
+## 2. Distancias y caminos (`src/vrp_problem.py`)
+
+`VRPSystem(G, clientes, demandas_kg, garaje, relleno)` hace lo siguiente:
+
+1. Guarda la demanda de cada cliente en toneladas, en los atributos `demanda` y
+   `demand` del nodo.
+2. Verifica que haya camino entre el garaje y el relleno. Si no lo hay, se detiene.
+3. Arma la matriz de adyacencia dispersa de scipy. Si dos aristas unen los mismos
+   nodos en el mismo sentido, se queda con **la más corta**: `csr_matrix` sumaría
+   sus longitudes. En el grafo común hay 66 casos.
+4. Ejecuta **Dijkstra (scipy) desde cada punto de interés** (clientes, garaje y
+   relleno) hacia todos los nodos del grafo. Guarda las distancias y la matriz de
+   predecesores.
+
+Todo el resto del programa usa dos consultas:
+
+- `get_dist_km(u, v)`: distancia en km por la red. `u` debe ser un punto de
+  interés; si no lo es, o si no hay camino, devuelve `inf`.
+- `get_path(u, v)`: la lista de nodos del camino, reconstruida hacia atrás con los
+  predecesores en Python.
+
+Con 4,255 clientes, las distancias ocupan unos 4,257 × 10,652 valores de 8 bytes
+(~360 MB), y los predecesores, la mitad.
+
+## 3. Representación
+
+| Término | En este código |
+|---|---|
+| **Cromosoma / individuo** | Una lista con **todos los clientes en un orden**. No dice qué camión atiende a cada uno |
+| **Decodificar** | Cortar esa lista en jornadas de camión, con sus descargas en el relleno (sección 6) |
+| **Ruta** | Lista de clientes de un camión, con el nodo del relleno intercalado en cada descarga intermedia. El viaje final al relleno y el regreso al garaje no se escriben |
+| **Aptitud** | Costo de la solución, a minimizar (USD por defecto) |
+| **Deadheading** | Pasar por delante de un cliente todavía no visitado sin recogerlo |
+
+## 4. Población inicial (`main.py`)
+
+| Individuos | Cómo se generan | Parámetros |
+|---|---|---|
+| 5 | **Clarke & Wright** (`clarke_wright_numba.generate_cw_chromosome_numba`). Uno es determinista y 4 ignoran al azar el 15 % de los ahorros | `CW_INDIVIDUALS`, `CW_RANDOMNESS` |
+| 40 % de la población | **Vecino más cercano** (`create_nearest_neighbor_individual`): desde el garaje, ir a un cliente elegido al azar entre el 20 % más cercano de los no visitados | `NN_FRACTION`, `NN_RANDOMNESS` |
+| El resto | **Aleatorios** (`create_individual`) | — |
+
+### Clarke & Wright
+
+**Algoritmo:**
+- Empieza con una ruta por cliente y une rutas en el orden en que más distancia se
+  ahorra, sin superar la capacidad.
+- El ahorro de unir *i* con *j* es
+  *d*(garaje, *i*) + *d*(*j*, garaje) − *d*(*i*, *j*).
+- Como el grafo es dirigido, se calculan los dos órdenes de cada par y se conserva
+  el de mayor ahorro.
+
+**Versión compilada** (`clarke_wright_numba.py`), la que usa `main.py`:
+- Calcula los ahorros con un kernel numba paralelo y une rutas con listas enlazadas.
+- Con `randomness=0`, da el **mismo cromosoma** que la versión en Python
+  (`clarke_wright.py`); lo comprueba `tests/test_cw_numba.py`.
+- Con `randomness > 0`, la secuencia aleatoria es otra, aunque igual de
+  reproducible con `--seed`.
+- **Tiempo:** 4.7 s con 4,799 clientes, frente a unos 5 min estimados para la
+  versión en Python.
+- **Memoria:** el pico es de ~0.7–1 GB (estimado).
+- **Acoplamiento:** `_distance_arrays()` lee atributos internos de `VRPSystem`
+  (`_dist_matrix`, `_interest_pos`, `_node_to_idx`).
+
+## 5. Reparación (`repair_chromosome`)
+
+**Idea:** si el camino hacia el siguiente cliente pasa por la puerta de clientes que
+todavía no se visitaron, el camión los recoge al pasar.
+
+**Ejemplo:** en el cromosoma `[A, D, B, C]`, si el camino de A a D pasa por B, la
+reparación lo convierte en `[A, B, D, C]`.
+
+La reparación simula los camiones, **cada uno con su propio reloj y su propia
+carga**. Para cada cliente pendiente:
+
+1. **Decide de dónde sale el camión**, con las reglas de la decodificación heredada:
+   - desde el último cliente, si el nuevo cabe en carga y jornada;
+   - desde el relleno, si falta capacidad pero hay tiempo para descargar y volver;
+   - si no, desde el garaje, con un camión nuevo (reloj y carga en 0).
+2. **Recorre el camino** desde ese punto y agrega los clientes pendientes que caben
+   en la carga y en la jornada **de ese camión**.
+3. **Atiende al cliente.**
+
+Sobre el modelo:
+- La reparación es lo que modela que el camión **recoge al pasar**. Por eso el
+  deadheading no se penaliza en la aptitud en costo.
+- Sus cortes internos no son los definitivos, porque los decide el split después.
+  Funciona como una heurística de mejora.
+- Se puede apagar con `--reparar no`, pero el costo final sube 50–60 % (sección 9).
+- **Es idempotente:** reparar dos veces da lo mismo (13 de 13 muestras).
+
+`repair_chromosome_heredado` es la reparación del código heredado, sin cambios. Se
+conserva solo para las pruebas. Usa un único reloj para todo el cromosoma que
+nunca se reinicia al cambiar de camión, así que solo reparaba el primer ~11 % del
+cromosoma.
+
+## 6. Decodificación: cortar el cromosoma en camiones
+
+La elige `CONFIG['DECODIFICACION']` (`--decodificacion`).
+
+### 6.1 Split (por defecto, `src/split.py`)
+
+Es la representación "tour gigante + *split*" de Prins (2004), adaptada a camiones
+que hacen varios viajes al relleno en una jornada.
+
+**Modelo.** Una jornada es un tramo consecutivo de la permutación, π[i..j−1]:
+
+```
+garaje → π[i] → … → (relleno → …)* → π[j−1] → relleno → garaje
+```
+
+- **Descargas:** dentro de la jornada, el camión va al relleno cuando el siguiente
+  cliente no cabe en la carga.
+- **Costo:** `w_km × km + w_camión`. Con la aptitud en costo, los pesos son
+  0.963 USD/km y 179.03 USD por camión; con la heredada, 1 por km y 2,000 por
+  camión (`pesos_aptitud`).
+- **Factibilidad:** la jornada es factible si el tiempo total (traslados con las
+  velocidades por umbral, servicio, descargas, viaje final al relleno y regreso al
+  garaje) no supera `MAX_SHIFT_TIME`.
+
+**Programación dinámica** (`_split_kernel`, compilada con numba):
+
+```
+función Split(π):                         ▷ π: permutación de los n clientes
+    V[0] ← 0;  V[1..n] ← ∞
+    para i ← 0 hasta n−1, si V[i] < ∞:
+        km ← d(g, π[i]);  T ← d(g, π[i]) / v_vacío + s(π[i]);  L ← q(π[i]);  j ← i
+        repetir:
+            si T + d(r, g)/v_regreso > H: salir                ▷ ninguna jornada más larga cabe
+            si T + d(π[j], r)/v_lleno + d(r, g)/v_regreso ≤ H:  ▷ cerrar tras π[j]
+                c ← V[i] + w_km · (km + d(π[j], r) + d(r, g)) + w_camión
+                si c < V[j+1]: V[j+1] ← c;  P[j+1] ← i
+            si j = n−1: salir
+            k ← π[j+1]
+            si L + q(k) ≤ Q:                                 ▷ sigue en el mismo viaje
+                km ← km + d(π[j], k);  T ← T + t(π[j], k) + s(k);  L ← L + q(k)
+            si no:                                           ▷ descarga y vuelve
+                km ← km + d(π[j], r) + d(r, k)
+                T ← T + d(π[j], r)/v_lleno + d(r, k)/v_vacío + s(k);  L ← q(k)
+            j ← j + 1
+    reconstruir las jornadas desde n siguiendo P; dentro de cada una, descargar
+    antes de cada cliente que no cabe en la carga
+```
+
+`t(u, v)` usa la velocidad de recolección si *d*(*u*, *v*) ≤ 0.25 km, y la de
+traslado si no.
+
+**Propiedades:**
+- **Complejidad:** O(n × L), con L el número de clientes que caben en una jornada.
+  Tarda 3–4 ms por cromosoma con 3,219 clientes, frente a 24–26 ms de la
+  decodificación heredada.
+- **Nunca es peor que la decodificación heredada:** el corte heredado es una de las
+  particiones que considera (comprobado).
+- **Es el óptimo exacto de su modelo:** coincide con la fuerza bruta en instancias
+  pequeñas.
+- **No optimiza el lugar de las descargas** dentro de la jornada; descarga al
+  llenarse. Optimizarlo exige una programación dinámica anidada de unos 2 × 10⁸
+  operaciones por evaluación a escala real.
+  - Con fuerza bruta en instancias pequeñas, la pérdida es de 0.01 % en promedio
+    (0.20 % como máximo), pero esas instancias tienen pocas descargas.
+  - Una alternativa en dos niveles (primero los viajes, después las jornadas) dio
+    más camiones y mayor costo, y se descartó.
+- **No limita la flota:** el límite de 28 camiones se aplica como penalización en la
+  aptitud.
+- **Memoria:** `preparar(vrp)` calcula una vez la matriz (n + 2)² de distancias entre
+  puntos de interés y la guarda en `vrp._split_datos` (~145 MB con 4,255
+  clientes).
+
+**Eventos de deadheading.** El split no recorre caminos: contarlos exige `get_path`,
+que es lo más caro. Por eso solo se cuentan cuando la aptitud los usa (modo
+heredado, o `PENALTY_DEADHEADING_USD > 0`). `main.py` los cuenta para la mejor
+solución al reportarla (`split.contar_eventos`), sobre el camino realmente
+recorrido.
+
+### 6.2 Decodificación heredada (`--decodificacion heredada`)
+
+Está en `evaluate_chromosome`. Recorre la permutación llenando el camión mientras
+quepa. Para cada cliente:
+
+1. Cuenta como **evento de deadheading** cada cliente no visitado que está en el
+   camino desde el nodo actual.
+2. **Si cabe** (en carga y en jornada, contando el viaje al relleno y el regreso al
+   garaje), lo agrega.
+3. **Si solo falta capacidad** (el cliente no supera por sí solo la capacidad y hay
+   tiempo), el camión va al relleno, descarga y vuelve por él.
+4. **Si no**, el camión va al relleno, **vuelve al garaje** y sale un camión nuevo.
+
+Al final, el último camión va al relleno y vuelve al garaje. Los km de la aptitud
+coinciden exactamente con el recorrido calculado ruta por ruta.
+
+## 7. Aptitud
+
+Con cualquiera de las dos decodificaciones, la aptitud se calcula con
+`costos.aptitud(km, camiones, eventos)`, según `CONFIG['APTITUD']`:
+
+```
+costo (por defecto) = 0.963 USD/km × km + 179.03 USD × camiones + 10⁷ × máx(0, camiones − 28)
+heredada            = km + 5,000 × eventos + 2,000 × (camiones − 1) + 10⁷ × máx(0, camiones − 28)
+```
+
+`evaluate_chromosome(..., con_desglose=True)` devuelve además
+`{'km', 'eventos', 'camiones'}`. El detalle de los parámetros y sus fuentes está en
+[05_costos.md](05_costos.md).
+
+## 8. Bucle evolutivo (`main.py`)
+
+En cada generación:
+
+1. **Reparar** cada individuo (si `REPARAR`), **decodificarlo y evaluarlo**. Se
+   guarda la mejor solución vista, con sus km, eventos y camiones.
+2. **Ordenar** la población por aptitud.
+3. **Élite:** los `n_elite` mejores pasan sin cambios.
+4. **Rellenar** con hijos:
+   - se eligen dos padres al azar entre los `n_padres` mejores;
+   - se cruzan (`greedy_subtour_crossover`);
+   - con probabilidad `MUTATION_PROBABILITY`, se aplica una de las dos mutaciones
+     (50 % cada una).
+5. Guardar en `historial` la mejor aptitud, los camiones y los km de la generación.
+6. Cada `CHECKPOINT_EVERY = 50` generaciones y al final, escribir la mejor solución
+   en `resultados/`. Se escribe en un archivo temporal y después se renombra, para
+   que una interrupción no lo deje a medias.
+7. Cada 10 generaciones, imprimir el progreso.
+
+Parámetros:
+- `n_elite = round(ELITE_FRACTION × población)`, con `ELITE_FRACTION` = 1/6.
+- `n_padres = round(PARENT_POOL_FRACTION × población)`, con `PARENT_POOL_FRACTION`
+  = 1/2.
+- Con población 60 dan 10 y 30, los valores fijos del código heredado. Con
+  población 20 dan 3 y 10.
+- `MUTATION_PROBABILITY` = 1.0: se muta a todos los hijos, como en el código
+  heredado. Ajustarla es parte de la calibración pendiente.
+- `--seed` fija `random` y `numpy` para todo el programa.
+
+### Operadores
+
+- **Cruce** (`greedy_subtour_crossover`):
+  - elige un cliente al azar del padre 1 como centro;
+  - toma sus `CROSSOVER_K_NEIGHBORS = 30` clientes más cercanos, midiendo ida más
+    vuelta;
+  - copia esos clientes del padre 1, en sus mismas posiciones;
+  - rellena los huecos con el resto de los clientes, en el orden del padre 2.
+
+  La idea es heredar un barrio bien ordenado de un padre y el orden general del
+  otro.
+- **`mutate`:** intercambia un cliente al azar con otro, elegido al azar entre los
+  15 clientes más cercanos a él por la red.
+- **`smart_inversion_mutation`:**
+  - elige un tramo del cromosoma y lo invierte solo si eso acorta la distancia del
+    tramo (un paso de 2-opt);
+  - recalcula las distancias en sentido inverso, porque las calles tienen sentido;
+  - mide en km, no en la aptitud;
+  - usa el garaje como vecino del inicio del cromosoma y el relleno como vecino del
+    final.
+
+El cruce y `mutate` ordenan, en cada llamada, las distancias a todos los clientes
+para usar solo 30 o 15.
+
+## 9. Evidencia de las decisiones de diseño
+
+Corridas cortas (población 12–20, 30–50 generaciones), hechas con un diésel de
+3.113 USD/gal (0.974 USD/km). Indican tendencias, no magnitudes definitivas.
+
+**Aptitud en costo frente a la heredada.**
+
+*Grafo sintético* (`tests/comparar_aptitud_sintetico.py`, 3,219 clientes, 3
+semillas, misma población inicial):
+- La solución final es **32–38 % más barata**, con 39–46 % menos km y 4–5 camiones
+  menos.
+- Con la aptitud heredada, el costo real sube o se estanca mientras la aptitud
+  "mejora".
+
+*Grafo común* (demanda por puntos con tasas heredadas, 4,511 clientes, 318 t,
+decodificación heredada en ambas corridas):
+
+| Aptitud | Camiones | Viajes | Km | CO2 (t) | Costo (USD) |
+|---|---|---|---|---|---|
+| heredada | 26 | 38 | 6,411.1 | 14.5 | 10,898 |
+| **costo** | **17** | **30** | **3,320.8** | **7.5** | **6,278** |
+
+- Con la aptitud heredada, 17 de 26 camiones hacían un solo viaje con 5.9 t en
+  promedio: agregaba camiones casi vacíos para evitar eventos de deadheading.
+
+**Split frente a la decodificación heredada.**
+- *Grafo sintético* (`tests/comparar_split_sintetico.py`): costo final **4–8 %
+  menor**, 9–12 % menos km y un tercio menos de tiempo por generación.
+- *Grafo común* (misma instancia de 4,511 clientes): −0.24 % de costo a igual
+  número de generaciones; el efecto es pequeño. Una explicación plausible, no
+  medida: casi todos los viajes salen llenos y la jornada se agota, así que cortar
+  en otro lugar ahorra poco.
+
+**La reparación sigue haciendo falta.** Sin ella (split sin reparación), el costo
+casi no baja durante la corrida (−0.2 % a −0.6 % en 40 generaciones) y termina
+**50–60 % más caro**. El split decide los cortes pero no reordena, y el cruce y las
+mutaciones no logran ordenar a los clientes por sí solos.
+
+**El algoritmo genético mejora poco la solución inicial.**
+- En el grafo común, la mejor solución bajó solo 0.9 % en 50 generaciones; en la
+  práctica es la población inicial, reparada y cortada.
+- Persiste un problema de orden: los camiones de un solo viaje recorren ~175 km en
+  ese viaje, frente a ~80 km por viaje de los demás. Son los clientes dispersos del
+  final del cromosoma.
+- Es la principal línea de mejora ([08_pendientes.md](08_pendientes.md)).
+
+**Rendimiento** (grafo común, 4,511 clientes, población 20):
+- ~7.2 s por generación.
+- La población inicial tarda ~12.5 min, casi todo en vecino más cercano.
+- Una corrida de población 60 y 2,500 generaciones llevaría muchas horas.
+
+## 10. Identificadores en los comentarios del código
+
+Los comentarios del código citan los defectos del código heredado con estos
+identificadores:
+
+| Id | Qué designa | Dónde se resolvió |
+|---|---|---|
+| H1 | La reparación usaba un único reloj para todo el cromosoma | `repair_chromosome` (sección 5) |
+| H2 | Reparto de demanda con meta arbitraria, concentración en mercados y demanda negativa | `demanda.py` ([02_demanda.md](02_demanda.md)) |
+| H3 | Solo el último camión sumaba el regreso al garaje; la flota no tenía límite | `evaluate_chromosome`, `costos.aptitud` |
+| H4 | La aptitud no medía el costo real | `costos.py` ([05_costos.md](05_costos.md)) |
+| H5 | Las rutas de Clarke & Wright se volvían a cortar con otro criterio | `split.py` |
+| H6 | Parámetros escritos en el código; élite y padres fijos; probabilidad de mutación sin efecto | `config.py`, `main.py` |
+| H7 | Distancias en diccionarios de Python (decenas de GB) | `vrp_problem.py` (scipy) |
+| H8 | Fallos silenciosos (p. ej., garaje y relleno sin conexión) | `vrp_problem.py` |
+| H10 | Compactación con dos Dijkstra completos por par | `compactacion.py` |
+| H12 | Simulación del camión repetida en varias funciones | Pendiente ([08_pendientes.md](08_pendientes.md)) |
+| H13 | Salida no UTF-8, sin puntos de control, varias semillas | `main.py` |
+| H14 | Configuración interactiva por consola | Argumentos de línea de comandos |
+| D.5 | La partición óptima del cromosoma (no es un defecto, sino una mejora) | `split.py` |
+
+## Fuentes
+
+- C. Prins, "A simple and effective evolutionary algorithm for the vehicle routing
+  problem", *Computers & Operations Research*, 31(12), 1985–2002, 2004.
+- B. Golden y R. Wong, "Capacitated arc routing problems", *Networks*, 11(3),
+  305–315, 1981. La recolección por calles completas es formalmente un problema de
+  ruteo por arcos (CARP). El modelo por nodos con recolección al pasar es una
+  aproximación.

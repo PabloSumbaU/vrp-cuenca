@@ -16,9 +16,9 @@ CONFIG = {
     'POIS_PATH': "data/pois_osm.geojson",
 
     # --- Capacidad, jornada y flota ---
-    'MAX_CAPACITY': 12.0,          # toneladas por camión (heredado; ver docs/14: 7.6-11.5 t estimado)
+    'MAX_CAPACITY': 12.0,          # toneladas por camión (heredado; estimado 7.6-11.5 t, docs/08_pendientes.md)
     'MAX_SHIFT_TIME': 8.0,         # horas de turno
-    'MAX_TRUCKS': 28,              # flota disponible (dato del docente; la EMAC tiene 28 de carga posterior)
+    'MAX_TRUCKS': 28,              # flota disponible (la EMAC tiene 28 recolectores de carga posterior)
 
     # --- Velocidades (km/h) ---
     'SPEED_EMPTY_TO_ZONE': 50.0,
@@ -34,14 +34,14 @@ CONFIG = {
     'COLLECTING_THRESHOLD_KM': 0.25,
 
     # --- Aptitud ---
-    # 'costo' (por defecto, fase 2, docs/16_aptitud_costo.md): USD de la operación
+    # 'costo' (por defecto, docs/05_costos.md): USD de la operación
     #     = (combustible + mantenimiento) por km + tripulación por camión usado.
     # 'heredada': km + PENALTY_DEADHEADING x eventos + PENALTY_TRUCK x (camiones - 1),
     #     para comparar con el programa anterior.
     # En ambos modos, cada camión sobre MAX_TRUCKS suma PENALTY_FLEET_EXCESS.
     'APTITUD': 'costo',
 
-    # Cómo se corta el cromosoma en camiones (fase 2, D.5, docs/17_split.md):
+    # Cómo se corta el cromosoma en camiones (docs/04_algoritmo.md, sección 6):
     # 'split': partición óptima por programación dinámica (viajes y jornadas).
     # 'heredada': llenar el camión mientras quepa (programa anterior).
     'DECODIFICACION': 'split',
@@ -62,9 +62,10 @@ CONFIG = {
     # Rendimiento heredado (= 2.8 mi/gal). Referencias medidas en recolectores de
     # EE. UU.: 1.9-2.4 mi/gal (3.1-3.9 km/gal); por confirmar con la EMAC.
     'KM_PER_GALLON': 4.5,
-    # Diésel Premium automotor, precio de la ARCH del 12 oct al 11 nov de 2026
-    # (El Comercio, 2026). Antes: 2.99 (heredado).
-    'FUEL_PRICE_PER_GALLON': 3.113,
+    # Diésel, precio vigente del 12 de noviembre al 11 de diciembre de 2026
+    # (Decreto 531; El Universo, 2026). Cambia cada mes: revisarlo antes de cada
+    # corrida que se vaya a presentar. Heredado: 2.99.
+    'FUEL_PRICE_PER_GALLON': 3.063,
     # EPA, "Emission Factors for Greenhouse Gas Inventories" (2022), Tabla 2:
     # diésel, 10.21 kg CO2 por galón.
     'CO2_KG_PER_GALLON': 10.21,
@@ -83,7 +84,7 @@ CONFIG = {
     'GENERATIONS': 50,
     # Probabilidad de mutar a cada hijo. El código heredado declaraba 0.25 pero
     # no la usaba: mutaba siempre (equivale a 1.0). Se deja 1.0 para conservar el
-    # comportamiento y poder comparar con el programa anterior; ajustarla es fase 2.
+    # comportamiento y poder comparar con el programa anterior; falta calibrarla.
     'MUTATION_PROBABILITY': 1.0,
     # Fracciones de la población. Con población 60 reproducen los valores fijos
     # del código heredado (élite 10, padres entre los 30 mejores).
@@ -95,10 +96,6 @@ CONFIG = {
     'NN_RANDOMNESS': 0.2,
     'CROSSOVER_K_NEIGHBORS': 30,
     'CHECKPOINT_EVERY': 50,            # generaciones entre guardados de la mejor solución
-
-    # --- Nodos especiales (se completan automáticamente en vrp_problem.py) ---
-    'GARAGE_NODE': None,
-    'LANDFILL_NODE': None,
 
     # --- Personal (costo de tripulación por camión usado) ---
     'NUM_COLLECTORS_PER_TRUCK': 3,
@@ -117,7 +114,7 @@ CONFIG = {
     # --- Meta de basura del reparto heredado ---
     # Solo la usa `main.py --demanda heredada` (pipeline_demanda.py), para comparar
     # con el programa anterior. Por defecto la demanda se calcula por población
-    # (src/demanda.py, docs/13_demanda_poblacion.md: 318.4 t/día).
+    # (src/demanda.py, docs/02_demanda.md).
     'MAX_BASURA_SUBGRAFO': 60.0,   # toneladas/día, valor heredado
 }
 

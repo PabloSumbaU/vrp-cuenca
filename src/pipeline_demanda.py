@@ -66,7 +66,7 @@ def _clasificar_poi(row):
     if amenity in ['school', 'college']:
         return 'escuela', None
     if amenity == 'marketplace':
-        # NOTA (pendiente de decisión del equipo, ver docs/03_demanda.md):
+        # NOTA (comportamiento heredado, docs/02_demanda.md, sección 9):
         # todo marketplace se clasifica como mercado_grande. 'mercado_pequeno'
         # existe en PESOS_RESIDUO pero nunca se asigna -- igual que en el original.
         return 'mercado_grande', None
@@ -81,7 +81,7 @@ def _clasificar_poi(row):
 
 def calcular_demanda(grafo_zona_path, polygon_path, total_basura_ton, seed=40):
     """
-    Carga el grafo de zona (salida del paso 1), descarga POIs dentro del polígono real
+    Carga el grafo de zona (generado por recorte.py), descarga POIs dentro del polígono real
     de la zona urbana, y calcula la demanda (kg/día) de cada nodo-cliente.
 
     Retorna (G, dict_demandas, stats) -- el grafo con 'demanda_kg' agregado a cada
@@ -92,7 +92,7 @@ def calcular_demanda(grafo_zona_path, polygon_path, total_basura_ton, seed=40):
     print(f"Cargando grafo de zona: {grafo_zona_path}")
     G = ox.load_graphml(grafo_zona_path)
     if str(G.graph.get("crs", "")).upper() != "EPSG:4326":
-        print("  Grafo no estaba en WGS84 -- reproyectando (ver docs/03_demanda.md)...")
+        print("  Grafo no estaba en WGS84 -- reproyectando...")
         G = ox.project_graph(G, to_crs="epsg:4326")
 
     nodos_clientes = [n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'cliente']
@@ -123,7 +123,7 @@ def calcular_demanda(grafo_zona_path, polygon_path, total_basura_ton, seed=40):
         # Centroide calculado en CRS proyectado (metros), no directo en WGS84 (grados) --
         # geopandas avisa que el centroide en grados puede quedar desplazado. Se reproyecta
         # a UTM 17S para el cálculo y se vuelve a WGS84 para buscar el nodo más cercano
-        # (el grafo de zona está en WGS84, ver paso 1).
+        # (el grafo de zona está en WGS84, ver recorte.py).
         pois['centroid'] = pois.geometry.to_crs('epsg:32717').centroid.to_crs('epsg:4326')
 
         # --- CORRECCIÓN 2: nearest_nodes vectorizado (una sola llamada) ---

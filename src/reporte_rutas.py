@@ -223,9 +223,6 @@ def _e(s):
 # Fuentes
 # ---------------------------------------------------------------------------
 FUENTES = [
-    ("arch", "El Comercio (2026). Precio de los combustibles baja en Ecuador desde el 12 de octubre de "
-             "2026: diésel Premium automotor, 3.113 USD/gal (precios de la ARCH, 12 oct al 11 nov).",
-     "https://www.elcomercio.com/actualidad/negocios/precio-combustibles-baja-ecuador-desde-octubre/"),
     ("dec531", "El Universo (2026). Decreto 531: el diésel cuesta 3.063 USD/gal del 12 de noviembre al "
                "11 de diciembre de 2026.",
      "https://www.eluniverso.com/economia/industrias/precios-combustibles-ecuador-noviembre-2026-presidente-daniel-noboa-nota/"),
@@ -240,10 +237,10 @@ FUENTES = [
     ("trabajo", "Código del Trabajo del Ecuador e IESS: aporte patronal (11.15 % IESS + 0.5 % IECE + "
                 "0.5 % SECAP), fondos de reserva, décimo tercero, décimo cuarto y vacaciones.", None),
     ("sbu", "Salario básico unificado 2026: 482 USD (Ministerio del Trabajo; El Universo, 2025).", None),
-    ("heredado", "Programa del grupo anterior: velocidades, tiempos de parada, rendimiento, salarios, "
-                 "tripulación y parámetros del algoritmo genético. Revisado en el informe del 19 de "
-                 "octubre de 2026 (informes/informe_19oct.tex, tabla de parámetros).", None),
-    ("docente", "Datos del docente: flota de 28 recolectores de carga posterior de la EMAC.", None),
+    ("heredado", "Programa heredado: velocidades, tiempos de parada, rendimiento, salarios, "
+                 "tripulación y parámetros del algoritmo genético.", None),
+    ("flota", "EMAC EP. Servicio de recolección: flota de 28 recolectores de carga posterior.",
+     "https://emac.gob.ec/"),
     ("prins", "Prins, C. (2004). A simple and effective evolutionary algorithm for the vehicle routing "
               "problem. Computers & Operations Research, 31(12), 1985-2002.",
      "https://doi.org/10.1016/S0305-0548(03)00158-8"),
@@ -265,8 +262,8 @@ FUENTES = [
     ("puno", "Municipalidad Provincial de Puno (2013). Estudio de caracterización física de residuos "
              "sólidos en el distrito de Puno. SINIA, MINAM Perú.",
      "https://sinia.minam.gob.pe/sites/default/files/siar-puno/archivos/public/docs/907.pdf"),
-    ("docs", "Documentación del proyecto: docs/16_aptitud_costo.md, docs/17_split.md, "
-             "docs/18_demanda_esquinas.md y docs/GUIA_DEL_CODIGO.md.", None),
+    ("docs", "Documentación del proyecto: docs/02_demanda.md, docs/04_algoritmo.md y "
+             "docs/05_costos.md.", None),
 ]
 _NUM_FUENTE = {k: i + 1 for i, (k, _, _) in enumerate(FUENTES)}
 
@@ -589,8 +586,8 @@ def panel_modelo(D):
 <li>Cada parada se atiende una sola vez y por un solo camión.</li>
 <li>Ningún viaje lleva más de <i>Q</i> = {C['MAX_CAPACITY']:g} t.</li>
 <li>Ninguna jornada dura más de <i>H</i> = {C['MAX_SHIFT_TIME']:g} h, contando el regreso al garaje.</li>
-<li>Se usan como máximo <i>C</i><sub>máx</sub> = {C['MAX_TRUCKS']} camiones {_ref('docente')}.</li>
-<li>Objetivo: el menor costo de la jornada en USD (reunión del 12 de octubre).</li>
+<li>Se usan como máximo <i>C</i><sub>máx</sub> = {C['MAX_TRUCKS']} camiones {_ref('flota')}.</li>
+<li>Objetivo: el menor costo de la jornada en USD.</li>
 </ul>
 <p class="nota">Como el camión recoge las calles por las que pasa, el problema real se parece a un ruteo por arcos {_ref('golden')}. Aquí se modela por nodos: la basura de cada calle se lleva a sus esquinas y las esquinas cercanas se agrupan en paradas.</p>
 </section>
@@ -620,7 +617,7 @@ def panel_modelo(D):
     ('<i>C</i>', 'Camiones usados (jornadas)', str(n), 'simulación'),
     ('<i>c</i><sub>km</sub>', 'Costo por km: diésel y mantenimiento', f"{D['c_km']:.4f} USD/km", 'sección siguiente'),
     ('<i>c</i><sub>cam</sub>', 'Costo de la tripulación de un camión por jornada', f"{_n(D['c_cam'], 2)} USD", 'más abajo'),
-    ('<i>C</i><sub>máx</sub>', 'Flota disponible', str(C['MAX_TRUCKS']), _ref('docente')),
+    ('<i>C</i><sub>máx</sub>', 'Flota disponible', str(C['MAX_TRUCKS']), _ref('flota')),
     ('<i>γ</i>', 'Penalización por cada camión sobre la flota: es tan grande que el algoritmo siempre prefiere soluciones dentro de las 28 unidades', '10<sup>7</sup> USD', 'decisión de modelo'),
 ])}
 <p class="nota">Un camión más cuesta lo mismo que {D['c_cam'] / D['c_km']:.0f} km. Así el algoritmo compara directamente agregar un camión con los km que ahorra.
@@ -635,12 +632,12 @@ def panel_modelo(D):
      f"{C['FUEL_PRICE_PER_GALLON']:.3f} / {C['KM_PER_GALLON']:g} + {C['MAINTENANCE_USD_PER_KM']:.4f} = {c_comb:.4f} + {C['MAINTENANCE_USD_PER_KM']:.4f} = <b>{D['c_km']:.4f} USD/km</b>")}
 </div></div>
 {_tabla_vars([
-    ('<i>p</i>', 'Precio del diésel Premium automotor', f"{C['FUEL_PRICE_PER_GALLON']:.3f} USD/gal", _ref('arch') + ' <span class="conf alta">Alta; cambia cada mes</span>'),
+    ('<i>p</i>', 'Precio del diésel Premium automotor', f"{C['FUEL_PRICE_PER_GALLON']:.3f} USD/gal", _ref('dec531') + ' <span class="conf alta">Alta; cambia cada mes</span>'),
     ('<i>r</i>', 'Rendimiento del camión (2.8 mi/gal)', f"{C['KM_PER_GALLON']:g} km/gal", _ref('heredado') + ' <span class="conf media">Media: en EE. UU. se midió 3.1 a 3.9 km/gal</span> ' + _ref('simpson')),
     ('<i>m</i>', 'Mantenimiento y llantas: (0.404 + 0.050) USD/mi ÷ 1.609 km/mi', f"{C['MAINTENANCE_USD_PER_KM']:.4f} USD/km", _ref('atri') + ' <span class="conf baja">Baja: camiones pesados de EE. UU.</span>'),
     ('<i>p</i> / <i>r</i>', 'Diésel por km', f"{c_comb:.4f} USD/km", ''),
 ])}
-<p class="aviso">Desde el 12 de noviembre el diésel cuesta 3.063 USD/gal {_ref('dec531')}. Antes de las corridas finales hay que actualizar <code>FUEL_PRICE_PER_GALLON</code>: con ese precio, <i>c</i><sub>km</sub> baja a {3.063 / C['KM_PER_GALLON'] + C['MAINTENANCE_USD_PER_KM']:.4f} USD/km.</p>
+<p class="nota">El precio del diésel cambia cada mes: <code>FUEL_PRICE_PER_GALLON</code> se revisa antes de cada corrida que se vaya a presentar.</p>
 </section>
 
 <section id="m-trip">
@@ -696,7 +693,7 @@ def panel_modelo(D):
 <div class="ficha"><div class="ecs">
 {_ec('<i>B</i><sub>A</sub>', 'Σ <i>s</i> × <i>L</i> × <i>k</i><sub>p</sub> + Σ <i>f</i> × <i>t</i><sub>i</sub>', '', 's: ½ o 1 de la calle; L: largo (m); k: kg por metro en la parroquia; f: parte del local que va a esta esquina; t: tasa del local')}
 </div></div>
-<p>Esta corrida: reparto <b>{_e(cor.get('reparto', 'modelo'))}</b>, {kg_tot / 1000:,.2f} t/día en {D['clientes']:,} paradas. El cálculo completo, esquina por esquina, está en la página de la demanda (<code>src\\presentacion.py</code>) y en docs/18.</p>
+<p>Esta corrida: reparto <b>{_e(cor.get('reparto', 'modelo'))}</b>, {kg_tot / 1000:,.2f} t/día en {D['clientes']:,} paradas. El cálculo completo, esquina por esquina, está en la página de la demanda (<code>src\\presentacion.py</code>) y en docs/02_demanda.md.</p>
 </section>
 
 <section id="m-repr">

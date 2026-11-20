@@ -1,18 +1,14 @@
 """
 main.py
 ========
-Orquestador principal. Ensambla los pasos 1-7, ya migrados y probados por separado
-en tests/: accesibilidad -> demanda -> compactación -> VRPSystem -> bucle genético
--> métricas y exportación.
+Programa principal: demanda -> compactación -> VRPSystem -> población inicial ->
+bucle genético -> cobertura, reportes en consola, JSON de la solución y reporte HTML
+(y, con --export, mapas y capas GIS). La verificación de accesibilidad es opcional
+(--check-accesibilidad).
 
-Diferencia respecto al original (hallazgo H14 del informe): la configuración
-interactiva por consola (`input()`) se reemplazó por argumentos de línea de
-comandos, para poder automatizar corridas de prueba sin teclear valores cada vez.
-
-NOTA: no se migró la "solución inicial zonal" (comparación con 5 camiones
-aleatorios por franjas) del original -- es solo una comparación cosmética para el
-reporte, no afecta el resultado optimizado. Se puede agregar después si se necesita
-para la presentación.
+Toda la configuración se pasa por argumentos de línea de comandos (H14: el código
+heredado la pedía por consola). Uso y argumentos: README.md; algoritmo:
+docs/04_algoritmo.md.
 """
 
 import argparse
@@ -59,20 +55,20 @@ def parse_args():
                          help="Verificar accesibilidad de clientes (opcional: recorte.py ya garantiza "
                               "ida y vuelta al conservar solo la componente fuertemente conexa)")
     parser.add_argument("--demanda", choices=["poblacion", "heredada"], default="poblacion",
-                         help="'poblacion': modelo por población (docs/13). 'heredada': reparto "
+                         help="'poblacion': modelo por población (docs/02_demanda.md). 'heredada': reparto "
                               "del programa anterior, con su compactación, para comparar")
     parser.add_argument("--ubicacion", choices=["esquinas", "puntos"], default="esquinas",
                          help="'esquinas': la basura de cada calle se reparte entre sus dos "
-                              "esquinas (docs/18). 'puntos': en los nodos de OSM, con la "
-                              "compactación anterior (docs/13 y 14)")
+                              "esquinas. 'puntos': en los nodos de OSM, con la compactación "
+                              "por puntos (docs/02_demanda.md, docs/03_compactacion.md)")
     parser.add_argument("--no-domiciliaria", choices=["fuentes", "heredada"], default="fuentes",
                          help="'fuentes': sin grandes generadores (servicio aparte de la EMAC) y "
-                              "tasas con fuente (docs/18). 'heredada': tasas heredadas con "
-                              "mercados y centros educativos (docs/13)")
+                              "tasas con fuente. 'heredada': tasas heredadas con mercados y "
+                              "centros educativos (docs/02_demanda.md)")
     parser.add_argument("--reparto", choices=["modelo", "equitativo"], default="modelo",
                          help="Con --ubicacion esquinas: 'modelo' (basura de las calles y locales de "
                               "cada esquina) o 'equitativo' (la basura de cada parroquia, en partes "
-                              "iguales entre sus esquinas; docs/18, sección 5)")
+                              "iguales entre sus esquinas; docs/02_demanda.md, sección 7)")
     parser.add_argument("--fusion-m", type=float, default=80.0,
                          help="Con --ubicacion esquinas: distancia máxima (m) para unir dos esquinas "
                               "de la misma calle en una sola parada; 0 = cada esquina es un cliente")
@@ -82,11 +78,11 @@ def parse_args():
     parser.add_argument("--dias-acumulados", type=float, default=1.0,
                          help="Días de generación que se recogen en una visita (solo modelo por población)")
     parser.add_argument("--aptitud", choices=["costo", "heredada"], default=CONFIG['APTITUD'],
-                         help="'costo': USD de la operación (docs/16). 'heredada': km + "
+                         help="'costo': USD de la operación (docs/05_costos.md). 'heredada': km + "
                               "penalizaciones del programa anterior, para comparar")
     parser.add_argument("--decodificacion", choices=["split", "heredada"],
                          default=CONFIG['DECODIFICACION'],
-                         help="'split': corte óptimo en camiones (docs/17). 'heredada': llenar "
+                         help="'split': corte óptimo en camiones (docs/04_algoritmo.md). 'heredada': llenar "
                               "el camión mientras quepa, para comparar")
     parser.add_argument("--reparar", choices=["si", "no"],
                          default="si" if CONFIG['REPARAR'] else "no",
@@ -103,7 +99,7 @@ def parse_args():
 
 
 def preparar_instancia(args, marcar=lambda nombre: None):
-    """Pasos 3 y 4: demanda y compactación, según los argumentos de la corrida.
+    """Demanda y compactación, según los argumentos de la corrida.
 
     Devuelve (G, clientes, demandas_kg, mapa_compactacion, stats_demanda). La usa
     también src/reporte_rutas.py para reconstruir la instancia de una corrida
@@ -127,7 +123,6 @@ def preparar_instancia(args, marcar=lambda nombre: None):
             reparto=args.reparto)
 
     marcar("demanda (incluye descarga de POIs)")
-    # Paso 4: compactación
     print("\n[3/5] Compactando...")
     if args.demanda == "heredada":
         # Reproduce la compactación del programa anterior (v2).
@@ -204,20 +199,26 @@ def main():
     print("OPTIMIZACIÓN DE RUTAS VRP -- ZONA URBANA DE CUENCA")
     print("=" * 70)
 
-    # Paso 3.5: accesibilidad. Ya no se corre por defecto: recorte.py conserva solo la
+    # Accesibilidad. No se corre por defecto: recorte.py conserva solo la
     # componente fuertemente conexa, así que todo cliente tiene ida y vuelta por
     # construcción (verificado: 0 excluidos de 10,586). Queda como chequeo opcional.
     if args.check_accesibilidad:
         print("\n[1/5] Verificando accesibilidad...")
         G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
         G, excluidos = verificar_accesibilidad(G)
-        ox.save_graphml(G, CONFIG['GRAFO_ZONA_PATH'])
+        if excluidos:
+            # El grafo con las etiquetas 'no_accesible' se usa solo en esta corrida:
+            # se escribe en un archivo temporal y el original no se modifica.
+            import tempfile
+            ruta_tmp = os.path.join(tempfile.mkdtemp(), "grafo_accesible.graphml")
+            ox.save_graphml(G, ruta_tmp)
+            CONFIG['GRAFO_ZONA_PATH'] = ruta_tmp
 
     marcar("accesibilidad")
     G, clientes_finales, dict_demandas, mapa_compactacion, stats_demanda = preparar_instancia(
         args, marcar)
 
-    # Paso 5: VRPSystem
+    # Distancias y caminos entre puntos de interés
     print("\n[4/5] Construyendo VRPSystem...")
     garage = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'estacion')
     relleno = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'relleno')

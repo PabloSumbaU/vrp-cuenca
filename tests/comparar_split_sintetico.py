@@ -9,8 +9,8 @@ grafo sintético (sin conexión, unos minutos), todas con la aptitud en costo:
   C. split sin reparación
 
 Las tres parten de la MISMA población inicial y la misma semilla. Es un
-experimento, no una prueba con aserciones (docs/17_split.md, sección de
-resultados).
+experimento, no una prueba con aserciones (docs/04_algoritmo.md,
+sección 9).
 
     python -X utf8 tests\\comparar_split_sintetico.py [--population 12] [--generations 40] [--seed 42]
 """
