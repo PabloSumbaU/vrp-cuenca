@@ -247,6 +247,10 @@ Estudios de velocidad que hay que revisar en el Hito 3:
     costo 1.7–4.6 % en el grafo sintético. La documentación anterior decía lo
     contrario. Afecta a la caché de la élite (Hito 5) y abre una mejora posible
     ([08_pendientes.md](08_pendientes.md)).
-  - **Para correr en local:** `python -X utf8 main.py` con el grafo común, y
-    anotar el total (debe dar 204.6 t), las paradas y la tabla de costo. Esa corrida
-    es la línea base antes del Hito 2.
+  - **Línea base en el grafo común** (`main.py` con los valores por defecto:
+    población 20, 50 generaciones, semilla 42; parámetros todavía sin revisar):
+    - 7,908 esquinas → 4,255 paradas; 204.6 t;
+    - 14 camiones, 2,865.0 km, 5,264.65 USD, 6.5 t de CO2, cobertura completa;
+    - 9.7 min en total (5.8 min de población inicial).
+    - Se repite el problema de orden: 5 de los 14 camiones hacen un solo viaje,
+      con 140–200 km de recolección cada uno.
