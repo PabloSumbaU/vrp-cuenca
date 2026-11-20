@@ -121,6 +121,7 @@ Hay ocho scripts de prueba que corren sin conexión y sin el grafo común, con
 | [docs/05_costos.md](docs/05_costos.md) | Función de aptitud en USD: parámetros y fuentes |
 | [docs/06_reportes.md](docs/06_reportes.md) | Consola, JSON de la solución, reporte HTML de rutas y exportación |
 | [docs/07_pruebas.md](docs/07_pruebas.md) | Scripts de prueba y prueba de punta a punta |
+| [docs/parametros.md](docs/parametros.md) | Cada parámetro del modelo con su valor, fuente y confianza, y las propuestas de cambio |
 | [docs/08_pendientes.md](docs/08_pendientes.md) | Pendientes verificados en el código, datos por confirmar y deuda técnica |
 
 ## Estructura

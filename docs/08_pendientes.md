@@ -6,16 +6,9 @@ real (zonas, días, turnos, parámetros con fuentes) están organizados por hito
 
 ## 1. Datos por confirmar
 
-Se revisan en el Hito 3 de [PLAN.md](PLAN.md):
-
-| Dato | Valor actual | Observación |
-|---|---|---|
-| Capacidad del camión | 12 t (heredado) | Los recolectores de carga posterior de la EMAC tienen 19.11 m³. Con 400–600 kg/m³ serían 7.6–11.5 t |
-| Turnos | 1 jornada de 8 h por camión | La EMAC publica ventanas de 4 h. ¿Uno o dos turnos por camión? |
-| Velocidades y tiempo de parada | 50/10/40/50 km/h; 10 s + 0.122 s/kg | Recolección: 3.8 km/h. Traslados: ~14–20 km/h (GPS de la EMAC) |
-| Rendimiento | 4.5 km/gal (heredado) | Medido en EE. UU.: 3.1–3.9 km/gal |
-| Mantenimiento | 0.282 USD/km | Referencia de camiones pesados de EE. UU. |
-| Salarios | 665 / 801 USD/mes (heredados) | Sin fuente |
+Están en [parametros.md](parametros.md), con la fuente, la confianza y la propuesta
+de cada uno. Los menos confiables son el rendimiento, el mantenimiento, los salarios
+y el tiempo en el relleno.
 
 ## 2. Calidad de la solución
 
