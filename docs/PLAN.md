@@ -62,7 +62,7 @@ alternativas.
 | 1 | Dejar solo el reparto equitativo y quitar el código heredado | Hecho |
 | 2 | Una sola simulación del camión | Hecho |
 | 3 | Parámetros con fuentes (`docs/parametros.md`) | En curso: decidido; falta pasarlo al código |
-| 4 | Modelo de la operación real: zonas, días y turnos | Pendiente |
+| 4 | Modelo de la operación real: zonas, días y turnos | Diseño acordado; falta el código |
 | 5 | Rendimiento (solo si hace falta) | Pendiente |
 | 6 | Corridas, resultados y sensibilidad | Pendiente |
 | 7 | Propuesta de parámetros y datos comunes | Pendiente |
@@ -151,6 +151,32 @@ confianza, y con la propuesta de cambio.
 - [ ] Corrida de comparación en local con los parámetros nuevos (una zona y un día
   todavía no existen: se corre la ciudad entera como en la línea base).
 
+### Hito 4. Zonas, días y turnos — diseño acordado
+
+El diseño está en [propuesta_zonas.md](propuesta_zonas.md), que también se comparte con
+los demás grupos.
+
+- Decidido:
+  - se usan las **8 zonas oficiales de la EMAC** (mapa público), guardadas en
+    `data/zonas_emac.geojson`;
+  - las zonas se recortan al límite urbano;
+  - *B<sub>p</sub>* se reparte entre zonas por área;
+  - el Centro Histórico es la zona 4.
+- Antes se había propuesto agrupar parroquias completas. Queda como alternativa.
+- [ ] Código:
+  - asignación de cada esquina a una zona (la más cercana si queda fuera de todas);
+  - *B<sub>p,z</sub>* repartido en partes iguales entre las esquinas de *p* ∩ *z*;
+  - subgrafo por zona;
+  - días acumulados ×3 y ×2;
+  - una ruta = un turno (4 h de recolección y 8 h de turno), con 28 rutas por horario
+    como máximo;
+  - parámetros del Hito 3.
+- [ ] Ejecución de las 16 corridas y resumen por día y por semana (camiones por día,
+  costo semanal).
+- [ ] Página de zonas y demanda.
+- [ ] Alternativas (Hito 6): incluir la parte rural de las zonas; zonas por
+  parroquias completas.
+
 ### Después de esta etapa
 
 Mejoras de calidad del algoritmo que no cambian el modelo: operadores, búsqueda
@@ -187,9 +213,9 @@ Estudios de velocidad que hay que revisar en el Hito 3:
 
 | Pregunta | Dónde se resuelve |
 |---|---|
-| ¿Un camión hace uno o dos turnos de 4 h por día? ¿El límite de 28 es por turno o por día? | Propuesta: dos ventanas por camión y 28 por día ([parametros.md](parametros.md), sección 3). Una ventana queda para la sensibilidad |
-| ¿Cómo se agrupan las parroquias en las dos frecuencias? | Hito 4, con alternativas |
-| ¿Qué límite tiene el Centro Histórico (qué parroquias o qué polígono)? | Hito 4; buscar la capa del GAD |
+| ¿Un camión hace uno o dos turnos de 4 h por día? ¿El límite de 28 es por turno o por día? | Resuelto: una ruta por turno, hasta 2 por camión al día y 28 por horario ([parametros.md](parametros.md), sección 3) |
+| ¿Cómo se agrupan las parroquias en las dos frecuencias? | Resuelto: zonas oficiales de la EMAC ([propuesta_zonas.md](propuesta_zonas.md)) |
+| ¿Qué límite tiene el Centro Histórico (qué parroquias o qué polígono)? | Resuelto: zona 4 del mapa de la EMAC |
 | ¿Los 3.88 km/h incluyen las paradas? | Decisión D6 ([parametros.md](parametros.md)); la tesis de 2016 no se pudo leer completa |
 
 ## 6. Registro de avance
