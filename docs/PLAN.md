@@ -62,7 +62,7 @@ alternativas.
 | 1 | Dejar solo el reparto equitativo y quitar el código heredado | Hecho |
 | 2 | Una sola simulación del camión | Hecho |
 | 3 | Parámetros con fuentes (`docs/parametros.md`) | En curso: decidido; falta pasarlo al código |
-| 4 | Modelo de la operación real: zonas, días y turnos | Pendiente |
+| 4 | Modelo de la operación real: zonas, días y turnos | Diseño acordado; falta el código |
 | 5 | Rendimiento (solo si hace falta) | Pendiente |
 | 6 | Corridas, resultados y sensibilidad | Pendiente |
 | 7 | Propuesta de parámetros y datos comunes | Pendiente |
@@ -151,6 +151,28 @@ confianza, y con la propuesta de cambio.
 - [ ] Corrida de comparación en local con los parámetros nuevos (una zona y un día
   todavía no existen: se corre la ciudad entera como en la línea base).
 
+### Hito 4. Zonas, días y turnos — diseño acordado
+
+El diseño está en [propuesta_zonas.md](propuesta_zonas.md), que también se comparte con
+los demás grupos.
+
+- Decidido:
+  - parroquias completas como unidad de reparto;
+  - Centro Histórico = El Sagrario, Gil Ramírez Dávalos y San Blas (LMV, 20–24);
+  - horarios de día 08–12 y 15–19.
+- [ ] Código:
+  - asignación de parroquia → (grupo, horario);
+  - subgrafo por horario;
+  - días acumulados ×3 y ×2;
+  - una ruta = un turno (4 h de recolección y 8 h de turno), con 28 rutas por horario
+    como máximo;
+  - parámetros del Hito 3.
+- [ ] Ejecución de las 10 corridas y resumen por día y por semana (camiones por día,
+  costo semanal).
+- [ ] Página de zonas y demanda.
+- [ ] Alternativas (Hito 6): sectores más chicos que la parroquia; un horario por
+  grupo.
+
 ### Después de esta etapa
 
 Mejoras de calidad del algoritmo que no cambian el modelo: operadores, búsqueda
@@ -187,9 +209,9 @@ Estudios de velocidad que hay que revisar en el Hito 3:
 
 | Pregunta | Dónde se resuelve |
 |---|---|
-| ¿Un camión hace uno o dos turnos de 4 h por día? ¿El límite de 28 es por turno o por día? | Propuesta: dos ventanas por camión y 28 por día ([parametros.md](parametros.md), sección 3). Una ventana queda para la sensibilidad |
-| ¿Cómo se agrupan las parroquias en las dos frecuencias? | Hito 4, con alternativas |
-| ¿Qué límite tiene el Centro Histórico (qué parroquias o qué polígono)? | Hito 4; buscar la capa del GAD |
+| ¿Un camión hace uno o dos turnos de 4 h por día? ¿El límite de 28 es por turno o por día? | Resuelto: una ruta por turno, hasta 2 por camión al día y 28 por horario ([parametros.md](parametros.md), sección 3) |
+| ¿Cómo se agrupan las parroquias en las dos frecuencias? | Resuelto: [propuesta_zonas.md](propuesta_zonas.md) |
+| ¿Qué límite tiene el Centro Histórico (qué parroquias o qué polígono)? | Resuelto: El Sagrario, Gil Ramírez Dávalos y San Blas, para poder comparar entre grupos |
 | ¿Los 3.88 km/h incluyen las paradas? | Decisión D6 ([parametros.md](parametros.md)); la tesis de 2016 no se pudo leer completa |
 
 ## 6. Registro de avance
