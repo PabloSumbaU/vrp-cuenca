@@ -63,8 +63,8 @@ alternativas.
 | 2 | Una sola simulación del camión | Hecho |
 | 3 | Parámetros con fuentes (`docs/parametros.md`) | Hecho |
 | 4 | Modelo de la operación real: zonas, días y turnos | Hecho (primera corrida); falta la página de zonas |
-| 5 | Rendimiento (solo si hace falta) | Pendiente |
-| 6 | Corridas, resultados y sensibilidad | Pendiente |
+| 5 | Calidad del algoritmo: convergencia | En curso |
+| 6 | Sensibilidad y alternativas | Pendiente |
 | 7 | Propuesta de parámetros y datos comunes | Pendiente |
 
 ### Hito 0. Decisiones iniciales — hecho
@@ -181,6 +181,56 @@ los demás grupos.
 - [ ] Página de zonas y demanda.
 - [ ] Alternativas (Hito 6): incluir la parte rural de las zonas; zonas por
   parroquias completas.
+
+### Hito 5. Calidad del algoritmo: convergencia — en curso
+
+La primera corrida semanal usó población 20 y 50 generaciones. Antes de dar
+números finales hay que saber cuánto mejora el costo con más búsqueda y cuánto
+varía entre semillas.
+
+- **Experimento** (`convergencia.py`, resumen en `src/convergencia.py`):
+  - zonas 1 (limita la capacidad) y 3 (limita el tiempo), día `primero`;
+  - poblaciones 20 y 60, con 1000 generaciones y semillas 1, 2 y 3;
+  - el historial de cada corrida da el costo en las generaciones 0, 50, 100, 250,
+    500 y 1000, sin repetir corridas.
+- **Qué se mide:**
+  - costo en cada corte y mejora sobre la población inicial;
+  - rango entre semillas;
+  - última generación con mejora;
+  - rutas y minutos por corrida.
+- **Decisión que sale de aquí:** la población y las generaciones de las corridas
+  finales. Si el costo sigue bajando al final, se revisan los operadores, la
+  búsqueda local y la calibración ([08_pendientes.md](08_pendientes.md)).
+- [x] Código: `main.py --carpeta`, `semana.py --carpeta`, `convergencia.py` y
+  `tests/test_convergencia.py` (5 verificaciones).
+- [ ] Corrida de prueba en local (zona 3, población 60, 1000 generaciones, semilla 1)
+  para medir el tiempo.
+- [ ] Experimento completo y decisión.
+
+### Hito 6. Sensibilidad y alternativas — pendiente
+
+Con la población y las generaciones del Hito 5, y `semana.py --carpeta` para cada
+escenario:
+
+- **Sensibilidad** (rangos de
+  [propuesta_parametros_comunes.md](propuesta_parametros_comunes.md), sección 9):
+  - velocidad de recolección: 2.93 a 5.13 km/h;
+  - tiempo de servicio por parada: 10 s + 0.122 s/kg (por si los 3.8 km/h no
+    incluyen las paradas);
+  - capacidad: 10 a 14 t;
+  - tiempo en el relleno: 15 a 30 min;
+  - tiempo improductivo: 0 a 25 %;
+  - tripulación 1 + 5 y salarios heredados;
+  - rendimiento: 2.0 a 3.5 km/gal;
+  - velocidad hacia el relleno y de regreso: 20.4 a 30 km/h.
+- **Toneladas por zona:** hoy *B<sub>p</sub>* se reparte por esquina, y las zonas
+  difieren de la tabla de referencia por área entre −24 % y +16 %. Hay que decidir si
+  se pasa a repartir por área (*B<sub>p,z</sub>*), que coincide con lo que usarían
+  los demás grupos.
+- **Alternativas de zonas:** incluir la parte rural de las zonas 3, 5, 6 y 7; zonas
+  por parroquias completas.
+- **Página de zonas y demanda:** mapa de las 8 zonas, sus toneladas y el resumen de
+  la semana (hoy `semana_seed<N>.md`).
 
 ### Después de esta etapa
 
