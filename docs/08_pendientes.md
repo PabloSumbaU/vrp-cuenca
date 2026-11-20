@@ -4,10 +4,6 @@ Lista revisada contra el código actual. Cada punto indica dónde está en el c�
 
 ## 1. Configuración y datos de entrada
 
-- [ ] **Versionar `data/pois_osm.geojson`.** No está en el repositorio, aunque
-  `.gitignore` no lo excluye. Sin él, otra máquina descarga los establecimientos de
-  nuevo y la demanda puede cambiar: las corridas solo se reproducen con el mismo
-  archivo y la misma semilla.
 - [ ] **Datos por confirmar con la EMAC:**
 
   | Dato | Valor actual | Observación |

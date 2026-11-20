@@ -117,11 +117,13 @@ mapa, barrio por barrio.
   de la simplificación.
 
 **Caché** (`cargar_pois`):
-- La primera corrida guarda los establecimientos en `data/pois_osm.geojson`
-  (`CONFIG['POIS_PATH']`), y las siguientes los leen de ahí.
-- OSM cambia de un día a otro, y la demanda cambia con él: sin el archivo, dos
-  corridas no serían comparables.
-- `--actualizar-pois` los vuelve a descargar.
+- Los establecimientos están versionados en `data/pois_osm.geojson`
+  (`CONFIG['POIS_PATH']`), y todas las corridas los leen de ahí. Si el archivo no
+  existe, se descargan y se guardan.
+- OSM cambia de un día a otro, y la demanda cambia con él: con el mismo archivo y
+  la misma semilla, dos corridas dan el mismo resultado.
+- `--actualizar-pois` los vuelve a descargar y reescribe el archivo. Después hay que
+  subir el archivo nuevo, para que todos usen los mismos.
 
 Etiquetas que se descargan (`TAGS_POI`):
 - `amenity`: restaurant, cafe, fast_food, bar, pub, marketplace, school, college,

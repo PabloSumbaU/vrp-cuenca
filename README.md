@@ -51,7 +51,7 @@ agregar `-X utf8` para que la consola no falle con los acentos.
 |---|---|---|
 | `data/limite_urbano_oficial.json` | Sí | Límite de las 15 parroquias urbanas (GeoJSON, capa oficial del GAD Municipal) |
 | `data/grafo_urbano_cuenca.graphml` | No (pesado) | Red vial de la zona urbana, con cada nodo etiquetado. Se genera con `src/recorte.py` ([docs/01_grafo.md](docs/01_grafo.md)) |
-| `data/pois_osm.geojson` | No, todavía | Establecimientos de OSM. La primera corrida los descarga de Overpass y los guarda aquí, y las siguientes los leen de este archivo |
+| `data/pois_osm.geojson` | Sí | Establecimientos de OSM que usan todas las corridas. Fija la demanda: solo cambia con `--actualizar-pois` |
 | `data/_prueba_piloto.geojson`, `data/_prueba_zona_chica.geojson` | Sí | Polígonos que usan dos scripts de prueba antiguos ([docs/07_pruebas.md](docs/07_pruebas.md)) |
 
 Sin `data/grafo_urbano_cuenca.graphml`, `main.py` no corre. Para probar el
