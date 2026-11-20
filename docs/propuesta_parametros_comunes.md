@@ -16,6 +16,7 @@ de manual técnico · C = referencia de otro lugar.
 | 1.3 | Garaje | −2.87585, −78.98143 | lat, lon | Planta de Operaciones de la EMAC, Av. del Toril [1][2] | A |
 | 1.4 | Relleno | −2.96548, −78.93021 | lat, lon | Relleno Sanitario de Pichacay [1] | A |
 | 1.5 | Distancia garaje–relleno | 11.4 (en línea recta) | km | Calculada con las coordenadas | A |
+| 1.6 | Vías | 97.5 % asfaltadas; pendientes de 2 % a 30 % | — | Condiciones de uso del pliego de la EMAC [2] | B |
 
 ## 2. Demanda
 
@@ -44,6 +45,7 @@ Cañaribamba 6.45 · San Blas 4.78 · Gil Ramírez Dávalos 2.96 · El Sagrario 
 | 3.2 | Centro Histórico | LMV, de 20:00 a 24:00 | — | [1] | A |
 | 3.3 | Ventanas de recolección | 08–12, 13–17, 15–19 o 20–24 | h | [1] | A |
 | 3.4 | Ventanas por camión y día | 2 | — | El vehículo recolecta 8 h "continuas o discontinuas" [2] = dos ventanas de 4 h | B |
+| 3.5 | Días de operación del vehículo | 26 | días/mes | [2] (6 días por semana, como las frecuencias) | B |
 
 ## 4. Flota y vehículo
 
@@ -64,15 +66,17 @@ varios viajes al relleno; su tripulación se paga una vez por día.
 |---|---|---|---|---|---|
 | 5.1 | **Jornada del vehículo** | **12** | h | "Hasta 12 horas diarias": 8 h de recolección + 4 h de traslado [2] | B |
 | 5.2 | Tiempo de recolección | 8 como máximo (4 por ventana) | h | [2], [1] | B |
-| 5.3 | Tiempo improductivo | 15 % de la jornada | — | Factor fuera de ruta típico [7]. Cubre la inspección, la salida, las pausas y el lavado diario en la planta [1] | B |
-| 5.4 | Jornada efectiva | 10.2 | h | 12 × (1 − 0.15) | B |
-| 5.5 | **Tiempo en el relleno** | **20** por viaje | min | Medido en rellenos de EE. UU.: 14–22 min [8]. En Pichacay se pesa al entrar y al salir y se sube a la celda; puede haber cola en las horas de descarga | C |
-| 5.6 | Tiempo de servicio por parada | 0 | s | Ya está incluido en la velocidad de recolección (6.1) | B |
+| 5.3 | Jornada del trabajador | 8 | h | Gerencia de la EMAC [21]; Código del Trabajo | B |
+| 5.4 | Tiempo improductivo | 15 % de la jornada | — | Factor fuera de ruta típico [7]. Cubre la inspección, la salida, las pausas y el lavado diario en la planta [1] | B |
+| 5.5 | Jornada efectiva | 10.2 | h | 12 × (1 − 0.15) | B |
+| 5.6 | **Tiempo en el relleno** | **20** por viaje | min | Medido en rellenos de EE. UU.: 14–22 min [8]. En Pichacay se pesa al entrar y al salir y se sube a la celda; puede haber cola en las horas de descarga | C |
+| 5.7 | Tiempo de servicio por parada | 0 | s | Ya está incluido en la velocidad de recolección (6.1) | B |
 
 ## 6. Velocidades
 
 | # | Tramo | Valor | Unidad | Cómo se obtuvo | Conf. |
 |---|---|---|---|---|---|
+| 6.0 | Umbral recolección / traslado | 250 | m | Entre paradas a ≤ 250 m se usa 6.1; a más distancia, 6.5 | C |
 | 6.1 | **Recolección** (entre paradas a ≤ 250 m) | **3.8** | km/h | Requisito del curso. Estudio de 2016 con la EMAC: 2.93–5.13 km/h en cuatro sectores, promedio 3.88 [6] | A |
 | 6.2 | Garaje o relleno → zona (vacío) | 13.9 | km/h | GPS de la EMAC, fase planta → sector [9] | B |
 | 6.3 | Zona → relleno (lleno) | 20.4 | km/h | GPS de la EMAC, fase sector → planta [9] | B |
@@ -108,7 +112,20 @@ varios viajes al relleno; su tripulación se paga una vez por día.
 | Productividad puerta a puerta | 2.3–2.6 t/h de recolección | [20] |
 | Recolección total de la EMAC | 475 t/día (cantón, con rural, grandes generadores y barrido) | [1] |
 
-## 9. Lo que cada grupo decide
+## 9. Rangos para el análisis de sensibilidad
+
+| Parámetro | Base | Rango |
+|---|---|---|
+| Velocidad de recolección | 3.8 km/h | 2.93–5.13 km/h [6] |
+| Tiempo de servicio por parada | 0 | 10 s + 0.122 s/kg (si los 3.8 km/h no incluyen las paradas) |
+| Capacidad | 10 t | 9.1–11.4 t (caja de 20 o 25 yd³ a 0.595 t/m³) |
+| Ventanas por camión y día | 2 | 1 |
+| Tiempo en el relleno | 20 min | 15–30 min |
+| Tiempo improductivo | 15 % | 0–25 % |
+| Tripulación y salarios | 1 + 5; 722.44 / 482 USD | 1 + 3; 801 / 665 USD (valores heredados, sin fuente) |
+| Rendimiento | 3.5 km/gal | 3.1–4.5 km/gal |
+
+## 10. Lo que cada grupo decide
 
 - El algoritmo y sus parámetros.
 - Cómo se agrupan las paradas (por ejemplo, fundir esquinas cercanas de la misma
@@ -138,3 +155,4 @@ varios viajes al relleno; su tripulación se paga una vez por día.
 18. EMAC EP, *Informe de rendición de cuentas 2019*.
 19. EMASEO EP, términos de referencia de flota, 2018, <https://planv.com.ec/wp-content/uploads/2018/11/terminosdereferenciaemaseo.pdf>.
 20. JICA, *Manual para el mejoramiento del servicio de recolección*, <https://openjicareport.jica.go.jp/pdf/171025_03.pdf>.
+21. El Mercurio (Cuenca), octubre de 2025: la gerencia de la EMAC indica jornadas de 8 h.
