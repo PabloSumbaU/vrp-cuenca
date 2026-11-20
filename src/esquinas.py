@@ -1,12 +1,12 @@
 """
 src/esquinas.py
 ================
-Ubicación de la basura en las esquinas (pedido del ingeniero, noviembre de 2026).
+Ubicación de la basura en las esquinas.
 
 Supuesto del modelo: los vecinos sacan la basura a la esquina, y el camión la
 recoge ahí. La basura de cada calle se reparte entre las dos esquinas que la
 limitan. No es como funciona hoy la recolección en Cuenca (el camión recoge a lo
-largo de la calle), pero es el supuesto que pidió el ingeniero.
+largo de la calle): es un supuesto del modelo.
 
 Definiciones, sobre la red no dirigida (una calle de doble sentido cuenta una vez):
 
@@ -19,7 +19,7 @@ Definiciones, sobre la red no dirigida (una calle de doble sentido cuenta una ve
                 fines de calle o nodos que no son clientes: tránsito, garaje,
                 relleno). Cada tramo de OSM pertenece a exactamente una calle.
 
-Reglas de reparto (docs/18_demanda_esquinas.md):
+Reglas de reparto (docs/02_demanda.md, sección 3.1):
 
   1. Calle entre dos esquinas: la basura domiciliaria de la calle se reparte 50 %
      a cada esquina. Un establecimiento se reparte según su posición: si está a
@@ -93,7 +93,7 @@ def construir_red(G, verbose=False):
       mapa_punto  {nodo cliente original: receptor que lo atiende}
       receptores  conjunto de nodos que reciben basura (las esquinas y los
                   puntos propios de la regla 3).
-      stats       conteos para el informe.
+      stats       conteos para los reportes.
     """
     tramos = tramos_no_dirigidos(G)
     vecinos = defaultdict(set)

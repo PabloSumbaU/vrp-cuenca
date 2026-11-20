@@ -1,13 +1,13 @@
 """
 src/clarke_wright.py
 ======================
- calculate_savings es
-O(n^2) en pares de clientes. Con los ~4,799 clientes compactados de la zona urbana
-completa, son ~11.5 millones de pares, cada uno con varias llamadas a get_dist_km.
-Como se llama una vez por cada individuo Clarke & Wright de la población inicial
-(5 veces en el original), esto puede tardar notoriamente al construir la población
-inicial. No se optimizó en esta migración -- queda como candidato a mejora si el
-tiempo de arranque del GA resulta molesto en la práctica.
+Heurística de ahorros de Clarke & Wright, en Python, tal como estaba en el código
+heredado. main.py usa la versión compilada (src/clarke_wright_numba.py), que da el
+mismo cromosoma con randomness=0 (tests/test_cw_numba.py); esta se conserva como
+referencia de validación.
+
+calculate_savings es O(n^2) en pares de clientes: con ~4,500 clientes son ~10
+millones de pares, unos 5 minutos por llamada.
 """
 
 import random

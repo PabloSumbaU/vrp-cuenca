@@ -4,10 +4,6 @@ Lista revisada contra el código actual. Cada punto indica dónde está en el c�
 
 ## 1. Configuración y datos de entrada
 
-- [ ] **Actualizar el precio del diésel.** `config.py` tiene
-  `FUEL_PRICE_PER_GALLON = 3.113`. El vigente desde el 12 de noviembre de 2026 es
-  3.063 USD/gal, que da 0.963 USD/km ([05_costos.md](05_costos.md)). Cambia cada
-  mes.
 - [ ] **Versionar `data/pois_osm.geojson`.** No está en el repositorio, aunque
   `.gitignore` no lo excluye. Sin él, otra máquina descarga los establecimientos de
   nuevo y la demanda puede cambiar: las corridas solo se reproducen con el mismo
@@ -99,43 +95,9 @@ Los perfiladores de `tests/` usan el reparto heredado ([07_pruebas.md](07_prueba
   - `exporters.export_routes_to_json`;
   - `reporte_rutas.simular_camion`.
 
-  Habría que unificarlas en una sola función, usada por la evaluación y por los
-  reportes.
-- [ ] **Constantes escritas en el código (error latente).**
-  - `metrics.py` (4 funciones) y `exporters.export_routes_to_json` usan `0.25` y
-    `0.122` fijos, en lugar de `CONFIG['COLLECTING_THRESHOLD_KM']` y
-    `CONFIG['SERVICE_SEC_PER_KG']`.
-  - Hoy coinciden con `config.py`. Si se cambian esos parámetros, la consola,
-    `evaluar_plan.py` y `--export` dejarán de coincidir con la aptitud.
-  - `test_reporte_rutas.py` no lo detecta, porque compara con los valores por
-    defecto.
-- [ ] **Código sin uso:**
-  - en `metrics.py`: `calculate_real_physics`, `detailed_audit`,
-    `detailed_trip_audit` y `detailed_audit_initial`;
-  - en `exporters.py`: `export_initial_solution_to_html`;
-  - en `config.py`: `GARAGE_NODE` y `LANDFILL_NODE`, que nadie lee ni completa.
-- [ ] **Docstrings rotas o desactualizadas:**
-  - las de `operators_genetic.py` y `clarke_wright.py` empiezan a media frase;
-  - la de `main.py` describe el flujo antiguo (accesibilidad al inicio, "pasos
-    1-7");
-  - varias funciones dicen "Sin cambios", aunque se corrigieron.
-- [ ] **Referencias a documentos que ya no existen.** Los comentarios, las ayudas de
-  `argparse` y las páginas HTML citan los documentos anteriores:
-
-  | Referencia en el código | Documento actual |
-  |---|---|
-  | `docs/03_demanda.md`, `docs/13_demanda_poblacion.md`, `docs/13`, `docs/18_demanda_esquinas.md`, `docs/18` | `docs/02_demanda.md` |
-  | `docs/14_compactacion_v3.md`, `docs/14` | `docs/03_compactacion.md` |
-  | `docs/16_aptitud_costo.md`, `docs/16` | `docs/05_costos.md` |
-  | `docs/17_split.md`, `docs/17`, `docs/GUIA_DEL_CODIGO.md` | `docs/04_algoritmo.md` |
-  | `TODO_MEJORAS` | `docs/08_pendientes.md` |
-
-- [ ] **Referencias a personas y a informes.** Los comentarios del código y los
-  textos de las páginas HTML (`presentacion.py`, `reporte_rutas.py`) mencionan "el
-  profesor", "el ingeniero", "el informe" o "la entrega". Conviene reemplazarlas
-  por la justificación técnica.
-- [ ] **`--check-accesibilidad` sobrescribe el grafo** (`main.py`,
-  `accesibilidad.py`). Debería trabajar sobre una copia en memoria.
+  Todas leen sus parámetros de `CONFIG`, y `test_reporte_rutas.py` comprueba que la
+  simulación del reporte y la de `metrics.py` coinciden. Aun así, habría que
+  unificarlas en una sola función, usada por la evaluación y por los reportes.
 - [ ] **`recorte.py`:** las rutas de entrada y salida están escritas en el bloque
   `__main__` (hay un `# TODO: Ajustar rutas de archivos`). Podrían pasar a
   argumentos o a `CONFIG`.

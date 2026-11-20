@@ -4,8 +4,8 @@ src/parametros_demanda.py
 Datos de entrada del modelo de demanda por población (src/demanda.py), con su fuente.
 
 Todos los valores están aquí, y no dispersos en el código, para que se puedan
-revisar, citar en el informe y reemplazar si aparece un dato mejor. Detalle de la
-metodología y de cada decisión: docs/13_demanda_poblacion.md.
+revisar, citar y reemplazar si aparece un dato mejor. Detalle de la metodología y
+de cada decisión: docs/02_demanda.md.
 """
 
 # ---------------------------------------------------------------------------
@@ -59,15 +59,15 @@ GPC_RURAL_KG = 0.403
 RECOLECCION_EMAC_T_DIA = 475.0
 
 # ---------------------------------------------------------------------------
-# Demanda no domiciliaria -- versión con fuentes (por defecto desde noviembre 2026)
+# Demanda no domiciliaria -- versión con fuentes (por defecto)
 # ---------------------------------------------------------------------------
-# Detalle y cálculo de cada valor: docs/18_demanda_esquinas.md, sección 3.
+# Detalle y cálculo de cada valor: docs/02_demanda.md, sección 4.2.
 #
 # 1) Grandes generadores: NO entran en la demanda. La EMAC los atiende con un
 #    servicio aparte (contenedores en sus predios, recolección diaria), así que sus
-#    camiones no los recogen en las rutas domiciliarias. Indicación del ingeniero
-#    (noviembre 2026): se excluyen mercados, universidades, colegios, hospitales y
-#    similares. Se descargan igual de OSM, para mostrarlos en el mapa y contarlos.
+#    camiones no los recogen en las rutas domiciliarias: se excluyen mercados,
+#    universidades, colegios, hospitales y similares. Se descargan igual de OSM,
+#    para mostrarlos en el mapa y contarlos.
 GRANDES_GENERADORES_EXCLUIDOS = {
     'mercado', 'universidad', 'escuela', 'hospital', 'centro_comercial', 'supermercado',
 }
@@ -85,7 +85,7 @@ GRANDES_GENERADORES_EXCLUIDOS = {
 #      panaderia   = (309.12 + 246.00) kg/día / (48 + 15) locales  = 8.81
 #      comercio    = bodegas, cabinas, locutorios y peluquerías:
 #                    (268.48 + 195.03 + 190.00 + 67.85) / 1,795    = 0.40
-#    Contraste (docs/18): Segunda Jerusalén, Perú, 2019 (restaurantes 8.87,
+#    Contraste (docs/02_demanda.md): Segunda Jerusalén, Perú, 2019 (restaurantes 8.87,
 #    bodegas 1.35); Riobamba, Ecuador, 2025 (restaurantes turísticos 18.48, todo el
 #    residuo). Las tasas heredadas (8.50, 5.69, 4.06, 1.00) caen en esos rangos.
 TASAS_NO_DOMICILIARIAS = {
@@ -108,8 +108,8 @@ PUNO_2013 = {
     'comercio': {'kg_dia': 268.48 + 195.03 + 190.00 + 67.85, 'locales': 1795, 'muestras': None},
 }
 
-# Valores de contraste por tipo (kg/día por establecimiento), para el informe y la
-# presentación. 'rango' es el mínimo y máximo por tamaño de local en Puno 2013.
+# Valores de contraste por tipo (kg/día por establecimiento), para la documentación
+# y la presentación. 'rango' es el mínimo y máximo por tamaño de local en Puno 2013.
 REFERENCIAS_TASAS = {
     'restaurante': {'rango_puno': (4.15, 24.80), 'Segunda Jerusalén 2019': 8.87,
                     'Riobamba 2025 (turísticos)': 18.48, 'heredada': 8.50},
@@ -135,7 +135,7 @@ GPC_DOMICILIARIA_QUITO_KG = 0.525
 # por establecimiento, pero su fuente no está documentada en el código heredado;
 # por eso se documentan como supuesto. En el modo 'tasas' (por defecto) se usan
 # como kg/día por establecimiento; en el modo 'residual', como pesos relativos para
-# repartir el total no domiciliario estimado con datos de la EMAC (ver docs/13).
+# repartir el total no domiciliario estimado con datos de la EMAC (docs/02_demanda.md).
 PESOS_NO_DOMICILIARIOS = {
     'mercado_grande': 7208.96,
     'mercado_pequeno': 1149.25,
@@ -157,8 +157,8 @@ GRANDES_GENERADORES = {'mercado_grande', 'mercado_pequeno', 'universidad', 'escu
 # área (m2). Los mercados representados solo como punto se consideran pequeños.
 AREA_MERCADO_GRANDE_M2 = 2000.0
 
-# Etiquetas de OSM a descargar. hospital, clinic y kindergarten se agregaron en
-# noviembre de 2026 para identificar grandes generadores excluidos, y pharmacy
+# Etiquetas de OSM a descargar. hospital, clinic y kindergarten sirven para
+# identificar grandes generadores excluidos, y pharmacy
 # porque en OSM las farmacias son amenity (no shop): cuentan como comercio. El modo
 # heredado no las clasifica (cuentan como descartadas), así que su demanda no cambia.
 TAGS_POI = {

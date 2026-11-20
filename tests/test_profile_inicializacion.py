@@ -1,7 +1,7 @@
 r"""
 tests/test_profile_inicializacion.py
 ======================================
-Paso B.0 del TODO: MEDIR dónde se va el tiempo de la construcción de la población
+MIDE dónde se va el tiempo de la construcción de la población
 inicial, en vez de suponerlo. En la corrida de main.py (pob. 20, 30 gens) pasaron
 ~64 min antes de imprimir la generación 0, pero ese tramo mezcla:
   - 5 x Clarke & Wright (ahorros O(n^2) + bucle de fusión)

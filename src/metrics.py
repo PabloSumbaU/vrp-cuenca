@@ -7,381 +7,7 @@ consumo de combustible, costos de mano de obra y auditoría de descargas en el v
 """
 
 import math
-import numpy as np
 from src.config import CONFIG, safe_hours_mins
-
-def calculate_real_physics(vrp, routes):
-    """
-    Calcula la distancia física total real y la carga acumulada recolectada para un conjunto de rutas.
-    
-    Parámetros:
-    -----------
-    vrp : VRPSystem
-        Instancia del sistema VRP que almacena el grafo y las distancias.
-    routes : list of lists
-        Lista conteniendo las secuencias de nodos recorridas por cada camión.
-        
-    Retorna:
-    --------
-    tuple : (float, float)
-        (Distancia real en km, Carga total recolectada en toneladas)
-    """
-    real_distance = 0.0
-    real_load = 0.0
-    
-    for route in routes:
-        if not route: continue
-        
-        real_distance += vrp.get_dist_km(vrp.garage, route[0])
-        
-        for i in range(len(route) - 1):
-            u, v = route[i], route[i+1]
-            real_distance += vrp.get_dist_km(u, v)
-            real_load += vrp.city_graph.nodes[u]['demand']
-            
-        real_load += vrp.city_graph.nodes[route[-1]]['demand']
-        real_distance += vrp.get_dist_km(route[-1], vrp.landfill)
-        real_distance += vrp.get_dist_km(vrp.landfill, vrp.garage)
-        
-    return real_distance, real_load
-
-def detailed_audit(vrp, best_routes):
-    """
-    Realiza una auditoría visual e imprime un desglose tabular de kilometraje productivo de servicio
-    (recolección) versus kilometraje improductivo de traslados (hacia vertedero, garage, etc.) 
-    por cada camión en la flota óptima.
-    
-    Parámetros:
-    -----------
-    vrp : VRPSystem
-        Instancia del sistema VRP.
-    best_routes : list of lists
-        Las rutas optimizadas finales encontradas.
-    """
-    print(f"\n{'='*70}")
-    print("DETALLE AUDITORÍA DE RUTAS (Desglose de Kilómetros)")
-    print(f"{'='*70}")
-    
-    total_fleet_service = 0
-    total_fleet_commute = 0
-    
-    audit_table_rows = []
-
-    for i, route in enumerate(best_routes):
-        print(f"\n[CAMIÓN {i+1}]")
-        dumps = 0
-        
-        d_start = vrp.get_dist_km(vrp.garage, route[0])
-        commute_dist = d_start
-        service_dist = 0
-        
-        print(f"   -> Salida Garaje a 1er cliente: {d_start:.2f} km (Traslado)")
-
-        current_node = route[0]
-        
-        for idx in range(len(route)-1):
-            u = route[idx]
-            v = route[idx+1]
-            dist = vrp.get_dist_km(u, v)
-            
-            if u == vrp.landfill or v == vrp.landfill:
-                commute_dist += dist
-            else:
-                service_dist += dist
-                
-            if u == vrp.landfill:
-                dumps += 1
-                print(f"   >> DESCARGA #{dumps} (Tramo traslado: {dist:.2f} km)")
-        
-        last_node = route[-1]
-        if last_node != vrp.landfill:
-             d_end = vrp.get_dist_km(last_node, vrp.landfill)
-             commute_dist += d_end
-        
-        d_return = vrp.get_dist_km(vrp.landfill, vrp.garage)
-        commute_dist += d_return
-        
-        total_dist = commute_dist + service_dist
-        print(f"   Resultados Camión {i+1}:")
-        print(f"     - Recolección: {service_dist:.2f} km")
-        print(f"     - Traslados:   {commute_dist:.2f} km")
-        print(f"     - TOTAL:       {total_dist:.2f} km")
-        
-        audit_table_rows.append([i+1, service_dist, commute_dist, total_dist])
-        
-        total_fleet_service += service_dist
-        total_fleet_commute += commute_dist
-
-    print(f"\n{'='*70}")
-    print("RESUMEN TABULAR DE KILOMETRAJE (Recolección vs Traslados)")
-    print(f"{'-'*70}")
-    print(f"{'Camión':<8} | {'Recolección (km)':<18} | {'Traslado (km)':<15} | {'Total (km)':<12} | {'% Improd.':<10}")
-    print(f"{'-'*70}")
-    
-    for row in audit_table_rows:
-        truck_id, s_dist, c_dist, t_dist = row
-        perc = (c_dist/t_dist)*100 if t_dist > 0 else 0
-        print(f"{truck_id:<8} | {s_dist:<18.2f} | {c_dist:<15.2f} | {t_dist:<12.2f} | {perc:<9.1f}%")
-        
-    print(f"{'-'*70}")
-    
-    total_km = total_fleet_service + total_fleet_commute
-    total_perc = (total_fleet_commute/total_km)*100 if total_km > 0 else 0
-    
-    print(f"{'TOTAL':<8} | {total_fleet_service:<18.2f} | {total_fleet_commute:<15.2f} | {total_km:<12.2f} | {total_perc:<9.1f}%")
-    print(f"{'='*70}")
-    
-    if total_fleet_commute > total_fleet_service:
-        print("\n[ANÁLISIS] El kilometraje de traslado supera al de servicio.")
-        print("           Esto se debe a la ida y vuelta al Relleno Sanitario (Pichacay) y Garage.")
-
-    print(f"\n{'='*60}")
-    print("AUDITORÍA DE FUNCIONAMIENTO Y COBERTURA")
-    print("="*60)
-    
-    serviced_set = set()
-    transited_counter = {n: 0 for n in vrp.customers}
-    
-    for route in best_routes:
-        for stop in route:
-            if stop == vrp.landfill:
-                continue
-                
-            if stop in serviced_set:
-                 print(f"[ERROR] Cliente {stop} visitado MULTIPLES veces!")
-            serviced_set.add(stop)
-            
-        full_path_nodes = [vrp.garage]
-        curr = vrp.garage
-        for stop in route:
-            path = vrp.get_path(curr, stop)
-            full_path_nodes.extend(path[1:])
-            curr = stop
-        full_path_nodes.extend(vrp.get_path(curr, vrp.landfill)[1:])
-        
-        for n in full_path_nodes:
-            if n in transited_counter:
-                transited_counter[n] += 1
-
-    print(f"Total Clientes Esperados: {len(vrp.customers)}")
-    print(f"Total Clientes Servidos:  {len(serviced_set)}")
-    
-    coverage_check = len(serviced_set) == len(vrp.customers)
-    print(f"¿Cobertura Completa?      {'[SÍ]' if coverage_check else '[NO]'}")
-    
-    if not coverage_check:
-        missing = set(vrp.customers) - serviced_set
-        print(f"Faltan: {missing}")
-    
-    print("\n[DETALLE DE VISITAS]")
-    print(f"{'Nodo ID':<15} | {'Estado':<10} | {'Veces Servido':<15} | {'Veces Transitado':<15}")
-    print("-" * 65)
-    
-    for cust in vrp.customers:
-        is_serviced = cust in serviced_set
-        transit_count = transited_counter[cust]
-        status = "OK" if is_serviced else "MISSING"
-        serviced_count = 1 if is_serviced else 0
-        
-        print(f"{cust:<15} | {status:<10} | {serviced_count:<15} | {transit_count:<15}")
-        
-    print("-" * 65)
-    print("NOTA: 'Veces Transitado' > 1 es NORMAL y ÓPTIMO. "
-          "Significa que el camión pasó por esa esquina para llegar a otra calle, "
-          "pero solo recolectó basura 1 vez.")
-    print("="*60)
-
-def detailed_trip_audit(vrp, routes):
-    """
-    Genera un informe impreso detallando los viajes intermedios de cada camión hacia el relleno 
-    sanitario (vertedero), reportando la cantidad de basura en toneladas y el tiempo acumulado de jornada.
-    
-    Parámetros:
-    -----------
-    vrp : VRPSystem
-        Instancia del sistema VRP.
-    routes : list of lists
-        Rutas del sistema.
-    """
-    print(f"\n{'='*80}")
-    print("AUDITORÍA DE VIAJES AL VERTEDERO (Carga por Descarga)")
-    print(f"{'='*80}\n")
-    
-    fleet_total_load = 0.0
-    fleet_total_time = 0.0
-    stop_time_sec = CONFIG['STOP_TIME_SEC']
-    
-    for truck_idx, route in enumerate(routes, 1):
-        print(f"{'─'*80}")
-        print(f"CAMIÓN {truck_idx}")
-        print(f"{'─'*80}")
-        
-        trip_number = 0
-        current_trip_load = 0.0
-        truck_total_load = 0.0
-        truck_total_time = 0.0
-        
-        current_node = vrp.garage
-        current_time = 0.0
-        
-        for i, node in enumerate(route):
-            dist = vrp.get_dist_km(current_node, node)
-            
-            if current_node == vrp.garage:
-                speed = CONFIG['SPEED_EMPTY_TO_ZONE']
-            elif current_node == vrp.landfill:
-                speed = CONFIG['SPEED_EMPTY_TO_ZONE']
-            elif node == vrp.landfill:
-                speed = CONFIG['SPEED_FULL_TO_LANDFILL']
-            else:
-                if dist <= 0.25:
-                    speed = CONFIG['SPEED_COLLECTING']
-                else:
-                    speed = CONFIG['SPEED_FULL_TO_LANDFILL']
-            
-            travel_time = dist / speed
-            current_time += travel_time
-            
-            if node == vrp.landfill:
-                trip_number += 1
-                hours, minutes, time_str = safe_hours_mins(current_time)
-                
-                print(f"  Viaje #{trip_number} al Vertedero:")
-                print(f"    Carga descargada: {current_trip_load:.2f} ton")
-                print(f"    Tiempo acumulado: {time_str}")
-                print()
-                
-                truck_total_load += current_trip_load
-                current_trip_load = 0.0
-            else:
-                demand = vrp.city_graph.nodes[node].get('demand', 0)
-                current_trip_load += demand
-                
-                demand_kg = demand * 1000.0
-                collection_time_sec = stop_time_sec + 0.122 * demand_kg
-                current_time += collection_time_sec / 3600.0
-            
-            current_node = node
-        
-        if current_trip_load > 0 or route[-1] != vrp.landfill:
-            if route[-1] != vrp.landfill:
-                dist = vrp.get_dist_km(route[-1], vrp.landfill)
-                current_time += dist / CONFIG['SPEED_FULL_TO_LANDFILL']
-            
-            trip_number += 1
-            hours, minutes, time_str = safe_hours_mins(current_time)
-            
-            print(f"  Viaje #{trip_number} al Vertedero (FINAL):")
-            print(f"    Carga descargada: {current_trip_load:.2f} ton")
-            print(f"    Tiempo acumulado: {time_str}")
-            print()
-            
-            truck_total_load += current_trip_load
-         
-        dist_return = vrp.get_dist_km(vrp.landfill, vrp.garage)
-        current_time += dist_return / CONFIG['SPEED_RETURN_EMPTY']
-        truck_total_time = current_time
-        
-        hours, minutes, time_str = safe_hours_mins(truck_total_time)
-        
-        print(f"  RESUMEN CAMIÓN {truck_idx}:")
-        print(f"    Total viajes al vertedero: {trip_number}")
-        print(f"    Total basura recolectada:  {truck_total_load:.2f} ton")
-        print(f"    Tiempo total de turno:     {time_str}")
-        print()
-        
-        fleet_total_load += truck_total_load
-        fleet_total_time += truck_total_time
-     
-    print(f"{'='*80}")
-    print(f"RESUMEN TOTAL DE LA FLOTA")
-    print(f"{'='*80}")
-    print(f"  Total camiones:           {len(routes)}")
-    print(f"  Total basura recolectada: {fleet_total_load:.2f} ton")
-    
-    avg_time = fleet_total_time / len(routes) if routes else 0
-    hours, minutes, time_str = safe_hours_mins(avg_time)
-    print(f"  Tiempo promedio/camión:   {time_str}")
-    print(f"{'='*80}\n")
-
-def detailed_audit_initial(vrp, routes, title="SOLUCIÓN INICIAL"):
-    """
-    Imprime un desglose de kilometraje consolidado (Recolección vs Traslados) rápido para 
-    la solución inicial/base.
-    
-    Parámetros:
-    -----------
-    vrp : VRPSystem
-        Instancia del sistema VRP.
-    routes : list of lists
-        Rutas a auditar.
-    title : str, opcional
-        Título impreso (defecto 'SOLUCIÓN INICIAL').
-    """
-    print(f"\n{'='*70}")
-    print(f"DETALLE AUDITORÍA DE RUTAS - {title}")
-    print(f"{'='*70}")
-    
-    total_fleet_service = 0
-    total_fleet_commute = 0
-    
-    audit_table_rows = []
-
-    for i, route in enumerate(routes):
-        dumps = 0
-        
-        d_start = vrp.get_dist_km(vrp.garage, route[0])
-        commute_dist = d_start
-        service_dist = 0
-        
-        current_node = route[0]
-        
-        for idx in range(len(route)-1):
-            u = route[idx]
-            v = route[idx+1]
-            dist = vrp.get_dist_km(u, v)
-            
-            if u == vrp.landfill or v == vrp.landfill:
-                commute_dist += dist
-            else:
-                service_dist += dist
-                
-            if u == vrp.landfill:
-                dumps += 1
-        
-        last_node = route[-1]
-        if last_node != vrp.landfill:
-             d_end = vrp.get_dist_km(last_node, vrp.landfill)
-             commute_dist += d_end
-        
-        d_return = vrp.get_dist_km(vrp.landfill, vrp.garage)
-        commute_dist += d_return
-        
-        total_dist = commute_dist + service_dist
-        
-        audit_table_rows.append([i+1, service_dist, commute_dist, total_dist])
-        
-        total_fleet_service += service_dist
-        total_fleet_commute += commute_dist
-
-    print(f"\n{'='*70}")
-    print("RESUMEN TABULAR DE KILOMETRAJE (Recolección vs Traslados)")
-    print(f"{'-'*70}")
-    print(f"{'Camión':<8} | {'Recolección (km)':<18} | {'Traslado (km)':<15} | {'Total (km)':<12} | {'% Improd.':<10}")
-    print(f"{'-'*70}")
-    
-    for row in audit_table_rows:
-        truck_id, s_dist, c_dist, t_dist = row
-        perc = (c_dist/t_dist)*100 if t_dist > 0 else 0
-        print(f"{truck_id:<8} | {s_dist:<18.2f} | {c_dist:<15.2f} | {t_dist:<12.2f} | {perc:<9.1f}%")
-        
-    print(f"{'-'*70}")
-    
-    total_km = total_fleet_service + total_fleet_commute
-    total_perc = (total_fleet_commute/total_km)*100 if total_km > 0 else 0
-    
-    print(f"{'TOTAL':<8} | {total_fleet_service:<18.2f} | {total_fleet_commute:<15.2f} | {total_km:<12.2f} | {total_perc:<9.1f}%")
-    print(f"{'='*70}\n")
 
 def calculate_route_metrics(vrp, route):
     """
@@ -469,7 +95,7 @@ def calculate_detailed_route_metrics(vrp, route):
             dist_full_to_landfill += dist
             
         else:
-            if dist <= 0.25:
+            if dist <= CONFIG['COLLECTING_THRESHOLD_KM']:
                 speed = CONFIG['SPEED_COLLECTING']
             else:
                 speed = CONFIG['SPEED_FULL_TO_LANDFILL']
@@ -487,7 +113,7 @@ def calculate_detailed_route_metrics(vrp, route):
             customers_served += 1
             
             demand_kg = demand * 1000.0
-            collection_time_sec = stop_time_sec + 0.122 * demand_kg
+            collection_time_sec = stop_time_sec + CONFIG['SERVICE_SEC_PER_KG'] * demand_kg
             collection_time_hours = collection_time_sec / 3600.0
             total_time += collection_time_hours
         
@@ -652,7 +278,7 @@ def print_detailed_solution_analysis(vrp, routes, title="ANÁLISIS DETALLADO"):
             elif node == vrp.landfill:
                 speed = CONFIG['SPEED_FULL_TO_LANDFILL']
             else:
-                if dist <= 0.25:
+                if dist <= CONFIG['COLLECTING_THRESHOLD_KM']:
                     speed = CONFIG['SPEED_COLLECTING']
                 else:
                     speed = CONFIG['SPEED_FULL_TO_LANDFILL']
@@ -676,7 +302,7 @@ def print_detailed_solution_analysis(vrp, routes, title="ANÁLISIS DETALLADO"):
                 current_trip_load += demand
                 
                 demand_kg = demand * 1000.0
-                collection_time_sec = stop_time_sec + 0.122 * demand_kg
+                collection_time_sec = stop_time_sec + CONFIG['SERVICE_SEC_PER_KG'] * demand_kg
                 current_time += collection_time_sec / 3600.0
             
             current_node = node
@@ -792,7 +418,7 @@ def print_detailed_trips_table(vrp, routes):
                 elif node == vrp.landfill:
                     speed = speed_full_to_landfill
                 else:
-                    if dist <= 0.25:
+                    if dist <= CONFIG['COLLECTING_THRESHOLD_KM']:
                         speed = speed_collecting
                     else:
                         speed = speed_full_to_landfill
@@ -807,7 +433,7 @@ def print_detailed_trips_table(vrp, routes):
                     trip_clients += 1
                     
                     # Tiempo de servicio
-                    service_time = (stop_time_sec + 0.122 * (demand * 1000.0)) / 3600.0
+                    service_time = (stop_time_sec + CONFIG['SERVICE_SEC_PER_KG'] * (demand * 1000.0)) / 3600.0
                     trip_time += service_time
                     
                 current_node = node

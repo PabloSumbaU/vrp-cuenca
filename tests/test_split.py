@@ -1,8 +1,8 @@
 """
 tests/test_split.py
 ====================
-Validación, sin conexión, de la partición óptima del cromosoma (fase 2, D.5).
-Detalle: docs/17_split.md.
+Validación, sin conexión, de la partición óptima del cromosoma (D.5).
+Detalle: docs/04_algoritmo.md, sección 6.
 
   1. Las rutas del split son factibles según un simulador independiente (misma
      regla de tiempos que la evaluación): carga de cada viaje <= capacidad,

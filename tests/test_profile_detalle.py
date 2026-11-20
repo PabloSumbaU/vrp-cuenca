@@ -169,7 +169,7 @@ def analizar(vrp):
     else:
         print("  -> NO es idempotente en todos los casos: cachear las élites SÍ cambiaría el comportamiento")
         print("     del algoritmo (las élites hoy podrían mejorar un poco en cada re-reparación).")
-        print("     Decidir con el equipo si ese comportamiento es deseado antes de cachear.")
+        print("     Decidir si ese comportamiento es deseado antes de cachear.")
 
     # ------------------------------------------------------------------ 3)
     print("\n" + "=" * 78)

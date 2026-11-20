@@ -2,7 +2,7 @@
 tests/test_correcciones_ga.py
 ==============================
 Validación, sin conexión y en segundos, de las correcciones del algoritmo genético
-(punto 3, fase 1):
+respecto del código heredado:
   H1  reparación con reloj y carga por camión
   H3  regreso al garaje de cada camión y límite de flota
   H6  parámetros en config.py y selección proporcional a la población
@@ -16,7 +16,7 @@ sys.path.append(".")
 
 from tests.grafo_sintetico import construir
 from src.config import CONFIG
-# Estas pruebas validan la fase 1, cuya aptitud es km + penalizaciones: se fija el
+# Estas pruebas validan las correcciones con la aptitud heredada, cuya aptitud es km + penalizaciones: se fija el
 # modo heredado (la aptitud en costo se prueba en tests/test_aptitud_costo.py).
 CONFIG['APTITUD'] = 'heredada'
 # ...y la decodificación heredada (el split se prueba en tests/test_split.py).

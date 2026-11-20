@@ -143,7 +143,7 @@ garaje → π[i] → … → (relleno → …)* → π[j−1] → relleno → ga
 - **Descargas:** dentro de la jornada, el camión va al relleno cuando el siguiente
   cliente no cabe en la carga.
 - **Costo:** `w_km × km + w_camión`. Con la aptitud en costo, los pesos son
-  0.974 USD/km y 179.03 USD por camión; con la heredada, 1 por km y 2,000 por
+  0.963 USD/km y 179.03 USD por camión; con la heredada, 1 por km y 2,000 por
   camión (`pesos_aptitud`).
 - **Factibilidad:** la jornada es factible si el tiempo total (traslados con las
   velocidades por umbral, servicio, descargas, viaje final al relleno y regreso al
@@ -225,7 +225,7 @@ Con cualquiera de las dos decodificaciones, la aptitud se calcula con
 `costos.aptitud(km, camiones, eventos)`, según `CONFIG['APTITUD']`:
 
 ```
-costo (por defecto) = 0.974 USD/km × km + 179.03 USD × camiones + 10⁷ × máx(0, camiones − 28)
+costo (por defecto) = 0.963 USD/km × km + 179.03 USD × camiones + 10⁷ × máx(0, camiones − 28)
 heredada            = km + 5,000 × eventos + 2,000 × (camiones − 1) + 10⁷ × máx(0, camiones − 28)
 ```
 
@@ -288,8 +288,8 @@ para usar solo 30 o 15.
 
 ## 9. Evidencia de las decisiones de diseño
 
-Corridas cortas (población 12–20, 30–50 generaciones). Indican tendencias, no
-magnitudes definitivas.
+Corridas cortas (población 12–20, 30–50 generaciones), hechas con un diésel de
+3.113 USD/gal (0.974 USD/km). Indican tendencias, no magnitudes definitivas.
 
 **Aptitud en costo frente a la heredada.**
 

@@ -88,7 +88,7 @@ python -X utf8 src/evaluar_plan.py --plan resultados/mejor_solucion_seed42.json 
 | `--aptitud` | `costo` | `costo`: USD ([docs/05_costos.md](docs/05_costos.md)). `heredada`: km + penalizaciones |
 | `--decodificacion` | `split` | `split`: corte óptimo del cromosoma en camiones. `heredada`: llenar el camión mientras quepa |
 | `--reparar` | `si` | `no` apaga la reparación ("recoger al pasar"). Úsalo solo para experimentos |
-| `--check-accesibilidad` | no | Verifica que cada cliente tenga ida y vuelta. **Reescribe el archivo del grafo** ([docs/01_grafo.md](docs/01_grafo.md)) |
+| `--check-accesibilidad` | no | Verifica que cada cliente tenga ida y vuelta, y excluye los que no ([docs/01_grafo.md](docs/01_grafo.md)) |
 | `--export` | no | Al final, exporta mapas Folium, un GeoPackage y un JSON de las rutas |
 | `--sin-reporte` | no | No genera el reporte HTML de resultados |
 
@@ -113,7 +113,7 @@ python -X utf8 tests/humo_main_sintetico.py    # main.py completo sobre un grafo
 ```
 
 Hay siete scripts de prueba que corren sin conexión y sin el grafo común, con
-138 verificaciones en total. Cada script se ejecuta por separado y termina con
+139 verificaciones en total. Cada script se ejecuta por separado y termina con
 `TODO OK: n/n pruebas`. El detalle está en [docs/07_pruebas.md](docs/07_pruebas.md).
 
 ## Documentación

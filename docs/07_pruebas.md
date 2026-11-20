@@ -33,10 +33,10 @@ Lo usan todas las pruebas que corren sin conexión. Tiene 4,851 nodos.
 | `test_correcciones_ga.py` | 10 | Reparación por camión; regreso al garaje y límite de flota; élite y padres proporcionales; ninguna constante de negocio escrita en las funciones corregidas |
 | `test_aptitud_costo.py` | 21 | Parámetros de costo calculados a mano; modo heredado idéntico al código anterior (`tests/datos/aptitud_heredada_referencia.json`); modo costo igual a la fórmula exacta; penalizaciones |
 | `test_split.py` | 17 | Factibilidad según un simulador independiente; km y costo exactos; nunca peor que la decodificación heredada; óptimo frente a la fuerza bruta; velocidad; eventos en el modo heredado |
-| `test_reporte_rutas.py` | 18 | `simular_camion` igual a `metrics.py` (km por sección, horas, carga); codificación de la geometría; pestañas de la página; reconstrucción desde el JSON |
+| `test_reporte_rutas.py` | 19 | `simular_camion` igual a `metrics.py` (km por sección, horas, carga), también con otros valores de umbral y tiempo por kg; codificación de la geometría; pestañas de la página; reconstrucción desde el JSON |
 | `test_evaluar_plan.py` | 7 | Plan evaluado con otra demanda; aviso si las paradas no coinciden |
 
-En total son 138 verificaciones (137 en un clon superficial). Cada script tarda segundos o pocos minutos.
+En total son 139 verificaciones (138 en un clon superficial). Cada script tarda segundos o pocos minutos.
 
 ## 3. Prueba de punta a punta
 

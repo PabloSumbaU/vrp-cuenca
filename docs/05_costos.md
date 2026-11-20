@@ -27,7 +27,7 @@ costo (USD) = (combustible + mantenimiento + carbono) por km × km
 
 | Parámetro (`config.py`) | Valor | Fuente | Confianza |
 |---|---|---|---|
-| `FUEL_PRICE_PER_GALLON` | 3.113 USD/gal | Diésel Premium automotor, precio de la ARCH vigente del 12 de octubre al 11 de noviembre de 2026 [1] | Alta, pero cambia cada mes (sección 5) |
+| `FUEL_PRICE_PER_GALLON` | 3.063 USD/gal | Precio vigente del 12 de noviembre al 11 de diciembre de 2026 (Decreto 531) [1] | Alta, pero cambia cada mes (sección 5) |
 | `KM_PER_GALLON` | 4.5 km/gal (2.8 mi/gal) | Heredado | Media: recolectores medidos en EE. UU. rinden 3.1–3.9 km/gal [2] |
 | `MAINTENANCE_USD_PER_KM` | 0.282 USD/km | ATRI: 0.404 USD/mi de reparación y mantenimiento + 0.050 USD/mi de llantas [3] | Baja: son camiones pesados de larga distancia en EE. UU. |
 | `CO2_KG_PER_GALLON` | 10.21 kg CO2/gal | EPA, *Emission Factors for Greenhouse Gas Inventories*, diésel [4] | Alta |
@@ -41,14 +41,14 @@ Valores derivados (los comprueba `tests/test_aptitud_costo.py`):
 
 | Fórmula (`costos.py`) | Valor |
 |---|---|
-| Combustible: `costo_combustible_km()` = precio ÷ rendimiento | 0.692 USD/km |
-| Combustible + mantenimiento: `costo_variable_km()` | **0.974 USD/km** |
+| Combustible: `costo_combustible_km()` = precio ÷ rendimiento | 0.681 USD/km |
+| Combustible + mantenimiento: `costo_variable_km()` | **0.963 USD/km** |
 | Costo mensual de un trabajador = salario × (1 + cargas) + SBU/12: recolector / conductor | 924.50 / 1,105.37 USD |
 | Tripulación: `costo_tripulacion_jornada()` = (3 × recolector + conductor) ÷ jornadas por mes | **179.03 USD** |
 | Emisiones: `emisiones_kg_km()` | 2.269 kg CO2/km |
 
 **Qué significa:**
-- Un camión adicional cuesta lo mismo que ~184 km.
+- Un camión adicional cuesta lo mismo que ~186 km.
 - Con la aptitud heredada, un camión "costaba" 2,000 km y un evento de deadheading
   5,000 km. El algoritmo cambiaba un camión por menos de un evento evitado, y
   agregaba camiones casi vacíos ([04_algoritmo.md](04_algoritmo.md), sección 9).
@@ -91,12 +91,10 @@ aptitud = km + 5,000 × eventos + 2,000 × (camiones − 1) + 10⁷ × máx(0, c
   - `reporte_rutas.py` usa `desglose()`. Si los parámetros cambiaron después de la
     corrida, avisa que el costo guardado no coincide.
 
-**Precio del diésel por actualizar:**
-- Desde el 12 de noviembre de 2026, el diésel cuesta **3.063 USD/gal** [7]. Con ese
-  precio, el costo por km baja a 0.963 USD/km.
-- `config.py` todavía tiene 3.113. El reporte HTML ya muestra un aviso.
-- El precio cambia cada mes: hay que revisarlo antes de cada corrida que se vaya a
-  presentar.
+**Precio del diésel:** cambia cada mes. Hay que revisar `FUEL_PRICE_PER_GALLON`
+antes de cada corrida que se vaya a presentar. El precio anterior (3.113 USD/gal,
+del 12 de octubre al 11 de noviembre de 2026 [7]) daba 0.974 USD/km; las cifras de
+[04_algoritmo.md](04_algoritmo.md), sección 9, se calcularon con él.
 
 ## 6. Limitaciones
 
@@ -109,8 +107,8 @@ aptitud = km + 5,000 × eventos + 2,000 × (camiones − 1) + 10⁷ × máx(0, c
 
 ## Fuentes
 
-1. El Comercio, "Precio de los combustibles baja en Ecuador desde el 12 de octubre
-   de 2026" (precios de la ARCH).
+1. El Universo (2026). Decreto 531: precio del diésel del 12 de noviembre al 11 de
+   diciembre de 2026.
 2. K. Simpson, "Ideal Idle Idea", *Waste360*, 2006 (recolectores de Abilene, Texas:
    1.9 mi/gal sin y 2.4 mi/gal con sistema de ralentí).
 3. ATRI, *An Analysis of the Operational Costs of Trucking: 2026 Update* (datos de
@@ -120,5 +118,5 @@ aptitud = km + 5,000 × eventos + 2,000 × (camiones − 1) + 10⁷ × máx(0, c
 5. Código del Trabajo del Ecuador e IESS: aporte patronal, fondos de reserva,
    décimo tercero, décimo cuarto y vacaciones.
 6. El Universo, "Salario básico unificado 2026": 482 USD.
-7. El Universo (2026). Decreto 531: precio del diésel del 12 de noviembre al 11 de
-   diciembre de 2026.
+7. El Comercio, "Precio de los combustibles baja en Ecuador desde el 12 de octubre
+   de 2026" (precios de la ARCH).

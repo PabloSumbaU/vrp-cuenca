@@ -124,9 +124,9 @@ No forma parte del flujo por defecto: la componente fuertemente conexa del recor
 ya lo garantiza, y en este grafo excluye 0 de 10,586 clientes. Se activa con
 `main.py --check-accesibilidad`.
 
-> **Atención:** con `--check-accesibilidad`, `main.py` (igual que
-> `python src/accesibilidad.py`) **sobrescribe** `data/grafo_urbano_cuenca.graphml`
-> con las etiquetas nuevas.
+Si excluye algún cliente, `main.py` escribe el grafo con las etiquetas nuevas en un
+archivo temporal y lo usa solo en esa corrida; el archivo original no se modifica.
+`python src/accesibilidad.py` solo informa cuántos clientes se excluirían.
 
 ## 6. Limitaciones
 
