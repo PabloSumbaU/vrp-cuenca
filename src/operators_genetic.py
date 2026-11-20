@@ -7,12 +7,22 @@ mutaciones. Detalle: docs/04_algoritmo.md.
 """
 
 import random
+
+import numpy as np
+
 from src.config import CONFIG
 from src.costos import aptitud
 from src.simulacion import velocidad, servicio_h, jornada_efectiva_h
 
 
 def repair_chromosome(chromosome, system):
+    """Reparación compilada (src/reparacion_numba.py); mismo resultado que
+    repair_chromosome_python, que queda como referencia de validación."""
+    from src.reparacion_numba import repair_chromosome_numba
+    return repair_chromosome_numba(chromosome, system)
+
+
+def repair_chromosome_python(chromosome, system):
     """
     Reparación ("recoger al pasar"): si el camino hacia el siguiente cliente pasa por
     clientes todavía no visitados, se los adelanta en el cromosoma. Simula cada
@@ -138,7 +148,37 @@ def create_individual(node_list):
 
 def create_nearest_neighbor_individual(system, randomness=0.3):
     """Vecino más cercano: desde el garaje, elige al azar entre el `randomness` (fracción)
-    de los clientes no visitados más cercanos. Igual que en el código heredado."""
+    de los clientes no visitados más cercanos. Igual que en el código heredado.
+
+    Versión con numpy sobre la matriz de distancias del split: consume el generador
+    aleatorio igual que create_nearest_neighbor_individual_python (random.choice
+    sobre los k más cercanos) y, como ella, desempata por el identificador del nodo:
+    elige el mismo cliente."""
+    import numpy as np
+    from src.split import preparar
+    d = preparar(system)
+    D, pos = d['D'], d['pos']
+    nodos = d['nodos']
+    orden = sorted(system.customers, key=lambda n: (isinstance(n, str), n))
+    rango = np.zeros(len(nodos), np.int64)
+    for k_, n in enumerate(orden):
+        rango[pos[n]] = k_
+    restantes = np.array([pos[c] for c in system.customers], np.int64)
+    actual = d['g']
+    ruta = []
+    while restantes.size:
+        dist = D[actual, restantes]
+        k = min(max(1, int(restantes.size * randomness)), restantes.size)
+        i = random.choice(range(k))                 # mismo consumo que random.choice(lista[:k])
+        elegido = np.lexsort((rango[restantes], dist))[i]
+        actual = int(restantes[elegido])
+        ruta.append(nodos[actual])
+        restantes = np.delete(restantes, elegido)
+    return ruta
+
+
+def create_nearest_neighbor_individual_python(system, randomness=0.3):
+    """Referencia de validación de create_nearest_neighbor_individual."""
     unvisited = set(system.customers)
     route = []
 
@@ -162,7 +202,91 @@ def create_nearest_neighbor_individual(system, randomness=0.3):
     return route
 
 
+def _matriz(vrp):
+    """(D, pos): km entre puntos de interés (la misma matriz del split) y posición de
+    cada nodo en ella."""
+    from src.split import preparar
+    d = preparar(vrp)
+    return d['D'], d['pos']
+
+
+def _posiciones(ind, pos):
+    return np.fromiter((pos[n] for n in ind), np.int64, len(ind))
+
+
+# Operadores con numpy sobre la matriz de distancias. Dan el mismo resultado que las
+# versiones *_python (referencia, al final del archivo): mismos empates (orden
+# estable), mismas sumas (de izquierda a derecha) y el mismo consumo del generador
+# aleatorio. Lo comprueba tests/test_reparacion.py.
+
 def greedy_subtour_crossover(vrp, parent1, parent2, k_neighbors=20):
+    """Cruce por subtours cercanos: copia del padre 1 un barrio de k_neighbors clientes
+    alrededor de un centro al azar y completa con el orden del padre 2. Igual que en el
+    código heredado."""
+    size = len(parent1)
+    if size < 3:
+        return parent1.copy()
+    center_node = random.choice(parent1)
+    D, pos = _matriz(vrp)
+    p1 = _posiciones(parent1, pos)
+    c = pos[center_node]
+    dist = D[c, p1] + D[p1, c]
+    k = min(k_neighbors, size)
+    cluster_set = {parent1[i] for i in np.argsort(dist, kind='stable')[:k]}
+
+    child = [-1] * size
+    for i in range(size):
+        if parent1[i] in cluster_set:
+            child[i] = parent1[i]
+    current_p2_idx = 0
+    for i in range(size):
+        if child[i] == -1:
+            while parent2[current_p2_idx] in cluster_set:
+                current_p2_idx += 1
+            child[i] = parent2[current_p2_idx]
+            current_p2_idx += 1
+    return child
+
+
+def mutate(vrp, ind, n_closest=15):
+    """Intercambia un cliente al azar con uno de sus n_closest clientes más cercanos.
+    Igual que en el código heredado."""
+    if len(ind) < 2:
+        return ind
+    a_idx = random.randrange(len(ind))
+    D, pos = _matriz(vrp)
+    otros = np.delete(np.arange(len(ind)), a_idx)
+    dist = D[pos[ind[a_idx]], _posiciones(ind, pos)[otros]]
+    k = min(n_closest, len(otros))
+    i = random.choice(range(k))                     # mismo consumo que random.choice(lista[:k])
+    b_idx = int(otros[np.argsort(dist, kind='stable')[i]])
+    ind[a_idx], ind[b_idx] = ind[b_idx], ind[a_idx]
+    return ind
+
+
+def smart_inversion_mutation(vrp, ind):
+    """Invierte un tramo al azar si eso acorta su distancia en km (un paso de 2-opt).
+    Igual que en el código heredado."""
+    if len(ind) < 3:
+        return ind
+    i, j = sorted(random.sample(range(len(ind)), 2))
+    D, pos = _matriz(vrp)
+    seg = _posiciones(ind[i:j + 1], pos)
+    prev = pos[ind[i - 1]] if i > 0 else pos[vrp.garage]
+    post = pos[ind[j + 1]] if j < len(ind) - 1 else pos[vrp.landfill]
+    # cumsum suma de izquierda a derecha, igual que el bucle de la referencia.
+    actual = np.cumsum(np.concatenate(([D[prev, seg[0]] + D[seg[-1], post]], D[seg[:-1], seg[1:]])))[-1]
+    nuevo = np.cumsum(np.concatenate(([D[prev, seg[-1]] + D[seg[0], post]],
+                                      D[seg[:0:-1], seg[-2::-1]])))[-1]
+    if nuevo < actual:
+        ind[i:j + 1] = reversed(ind[i:j + 1])
+    return ind
+
+
+# ---------------------------------------------------------------------------
+# Referencias en Python puro (validación)
+# ---------------------------------------------------------------------------
+def greedy_subtour_crossover_python(vrp, parent1, parent2, k_neighbors=20):
     """Cruce por subtours cercanos: copia del padre 1 un barrio de k_neighbors clientes
     alrededor de un centro al azar y completa con el orden del padre 2. Igual que en el
     código heredado."""
@@ -199,7 +323,7 @@ def greedy_subtour_crossover(vrp, parent1, parent2, k_neighbors=20):
     return child
 
 
-def mutate(vrp, ind, n_closest=15):
+def mutate_python(vrp, ind, n_closest=15):
     """Intercambia un cliente al azar con uno de sus n_closest clientes más cercanos.
     Igual que en el código heredado."""
     if len(ind) < 2:
@@ -224,7 +348,7 @@ def mutate(vrp, ind, n_closest=15):
     return ind
 
 
-def smart_inversion_mutation(vrp, ind):
+def smart_inversion_mutation_python(vrp, ind):
     """Invierte un tramo al azar si eso acorta su distancia en km (un paso de 2-opt).
     Igual que en el código heredado."""
     if len(ind) < 3:

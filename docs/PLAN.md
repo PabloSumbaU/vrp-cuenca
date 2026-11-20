@@ -203,8 +203,21 @@ varía entre semillas.
   búsqueda local y la calibración ([08_pendientes.md](08_pendientes.md)).
 - [x] Código: `main.py --carpeta`, `semana.py --carpeta`, `convergencia.py` y
   `tests/test_convergencia.py` (5 verificaciones).
-- [ ] Corrida de prueba en local (zona 3, población 60, 1000 generaciones, semilla 1)
-  para medir el tiempo.
+- [x] Corrida de prueba en local (zona 3, población 60, 1000 generaciones, semilla 1):
+  25 min.
+  - El costo bajó de 3,143 a 2,224 USD (−29 %) y de 10 a 8 rutas.
+  - Seguía mejorando en la generación 990, así que no ha convergido: 2,500 USD en la
+    generación 500 y 2,224 en la 1000.
+  - Frente a la corrida semanal (población 20, 50 generaciones: 2,877 USD y 10
+    rutas), es un 23 % más barato. Los números de la semana son pesimistas.
+- [x] Velocidad: el perfil mostró que la reparación en Python se llevaba ~70 % del
+  tiempo.
+  - Ahora está compilada con numba, y el vecino más cercano, el cruce y las
+    mutaciones usan numpy.
+  - Dan exactamente el mismo resultado con la misma semilla, unas 10 veces más
+    rápido.
+- [ ] Experimento de convergencia con más generaciones (3000), ya con la versión
+  rápida.
 - [ ] Experimento completo y decisión.
 
 ### Hito 6. Sensibilidad y alternativas — pendiente

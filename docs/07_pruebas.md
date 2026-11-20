@@ -32,7 +32,7 @@ la población urbana es la misma que en el grafo común, porque usa el mismo lí
 | `test_demanda.py` | 25 | Clasificación de nodos y calles; esquina que atiende a cada punto; casos de borde; *B* = *P<sub>u</sub>* × GPC; *B<sub>p</sub>* por parroquia; partes iguales entre esquinas; días acumulados; igualdad con el reparto equitativo anterior escalado a la GPC nueva; fusión de esquinas |
 | `test_compactacion.py` | 12 | Fusión de esquinas con búsqueda acotada igual a Dijkstra completo por par; variante de un sentido; entrega dividida; nodos virtuales; aristas paralelas; matriz de scipy igual a networkx; cobertura |
 | `test_costos.py` | 11 | Parámetros de costo calculados a mano; aptitud igual a la fórmula exacta; km del recorrido completo; exceso de flota; precio del carbono; desglose |
-| `test_reparacion.py` | 10 | La reparación devuelve una permutación, baja los eventos de deadheading y el costo, y reordena todo el cromosoma (un reloj por camión); élite y padres proporcionales; ninguna constante de negocio escrita en el código |
+| `test_reparacion.py` | 14 | La reparación devuelve una permutación, baja los eventos de deadheading y el costo, y reordena todo el cromosoma (un reloj por camión); élite y padres proporcionales; ninguna constante de negocio escrita en el código; la reparación compilada, el vecino más cercano, el cruce y las mutaciones con numpy dan lo mismo que sus versiones en Python |
 | `test_split.py` | 11 | Factibilidad (jornada efectiva, ventana de recolección, capacidad), km y horas según `simulacion.simular_camion`; km y costo exactos; nunca peor que llenar el camión mientras quepa; óptimo frente a la fuerza bruta en instancias pequeñas |
 | `test_cw_numba.py` | 7 | Clarke & Wright compilado da el mismo cromosoma que la versión en Python; reproducibilidad con la semilla |
 | `test_simulacion.py` | 15 | Reglas de velocidad; tiempo de servicio; tiempo en el relleno; `simular_camion` igual a un simulador independiente (km, horas, horas de recolección, carga por viaje), también con otros parámetros; `metrics.py` y el JSON de `--export` salen de la simulación |
@@ -40,11 +40,11 @@ la población urbana es la misma que en el grafo común, porque usa el mismo lí
 | `test_convergencia.py` | 5 | Costo en cada corte de generaciones según el historial; última generación con mejora; promedio y rango entre semillas; tabla |
 | `test_reporte_rutas.py` | 18 | Cifras por camión de la página iguales a `metrics.py` (km por sección, horas, carga); codificación de la geometría; pestañas de la página; reconstrucción desde el JSON |
 
-En total son 133 verificaciones; cada script tarda segundos o pocos minutos.
+En total son 137 verificaciones; cada script tarda segundos o pocos minutos.
 
 `test_demanda.py`, prueba 4, compara con `src/demanda.py` del commit `05d9cba`
 leyéndolo con `git show`. En un clon superficial que no tenga ese commit, la prueba
-se omite: `test_demanda.py` queda con 24 y el total con 132.
+se omite: `test_demanda.py` queda con 24 y el total con 136.
 
 ## 3. Prueba de punta a punta
 

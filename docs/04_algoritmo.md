@@ -155,6 +155,20 @@ La reparación del código heredado usaba un único reloj para todo el cromosoma
 nunca se reiniciaba al cambiar de camión, así que solo reparaba el primer ~11 % del
 cromosoma (H1).
 
+**Versión compilada.** `repair_chromosome` llama a `src/reparacion_numba.py`, que
+hace lo mismo sobre arreglos (matriz de distancias del split y predecesores de
+Dijkstra para los caminos). `repair_chromosome_python` queda como referencia, y
+`tests/test_reparacion.py` comprueba que dan el mismo cromosoma, también con otros
+parámetros.
+
+**Operadores con numpy.** El vecino más cercano, el cruce y las dos mutaciones usan
+la matriz de distancias del split en lugar de `get_dist_km`. Dan el mismo resultado
+que sus versiones `*_python`, porque usan el mismo desempate, las mismas sumas de
+izquierda a derecha y el mismo consumo del generador aleatorio. Con la misma
+semilla, una corrida da lo mismo que antes, pero unas 10 veces más rápido.
+Perfil con cProfile sobre el grafo sintético, en una zona de unas 1,000 paradas
+con población 60 y 30 generaciones: de 87 s a 8 s, incluida la preparación.
+
 ## 6. Decodificación: cortar el cromosoma en camiones (`src/split.py`)
 
 Es la representación "tour gigante + *split*" de Prins (2004), adaptada a camiones
