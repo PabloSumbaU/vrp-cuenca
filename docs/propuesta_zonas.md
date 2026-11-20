@@ -3,100 +3,88 @@
 Propuesta para que todos los grupos repartan la ciudad de la misma forma. Se usa con
 [propuesta_parametros_comunes.md](propuesta_parametros_comunes.md).
 
-## 1. Qué se sabe y qué se supone
+## 1. Fuente: mapa oficial de la EMAC
 
-| Dato | Valor | Fuente |
-|---|---|---|
-| Frecuencias | Cada vivienda: lunes, miércoles y viernes (LMV) o martes, jueves y sábado (MJS) | EMAC [1]; El Mercurio [2] |
-| Centro Histórico | LMV, de 20:00 a 24:00 | EMAC [1] |
-| Ventanas de recolección | 08–12, 13–17, 15–19, 20–24 | EMAC [1] |
-| Asignación de barrios a días y horarios | **No es pública** | — |
-| Organización real | Sectores ("cuadrantes") limitados por avenidas, uno por tripulación | Entrevista a un chofer de la EMAC |
+La EMAC publica un mapa con **8 zonas de recolección** [1]. Cada zona tiene sus días y
+su horario. El mapa se descargó como KML y está en el repositorio como
+`data/zonas_emac.geojson` (WGS84, campos `zona` y `frec`).
 
-**Supuesto:** la unidad de reparto es la **parroquia urbana completa**. Cualquier
-grupo puede reproducir la división con la capa oficial del límite urbano.
-
-## 2. Basura por parroquia
-
-Basura generada *B* = 204.6 t/día en la zona urbana (2.5 de la propuesta de parámetros).
-Cada parroquia recibe la parte que le toca por población:
-*B<sub>p</sub>* = población de la parroquia × 0.566 kg/hab/día.
-
-La basura de un grupo o de un horario es la **suma** de la de sus parroquias. Los dos
-grupos suman 102.34 + 102.26 = 204.6 t/día.
-
-## 3. Reparto propuesto
-
-| Grupo | Horario | Parroquia | Población (hab) | *B<sub>p</sub>* (t/día) |
+| Zona | Días | Horario | Área total (km²) | Área dentro del límite urbano (km²) |
 |---|---|---|---|---|
-| LMV | 08–12 | Yanuncay | 67,915 | 38.44 |
-| LMV | 08–12 | Sucre | 15,226 | 8.62 |
-| LMV | 15–19 | San Sebastián | 49,612 | 28.08 |
-| LMV | 15–19 | El Batán | 18,478 | 10.46 |
-| LMV | 15–19 | Canaribamba | 11,397 | 6.45 |
-| LMV | 20–24 (Centro Histórico) | El Sagrario | 4,501 | 2.55 |
-| LMV | 20–24 (Centro Histórico) | Gil Ramírez Dávalos | 5,238 | 2.96 |
-| LMV | 20–24 (Centro Histórico) | San Blas | 8,444 | 4.78 |
-| MJS | 08–12 | Bellavista | 33,759 | 19.11 |
-| MJS | 08–12 | El Vecino | 27,889 | 15.79 |
-| MJS | 08–12 | Totoracocha | 28,205 | 15.96 |
-| MJS | 15–19 | Hermano Miguel | 20,687 | 11.71 |
-| MJS | 15–19 | Huayna Cápac | 14,929 | 8.45 |
-| MJS | 15–19 | Machángara | 33,696 | 19.07 |
-| MJS | 15–19 | Monay | 21,500 | 12.17 |
-| | | **Total** | **361,476** | **204.60** |
+| 1 | L-M-V | 08–12 | 5.76 | 5.76 |
+| 2 | L-M-V | 13–17 | 7.02 | 7.02 |
+| 3 | L-M-V | 15–19 | 29.31 | 18.15 |
+| 4 | L-M-V | 20–24 (Centro Histórico) | 3.93 | 3.93 |
+| 5 | M-J-S | 08–12 | 11.71 | 8.03 |
+| 6 | M-J-S | 13–17 | 13.66 | 9.64 |
+| 7 | M-J-S | 15–19 | 21.21 | 8.80 |
+| 8 | M-J-S | 20–24 | 5.86 | 5.86 |
 
-**Cómo se eligió:**
+**Diferencias entre el mapa y el límite urbano:**
 
-| Paso | Regla | Resultado |
+| Diferencia | Valor | Regla propuesta |
 |---|---|---|
-| 1. Centro Histórico | El Sagrario, Gil Ramírez Dávalos y San Blas, en LMV de 20 a 24 h [1] | 10.29 t/día |
-| 2. Grupos LMV y MJS | Se probaron todas las divisiones de las 15 parroquias en dos grupos, cada uno en una sola pieza en el mapa y con el Centro en LMV. Se eligió la de basura más pareja | LMV 102.34 · MJS 102.26 t/día (diferencia 0.08 t) |
-| 3. Horarios de día | Se probaron todas las divisiones de cada grupo en mañana y tarde, y se eligió la más pareja. Un horario no tiene que ser una sola pieza: cada ruta queda dentro de una zona | Diferencia de 2.07 t (LMV) y 0.54 t (MJS) |
-| 4. Horas | Mañana 08–12 y tarde 15–19. El modelo no tiene tráfico por hora, así que la hora solo importa para combinar los turnos de los camiones | — |
+| Partes de las zonas fuera del límite urbano (Ricaurte, Baños y otras) | 31.3 km², en las zonas 3, 5, 6 y 7 | Se recortan al límite urbano: la basura *B* y la red del modelo son solo urbanas |
+| Partes del límite urbano sin zona | 4.6 km² (6.4 %). Sobre todo Monay (47 % de su área), Hermano Miguel (15 %) y Bellavista (11 %) | Se suponen sin viviendas (cerros, parques). La basura de la parroquia se reparte solo en su parte con zona. Una esquina que quede fuera de toda zona va a la zona más cercana |
+| Solape entre las zonas 5 y 8 | 0.06 km² | Se asigna a la zona 5 |
 
-## 4. Basura por día de recolección
+## 2. Basura por zona
 
-Basura recogida = *B* del horario × días acumulados. El primer día de la semana
-(lunes o martes) junta 3 días, porque el domingo no se recoge; los demás días juntan 2.
+**Cálculo:**
+1. La basura de cada parroquia es *B<sub>p</sub>* = población × 0.566 kg/hab/día
+   (tabla en 2.6 de la propuesta de parámetros). Las 15 suman *B* = 204.6 t/día.
+2. *B<sub>p</sub>* se reparte entre las zonas según el área de la parroquia que cae en
+   cada una:
+   *B<sub>p,z</sub>* = *B<sub>p</sub>* × área(*p* ∩ *z*) / área(*p* ∩ zonas).
+3. La basura de la zona es la suma: *B<sub>z</sub>* = Σ<sub>p</sub> *B<sub>p,z</sub>*.
+   Las 8 zonas suman 204.6 t/día.
 
-| Grupo | Horario | *B* (t/día) | Primer día (×3) | Otros días (×2) |
-|---|---|---|---|---|
-| LMV | 08–12 | 47.06 | 141.2 t | 94.1 t |
-| LMV | 15–19 | 44.99 | 135.0 t | 90.0 t |
-| LMV | 20–24 | 10.29 | 30.9 t | 20.6 t |
-| MJS | 08–12 | 50.86 | 152.6 t | 101.7 t |
-| MJS | 15–19 | 51.40 | 154.2 t | 102.8 t |
+Así, todos los grupos tienen las mismas toneladas por zona, aunque usen redes
+distintas. Dentro de cada parte *p* ∩ *z*, cada grupo reparte *B<sub>p,z</sub>* entre
+sus puntos de recolección; nosotros usamos partes iguales por esquina.
+
+| Zona | Días | Horario | *B<sub>z</sub>* (t/día) | Primer día (×3) | Otros días (×2) | Parroquias (t/día) |
+|---|---|---|---|---|---|---|
+| 1 | L-M-V | 08–12 | 23.69 | 71.1 | 47.4 | Totoracocha 11.08, Canaribamba 6.45, Monay 4.33, Machángara 1.83 |
+| 2 | L-M-V | 13–17 | 28.17 | 84.5 | 56.3 | El Vecino 12.70, Bellavista 7.46, Totoracocha 4.89, Hermano Miguel 3.12 |
+| 3 | L-M-V | 15–19 | 30.07 | 90.2 | 60.1 | Machángara 17.24, Hermano Miguel 8.58, El Vecino 2.13, Bellavista 2.12 |
+| 4 | L-M-V | 20–24 | 15.42 | 46.3 | 30.8 | San Blas 4.78, Gil Ramírez Dávalos 2.96, Bellavista 2.61, El Sagrario 2.55, San Sebastián 1.56, El Vecino 0.96 |
+| 5 | M-J-S | 08–12 | 28.71 | 86.1 | 57.4 | Yanuncay 16.17, Monay 7.85, Huayna Cápac 3.61, El Batán 1.02 |
+| 6 | M-J-S | 13–17 | 31.03 | 93.1 | 62.1 | San Sebastián 21.09, Bellavista 6.91, El Batán 3.02 |
+| 7 | M-J-S | 15–19 | 30.56 | 91.7 | 61.1 | Yanuncay 22.27, San Sebastián 4.28, El Batán 4.01 |
+| 8 | M-J-S | 20–24 | 16.95 | 50.9 | 33.9 | Sucre 8.56, Huayna Cápac 4.84, El Batán 2.41, San Sebastián 1.15 |
+| | | **Total** | **204.60** | | | |
+
+Primer día = lunes o martes: junta 3 días, porque el domingo no se recoge. Otros días:
+2 días acumulados.
 
 | Día | L | M | X | J | V | S | Semana |
 |---|---|---|---|---|---|---|---|
-| Grupo | LMV | MJS | LMV | MJS | LMV | MJS | |
-| t recogidas | 307.0 | 306.8 | 204.7 | 204.5 | 204.7 | 204.5 | 1,432.2 = 7 × 204.6 |
+| Zonas | 1–4 | 5–8 | 1–4 | 5–8 | 1–4 | 5–8 | |
+| *B* de las zonas (t/día) | 97.35 | 107.25 | 97.35 | 107.25 | 97.35 | 107.25 | |
+| t recogidas | 292.1 | 321.7 | 194.7 | 214.5 | 194.7 | 214.5 | 1,432.2 = 7 × 204.6 |
 
-## 5. Cómo se corre y cómo se reporta
+## 3. Cómo se corre y cómo se reporta
 
 | Concepto | Regla |
 |---|---|
-| Problema de rutas | Uno por fila de la tabla de la sección 4: sus parroquias, el garaje y el relleno |
-| Corridas | 5 horarios × 2 días tipo (×3 y ×2) = 10. El miércoles y el viernes (y el jueves y el sábado) son iguales: se corren una vez y se cuentan dos |
-| Ruta | Una tripulación en un turno: recolección de 4 h como máximo y turno de 8 h |
+| Problema de rutas | Uno por zona, con la parte urbana de la zona, el garaje y el relleno |
+| Corridas | 8 zonas × 2 días tipo (×3 y ×2) = 16. Los otros dos días de la semana son iguales entre sí: se corre uno y se cuenta dos veces |
+| Ruta | Una tripulación en un turno: recolección de 4 h como máximo, dentro del horario de la zona, y turno de 8 h |
 | Límite por horario | 28 rutas |
-| Camiones por día | El mayor entre las rutas de la mañana y la suma de las rutas de la tarde y de la noche. Un camión hace la mañana y la tarde; la tarde (turno de 13:00 a 21:30) y la noche (de 15:00 a 24:00) se cruzan. Debe ser ≤ 28 |
-| Costo de la semana | Por grupo: primer día + 2 × otro día. Se suman los dos grupos |
-| Qué reportar | Por horario y día tipo: rutas, km, t, horas y costo. Por día: camiones. Por semana: costo total |
+| Turnos de personal | 06:00–14:30 (horario 08–12); 13:00–21:30 y 15:00–24:00 (horarios 13–17, 15–19 y 20–24) |
+| Camiones por día | El mayor entre las rutas de la mañana y la suma de las rutas de 13–17, 15–19 y 20–24. Un camión hace un turno de mañana y uno de tarde o de noche; los turnos de tarde y de noche se cruzan. Debe ser ≤ 28 |
+| Costo de la semana | Por zona: primer día + 2 × otro día. Se suman las 8 zonas |
+| Qué reportar | Por zona y día tipo: rutas, km, t, horas y costo. Por día: camiones. Por semana: costo total |
 
-## 6. Alternativas para comparar
+## 4. Alternativas para comparar
 
 | Alternativa | Cambio | Para qué |
 |---|---|---|
-| Sectores más chicos que la parroquia | Agrupar esquinas cercanas en sectores con la misma basura | Parroquias grandes (Yanuncay tiene 38.4 t) hacen el reparto grueso. Requiere compartir un archivo de mapa (GeoJSON) |
-| Un horario por grupo | Todo el grupo en un solo horario de 4 h | Ver si alcanzan 28 rutas por horario |
-| Horario de la tarde 13–17 | En vez de 15–19 | No cambia el costo; sí cómo se combinan los turnos |
+| Incluir la parte rural de las zonas | Agregar la población de Ricaurte, Baños y las otras parroquias rurales dentro de las zonas 3, 5, 6 y 7 | Acercarse a la operación completa. Requiere la población rural de esas áreas y ampliar la red |
+| Zonas por parroquias completas | Repartir las 15 parroquias entre LMV y MJS y entre horarios | Comparar con una división hecha solo con datos censales |
 
 ## Fuentes
 
-1. EMAC EP, *Recolección de desechos y residuos sólidos*,
-   <https://emac.gob.ec/servicio-de-recoleccion-de-desechos-y-residuos-solidos/>.
-2. El Mercurio, *Especial Día Mundial del Ambiente*, 5 de junio de 2023 (cuándo sacar
-   las fundas según la frecuencia),
-   <https://elmercurio.com.ec/wp-content/uploads/2023/06/especial-ambiente-5-jun-1.pdf>.
+1. EMAC EP, *Mapa zonas de recolección*, <https://emac.gob.ec/mapa-zonas-de-recoleccion/>
+   (Google My Maps, `mid=1pEmUUwoPnYQ9kcz8_V5rmIn0O6iGpQI`).

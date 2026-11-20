@@ -123,7 +123,7 @@ Hay ocho scripts de prueba que corren sin conexión y sin el grafo común, con
 | [docs/07_pruebas.md](docs/07_pruebas.md) | Scripts de prueba y prueba de punta a punta |
 | [docs/parametros.md](docs/parametros.md) | Cada parámetro del modelo con su valor, fuente y confianza, y las propuestas de cambio |
 | [docs/propuesta_parametros_comunes.md](docs/propuesta_parametros_comunes.md) | Parámetros propuestos para todos los grupos, con valor y fuente |
-| [docs/propuesta_zonas.md](docs/propuesta_zonas.md) | Reparto de las parroquias por días y horarios de recolección |
+| [docs/propuesta_zonas.md](docs/propuesta_zonas.md) | Zonas oficiales de la EMAC con su basura, días y horarios |
 | [docs/08_pendientes.md](docs/08_pendientes.md) | Pendientes verificados en el código, datos por confirmar y deuda técnica |
 
 ## Estructura
