@@ -33,6 +33,8 @@ src/recorte.py        red vial de OSM  ->  grafo de la zona urbana (se corre una
        |
 src/demanda.py        basura por esquina: población × GPC de cada parroquia, en partes iguales
        |
+src/zonas.py          (con --zona) esquinas de una zona de la EMAC y días acumulados (3 o 2)
+       |
 src/compactacion.py   esquinas cercanas de la misma calle -> una parada; entrega dividida
        |
 src/vrp_problem.py    distancias y caminos más cortos entre todos los puntos de interés
@@ -41,6 +43,8 @@ main.py               población inicial -> bucle genético (reparar, split, cos
        |              cruce, mutación) -> mejor solución
        |
 reportes              consola, JSON de la solución, reporte HTML con el mapa de rutas
+       |
+semana.py             las 16 corridas (8 zonas × 2 tipos de día) y el resumen semanal
 ```
 
 ## Instalación
@@ -59,6 +63,7 @@ agregar `-X utf8` para que la consola no falle con los acentos.
 | Archivo | Versionado | Qué es |
 |---|---|---|
 | `data/limite_urbano_oficial.json` | Sí | Límite de las 15 parroquias urbanas (GeoJSON, capa oficial del GAD Municipal) |
+| `data/zonas_emac.geojson` | Sí | Las 8 zonas de recolección de la EMAC, con días y horario ([docs/propuesta_zonas.md](docs/propuesta_zonas.md)) |
 | `data/grafo_urbano_cuenca.graphml` | No (pesado) | Red vial de la zona urbana, con cada nodo etiquetado. Se genera con `src/recorte.py` ([docs/01_grafo.md](docs/01_grafo.md)) |
 
 Sin `data/grafo_urbano_cuenca.graphml`, `main.py` no corre. Para probar el
@@ -71,6 +76,10 @@ necesita conexión a internet.
 python -X utf8 main.py                                   # corrida por defecto (población 20, 50 generaciones)
 python -X utf8 main.py --population 60 --generations 2500 --export
 python -X utf8 main.py --dias-acumulados 3               # cada visita recoge 3 días de basura
+python -X utf8 main.py --zona 1 --dia primero            # zona 1 de la EMAC, lunes (3 días acumulados)
+
+python -X utf8 semana.py --population 20 --generations 50 --seed 42   # las 16 corridas y el resumen
+python -X utf8 semana.py --solo-resumen --seed 42                     # solo el resumen
 
 python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json --servir
 ```
@@ -82,7 +91,9 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 | `--population`, `--generations` | 20, 50 | Tamaño de la población y número de generaciones (`CONFIG['POPULATION_SIZE']`, `CONFIG['GENERATIONS']`) |
 | `--seed` | 42 | Semilla de `random` y `numpy`. Con los mismos datos de entrada, la misma semilla da el mismo resultado |
 | `--fusion-m` | 80 | Distancia máxima (m) para unir dos esquinas de la misma calle en una parada. Con 0, cada esquina es un cliente |
-| `--dias-acumulados` | 1 | Días de basura que recoge cada visita ([docs/02_demanda.md](docs/02_demanda.md), sección 4) |
+| `--zona` | ninguna | Zona de la EMAC (1 a 8). Solo entran las esquinas de esa zona; el camión puede usar todas las calles. Sin `--zona`, la ciudad entera |
+| `--dia` | `primero` | Con `--zona`: `primero` de la semana (lunes o martes, 3 días acumulados) u `otro` (2 días) |
+| `--dias-acumulados` | 3 o 2 con `--zona`; 1 sin ella | Días de basura que recoge cada visita ([docs/02_demanda.md](docs/02_demanda.md), sección 4) |
 | `--reparar` | `si` | `no` apaga la reparación ("recoger al pasar"). Úsalo solo para experimentos |
 | `--check-accesibilidad` | no | Verifica que cada cliente tenga ida y vuelta, y excluye los que no ([docs/01_grafo.md](docs/01_grafo.md)) |
 | `--export` | no | Al final, exporta mapas Folium, un GeoPackage y un JSON de las rutas |
@@ -92,8 +103,9 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 
 | Archivo | Cuándo se genera |
 |---|---|
-| `resultados/mejor_solucion_seed<N>.json` | Cada 50 generaciones y al final. Guarda la mejor solución, el desglose de costos, los argumentos y el historial por generación |
-| `resultados/reporte_rutas_seed<N>.html` | Al final, salvo que se use `--sin-reporte` |
+| `resultados/mejor_solucion_seed<N>.json` (o `zona<Z>_<dia>_seed<N>.json` con `--zona`) | Cada 50 generaciones y al final. Guarda la mejor solución, el desglose de costos, los argumentos, las toneladas y el historial por generación |
+| `resultados/reporte_rutas_seed<N>.html` (o `reporte_rutas_zona<Z>_<dia>_seed<N>.html`) | Al final, salvo que se use `--sin-reporte` |
+| `resultados/semana_seed<N>.md` y `.json` | Con `semana.py`: rutas, km, toneladas y costo por zona y por día, camiones por día y costo de la semana |
 | `rutas_optimizadas.html`, `rutas_optimizadas.json`, `solucion_gis.gpkg` | Con `--export`, en el directorio de trabajo |
 
 La carpeta `resultados/` no se versiona. Detalle en
@@ -107,7 +119,7 @@ python -X utf8 tests/humo_main_sintetico.py    # main.py completo sobre un grafo
 ```
 
 Hay ocho scripts de prueba que corren sin conexión y sin el grafo común, con
-109 verificaciones en total. Cada script se ejecuta por separado y termina con
+128 verificaciones en total. Cada script se ejecuta por separado y termina con
 `TODO OK: n/n pruebas`. El detalle está en [docs/07_pruebas.md](docs/07_pruebas.md).
 
 ## Documentación
@@ -124,22 +136,25 @@ Hay ocho scripts de prueba que corren sin conexión y sin el grafo común, con
 | [docs/07_pruebas.md](docs/07_pruebas.md) | Scripts de prueba y prueba de punta a punta |
 | [docs/parametros.md](docs/parametros.md) | Cada parámetro del modelo con su valor, fuente y confianza, y las propuestas de cambio |
 | [docs/propuesta_parametros_comunes.md](docs/propuesta_parametros_comunes.md) | Parámetros propuestos para todos los grupos, con valor y fuente |
-| [docs/propuesta_zonas.md](docs/propuesta_zonas.md) | Zonas oficiales de la EMAC con su basura, días y horarios |
+| [docs/propuesta_zonas.md](docs/propuesta_zonas.md) | Zonas oficiales de la EMAC: dónde están, cómo usarlas y basura de referencia |
 | [docs/08_pendientes.md](docs/08_pendientes.md) | Pendientes verificados en el código, datos por confirmar y deuda técnica |
 
 ## Estructura
 
 ```
 vrp-cuenca/
-├── main.py                    programa principal
+├── main.py                    programa principal (una corrida)
+├── semana.py                  las 16 corridas de la semana y su resumen
 ├── requirements.txt
-├── data/                      límite urbano (el grafo es local)
+├── data/                      límite urbano y zonas de la EMAC (el grafo es local)
 ├── src/
 │   ├── config.py              todos los parámetros (CONFIG)
 │   ├── recorte.py             genera el grafo de la zona urbana
 │   ├── accesibilidad.py       verificación opcional de ida y vuelta
 │   ├── parametros_demanda.py  población y GPC, con su fuente
 │   ├── demanda.py             reparto equitativo de la basura entre las esquinas
+│   ├── zonas.py               zonas de la EMAC: zona de cada nodo, días acumulados
+│   ├── semana.py              resumen semanal: camiones por día y costo
 │   ├── esquinas.py            calles y esquinas; qué esquina atiende a cada punto
 │   ├── compactacion.py        fusión de esquinas, entrega dividida y cobertura
 │   ├── vrp_problem.py         VRPSystem: matriz de distancias y caminos

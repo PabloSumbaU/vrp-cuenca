@@ -410,6 +410,7 @@ def panel_resumen(D):
     params = [
         ('Semilla', cor.get('semilla')), ('Población', cor.get('poblacion')),
         ('Generaciones', cor.get('generaciones') or (cor.get('generacion', -1) + 1)),
+        ('Zona', f"{cor['zona']} (día {cor.get('dia')})" if cor.get('zona') is not None else 'ciudad entera'),
         ('Reparación', cor.get('reparar', 'si')), ('Días acumulados', f"{cor.get('dias_acumulados', 1.0):g}"),
         ('Fusión de esquinas', f"{cor.get('fusion_m', 80.0):g} m"),
         ('Tiempo de la corrida', f"{cor['minutos']:.1f} min" if cor.get('minutos') else 'sin dato'),
@@ -1230,13 +1231,23 @@ def generar(vrp, rutas, corrida, salida, verbose=True):
     return D
 
 
+def nombre_html(ruta_plan):
+    """reporte_rutas_<...>.html junto al JSON de la corrida."""
+    base = os.path.basename(ruta_plan).replace(".json", ".html")
+    base = (base.replace("mejor_solucion", "reporte_rutas") if base.startswith("mejor_solucion")
+            else "reporte_rutas_" + base)
+    return os.path.join(os.path.dirname(ruta_plan) or ".", base)
+
+
 def reconstruir(plan):
     """Reconstruye la instancia de una corrida guardada (mismos argumentos de main.py)
     y devuelve (vrp, rutas, mapa_compactacion)."""
     import main as programa
     from src.vrp_problem import VRPSystem
     args = argparse.Namespace(fusion_m=plan.get('fusion_m', 80.0),
-                              dias_acumulados=plan.get('dias_acumulados', 1.0))
+                              dias_acumulados=plan.get('dias_acumulados', 1.0),
+                              zona=plan.get('zona'), dia=plan.get('dia'))
+    programa.completar_args(args)
     G, clientes, demandas, mapa, _ = programa.preparar_instancia(args)
     garaje = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'estacion')
     relleno = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'relleno')
@@ -1276,9 +1287,7 @@ if __name__ == "__main__":
                     help="Clave de los mapas base de CARTO (o variable de entorno CARTO_API_KEY). "
                          "Se guarda en clave_carto.js junto al reporte, no en el repositorio")
     a = ap.parse_args()
-    salida = a.salida or os.path.join(os.path.dirname(a.plan) or ".",
-                                      os.path.basename(a.plan).replace("mejor_solucion", "reporte_rutas")
-                                      .replace(".json", ".html"))
+    salida = a.salida or nombre_html(a.plan)
     if not (a.solo_servir and os.path.exists(salida)):
         if a.solo_servir:
             print(f"  No existe {salida}: se genera ahora.")

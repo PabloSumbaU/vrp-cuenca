@@ -11,6 +11,8 @@ CONFIG = {
     # --- Rutas de archivos ---
     'GRAFO_ZONA_PATH': "data/grafo_urbano_cuenca.graphml",
     'POLIGONO_ZONA_PATH': "data/limite_urbano_oficial.json",
+    # Zonas de recolección de la EMAC (mapa público; docs/propuesta_zonas.md).
+    'ZONAS_PATH': "data/zonas_emac.geojson",
 
     # --- Capacidad, jornada y flota (docs/parametros.md) ---
     # Una "ruta" (un camión de la evaluación) es una tripulación en un turno.

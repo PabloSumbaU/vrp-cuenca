@@ -120,9 +120,12 @@ anterior:
 | Lunes (frecuencia L-M-V) o martes (frecuencia M-J-S) | 3: incluye el domingo |
 | Los demás días | 2 |
 
-Con `--dias-acumulados 2` o `3`, la basura de cada esquina se multiplica. Ese
-escenario debería correrse sobre la mitad de la ciudad que se atiende cada día. La
-división por zonas es el Hito 4 de [PLAN.md](PLAN.md).
+Con `--zona Z --dia primero` (u `otro`), `main.py` toma solo las esquinas de la zona
+*Z* de la EMAC y multiplica su basura por 3 (o 2). La zona de una esquina es la del
+polígono que la contiene, o la más cercana si no cae en ninguno (`src/zonas.py`).
+La cantidad de basura sigue saliendo de la parroquia; la zona solo decide cuándo se
+recoge ([propuesta_zonas.md](propuesta_zonas.md)). `--dias-acumulados` fija otro
+valor a mano.
 
 ## 5. Validaciones
 
