@@ -12,7 +12,7 @@ usar; cada grupo lo aplica en su modelo.
 | Página | <https://emac.gob.ec/mapa-zonas-de-recoleccion/> |
 | Mapa (Google My Maps) | `mid=1pEmUUwoPnYQ9kcz8_V5rmIn0O6iGpQI` |
 | Descarga en KML | <https://www.google.com/maps/d/kml?mid=1pEmUUwoPnYQ9kcz8_V5rmIn0O6iGpQI&forcekml=1> |
-| Ya convertido a GeoJSON | `zonas_emac.geojson`, adjunto (WGS84, campos `zona` y `frec`). Las zonas 5 y 8 se solapan en 0.06 km²; ese pedazo se dejó en la zona 5 |
+| Ya convertido a GeoJSON | `zonas_emac.geojson`, adjunto (WGS84; campos `zona`, `dias` (LMV o MJS), `hora_inicio`, `hora_fin` y `frec`, el texto original). Las zonas 5 y 8 se solapan en 0.06 km²; ese pedazo se dejó en la zona 5 |
 
 ## 2. Qué contiene
 
