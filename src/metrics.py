@@ -3,11 +3,13 @@ Módulo de Métricas y Auditorías del Sistema VRP
 ===============================================
 Este módulo gestiona la evaluación analítica detallada de las soluciones de rutas de recolección.
 Proporciona funciones para calcular métricas de distancia física real, horas operativas de jornada,
-consumo de combustible, costos de mano de obra y auditoría de descargas en el vertedero.
+consumo de combustible, costos de mano de obra y auditoría de descargas en el vertedero. Todas
+salen de la simulación única del camión (src/simulacion.py).
 """
 
 import math
 from src.config import CONFIG, safe_hours_mins
+from src.simulacion import simular_camion, velocidad
 
 def calculate_route_metrics(vrp, route):
     """
@@ -30,121 +32,30 @@ def calculate_route_metrics(vrp, route):
 
 def calculate_detailed_route_metrics(vrp, route):
     """
-    Realiza los cálculos físicos detallados de una ruta: distancias vacías, cargadas, velocidades
-    de recolección, consumo de combustible, costos y número de clientes servidos.
-    
-    Parámetros:
-    -----------
-    vrp : VRPSystem
-        Instancia de resolvedor.
-    route : list
-        Ruta individual.
-        
+    Métricas físicas de una ruta, a partir de la simulación única del camión
+    (src/simulacion.py): km por sección, carga, horas, clientes y combustible.
+
     Retorna:
     --------
     dict
-        Diccionario conteniendo todas las métricas físicas desagregadas de la ruta.
+        dist_empty_to_zone, dist_collecting, dist_full_to_landfill, dist_return_empty,
+        total_distance, total_load, max_peak_load, total_time, customers_served,
+        fuel_gallons, fuel_cost.
     """
-    if not route:
-        return {
-            'dist_empty_to_zone': 0.0,
-            'dist_collecting': 0.0,
-            'dist_full_to_landfill': 0.0,
-            'dist_return_empty': 0.0,
-            'total_distance': 0.0,
-            'total_load': 0.0,
-            'total_time': 0.0,
-            'customers_served': 0,
-            'fuel_gallons': 0.0,
-            'fuel_cost': 0.0
-        }
-    
-    total_distance = 0.0
-    total_time = 0.0
-    customers_served = 0
-    current_load = 0.0
-    max_load = 0.0
-    
-    dist_empty_to_zone = 0.0
-    dist_collecting = 0.0
-    dist_full_to_landfill = 0.0
-    dist_return_empty = 0.0
-    stop_time_sec = CONFIG['STOP_TIME_SEC']
-    
-    current_node = vrp.garage
-    customers_served = 0
-    current_load = 0.0
-    max_load = 0.0
-    accumulated_load = 0.0
-    
-    for i, node in enumerate(route):
-        dist = vrp.get_dist_km(current_node, node)
-        total_distance += dist
-        
-        if current_node == vrp.garage:
-            speed = CONFIG['SPEED_EMPTY_TO_ZONE']
-            dist_empty_to_zone += dist
-            
-        elif current_node == vrp.landfill:
-            speed = CONFIG['SPEED_EMPTY_TO_ZONE']
-            dist_empty_to_zone += dist
-            current_load = 0.0
-            
-        elif node == vrp.landfill:
-            speed = CONFIG['SPEED_FULL_TO_LANDFILL']
-            dist_full_to_landfill += dist
-            
-        else:
-            if dist <= CONFIG['COLLECTING_THRESHOLD_KM']:
-                speed = CONFIG['SPEED_COLLECTING']
-            else:
-                speed = CONFIG['SPEED_FULL_TO_LANDFILL']
-            dist_collecting += dist
-        
-        total_time += dist / speed
-        
-        if node == vrp.landfill:
-            pass
-        else:
-            demand = vrp.city_graph.nodes[node].get('demand', 0.0)
-            current_load += demand
-            accumulated_load += demand
-            max_load = max(max_load, current_load)
-            customers_served += 1
-            
-            demand_kg = demand * 1000.0
-            collection_time_sec = stop_time_sec + CONFIG['SERVICE_SEC_PER_KG'] * demand_kg
-            collection_time_hours = collection_time_sec / 3600.0
-            total_time += collection_time_hours
-        
-        current_node = node
-    
-    if route[-1] != vrp.landfill:
-        dist = vrp.get_dist_km(route[-1], vrp.landfill)
-        dist_full_to_landfill += dist
-        total_distance += dist
-        total_time += dist / CONFIG['SPEED_FULL_TO_LANDFILL']
-    
-    dist = vrp.get_dist_km(vrp.landfill, vrp.garage)
-    dist_return_empty += dist
-    total_distance += dist
-    total_time += dist / CONFIG['SPEED_RETURN_EMPTY']
-    
-    fuel_gallons = total_distance / CONFIG['KM_PER_GALLON']
-    fuel_cost = fuel_gallons * CONFIG['FUEL_PRICE_PER_GALLON']
-    
+    sim = simular_camion(vrp, route)
+    fuel_gallons = sim['km'] / CONFIG['KM_PER_GALLON']
     return {
-        'dist_empty_to_zone': dist_empty_to_zone,
-        'dist_collecting': dist_collecting,
-        'dist_full_to_landfill': dist_full_to_landfill,
-        'dist_return_empty': dist_return_empty,
-        'total_distance': total_distance,
-        'total_load': accumulated_load,
-        'max_peak_load': max_load,
-        'total_time': total_time,
-        'customers_served': customers_served,
+        'dist_empty_to_zone': sim['km_vacio'],
+        'dist_collecting': sim['km_recoleccion'],
+        'dist_full_to_landfill': sim['km_al_relleno'],
+        'dist_return_empty': sim['km_regreso'],
+        'total_distance': sim['km'],
+        'total_load': sim['carga_t'],
+        'max_peak_load': sim['carga_max_t'],
+        'total_time': sim['horas'],
+        'customers_served': sim['clientes'],
         'fuel_gallons': fuel_gallons,
-        'fuel_cost': fuel_cost
+        'fuel_cost': fuel_gallons * CONFIG['FUEL_PRICE_PER_GALLON'],
     }
 
 def print_detailed_solution_analysis(vrp, routes, title="ANÁLISIS DETALLADO"):
@@ -175,8 +86,6 @@ def print_detailed_solution_analysis(vrp, routes, title="ANÁLISIS DETALLADO"):
     total_customers = 0
     total_time = 0.0
     total_load_collected = 0.0
-    stop_time_sec = CONFIG['STOP_TIME_SEC']
-    
     for i, route in enumerate(routes, 1):
         metrics = calculate_detailed_route_metrics(vrp, route)
         
@@ -255,86 +164,33 @@ def print_detailed_solution_analysis(vrp, routes, title="ANÁLISIS DETALLADO"):
     print(f"{'='*80}\n")
     
     fleet_total_load_audit = 0.0
-    
+
     for truck_idx, route in enumerate(routes, 1):
         print(f"{'─'*80}")
         print(f"CAMIÓN {truck_idx}")
         print(f"{'─'*80}")
-        
-        trip_number = 0
-        current_trip_load = 0.0
+
+        sim = simular_camion(vrp, route)
         truck_total_load = 0.0
-        
-        current_node = vrp.garage
-        current_time = 0.0
-        
-        for i, node in enumerate(route):
-            dist = vrp.get_dist_km(current_node, node)
-            
-            if current_node == vrp.garage:
-                speed = CONFIG['SPEED_EMPTY_TO_ZONE']
-            elif current_node == vrp.landfill:
-                speed = CONFIG['SPEED_EMPTY_TO_ZONE']
-            elif node == vrp.landfill:
-                speed = CONFIG['SPEED_FULL_TO_LANDFILL']
-            else:
-                if dist <= CONFIG['COLLECTING_THRESHOLD_KM']:
-                    speed = CONFIG['SPEED_COLLECTING']
-                else:
-                    speed = CONFIG['SPEED_FULL_TO_LANDFILL']
-            
-            travel_time = dist / speed
-            current_time += travel_time
-            
-            if node == vrp.landfill:
-                trip_number += 1
-                hours, minutes, time_str = safe_hours_mins(current_time)
-                
-                print(f"  Viaje #{trip_number} al Vertedero:")
-                print(f"    Carga descargada: {current_trip_load:.2f} ton")
-                print(f"    Tiempo acumulado: {time_str}")
-                print()
-                
-                truck_total_load += current_trip_load
-                current_trip_load = 0.0
-            else:
-                demand = vrp.city_graph.nodes[node].get('demand', 0)
-                current_trip_load += demand
-                
-                demand_kg = demand * 1000.0
-                collection_time_sec = stop_time_sec + CONFIG['SERVICE_SEC_PER_KG'] * demand_kg
-                current_time += collection_time_sec / 3600.0
-            
-            current_node = node
-        
-        if current_trip_load > 0 or route[-1] != vrp.landfill:
-            if route[-1] != vrp.landfill:
-                dist = vrp.get_dist_km(route[-1], vrp.landfill)
-                current_time += dist / CONFIG['SPEED_FULL_TO_LANDFILL']
-            
-            trip_number += 1
-            hours, minutes, time_str = safe_hours_mins(current_time)
-            
-            print(f"  Viaje #{trip_number} al Vertedero (FINAL):")
-            print(f"    Carga descargada: {current_trip_load:.2f} ton")
+        hay_final = bool(route) and route[-1] != vrp.landfill
+        for trip_number, viaje in enumerate(sim['viajes'], 1):
+            final = hay_final and trip_number == len(sim['viajes'])
+            _, _, time_str = safe_hours_mins(viaje['fin_h'])
+            print(f"  Viaje #{trip_number} al Vertedero{' (FINAL)' if final else ''}:")
+            print(f"    Carga descargada: {viaje['carga_t']:.2f} ton")
             print(f"    Tiempo acumulado: {time_str}")
             print()
-            
-            truck_total_load += current_trip_load
-        
-        dist_return = vrp.get_dist_km(vrp.landfill, vrp.garage)
-        current_time += dist_return / CONFIG['SPEED_RETURN_EMPTY']
-        
-        hours, minutes, time_str = safe_hours_mins(current_time)
-        
+            truck_total_load += viaje['carga_t']
+
+        _, _, time_str = safe_hours_mins(sim['horas'])
         print(f"  RESUMEN CAMIÓN {truck_idx}:")
-        print(f"    Total viajes al vertedero: {trip_number}")
+        print(f"    Total viajes al vertedero: {len(sim['viajes'])}")
         print(f"    Total basura recolectada:  {truck_total_load:.2f} ton")
         print(f"    Tiempo total de turno:     {time_str}")
         print()
-        
+
         fleet_total_load_audit += truck_total_load
-    
+
     print(f"{'='*80}")
     print(f"RESUMEN TOTAL DE LA FLOTA")
     print(f"{'='*80}")
@@ -368,95 +224,28 @@ def print_detailed_trips_table(vrp, routes):
     print(f"{'Camión':<7} | {'Viaje':<6} | {'Tipo':<16} | {'Origen':<10} | {'Destino':<10} | {'Clientes':<9} | {'Carga (kg)':<12} | {'Dist. (km)':<11} | {'Galones':<9} | {'Costo ($)':<10} | {'Duración':<10}")
     print(f"{'-'*125}")
     
-    stop_time_sec = CONFIG['STOP_TIME_SEC']
     km_per_gallon = CONFIG['KM_PER_GALLON']
     fuel_price = CONFIG['FUEL_PRICE_PER_GALLON']
-    speed_return_empty = CONFIG['SPEED_RETURN_EMPTY']
-    speed_empty_to_zone = CONFIG['SPEED_EMPTY_TO_ZONE']
-    speed_collecting = CONFIG['SPEED_COLLECTING']
-    speed_full_to_landfill = CONFIG['SPEED_FULL_TO_LANDFILL']
-    
+
     for truck_idx, route in enumerate(routes, 1):
         if not route: continue
-        
-        # Agrupar la ruta en viajes individuales
-        # Un viaje va desde el nodo inicial (Garage o Landfill) hasta el Landfill
-        trips = []
-        current_trip_nodes = []
-        
-        for node in route:
-            current_trip_nodes.append(node)
-            if node == vrp.landfill:
-                trips.append(current_trip_nodes)
-                current_trip_nodes = []
-        if current_trip_nodes:
-            trips.append(current_trip_nodes)
-            
-        # Simular cada viaje
-        current_node = vrp.garage
-        
-        for trip_idx, trip_nodes in enumerate(trips, 1):
-            trip_dist = 0.0
-            trip_time = 0.0
-            trip_clients = 0
-            trip_load_kg = 0.0
-            
-            # Origen del viaje
-            origin = "Estación" if current_node == vrp.garage else "Relleno"
-            
-            for node in trip_nodes:
-                dist = vrp.get_dist_km(current_node, node)
-                trip_dist += dist
-                
-                # Velocidad
-                if current_node == vrp.garage:
-                    speed = speed_empty_to_zone
-                elif current_node == vrp.landfill:
-                    speed = speed_empty_to_zone
-                elif node == vrp.landfill:
-                    speed = speed_full_to_landfill
-                else:
-                    if dist <= CONFIG['COLLECTING_THRESHOLD_KM']:
-                        speed = speed_collecting
-                    else:
-                        speed = speed_full_to_landfill
-                        
-                trip_time += dist / speed
-                
-                if node == vrp.landfill:
-                    pass
-                else:
-                    demand = vrp.city_graph.nodes[node].get('demand', 0.0)
-                    trip_load_kg += demand * 1000.0
-                    trip_clients += 1
-                    
-                    # Tiempo de servicio
-                    service_time = (stop_time_sec + CONFIG['SERVICE_SEC_PER_KG'] * (demand * 1000.0)) / 3600.0
-                    trip_time += service_time
-                    
-                current_node = node
-                
-            # Si el viaje no terminó explícitamente en Relleno, forzar tramo final al Relleno
-            if current_node != vrp.landfill:
-                dist_to_dump = vrp.get_dist_km(current_node, vrp.landfill)
-                trip_dist += dist_to_dump
-                trip_time += dist_to_dump / speed_full_to_landfill
-                current_node = vrp.landfill
-                
-            # Cálculos de combustible
-            gal = trip_dist / km_per_gallon
+        sim = simular_camion(vrp, route)
+        for trip_idx, viaje in enumerate(sim['viajes'], 1):
+            origin = "Estación" if trip_idx == 1 else "Relleno"
+            gal = viaje['km'] / km_per_gallon
             cost = gal * fuel_price
-            _, _, dur_str = safe_hours_mins(trip_time)
-            
-            print(f"{truck_idx:<7} | {trip_idx:<6} | {'Recolección':<16} | {origin:<10} | {'Relleno':<10} | {trip_clients:<9} | {trip_load_kg:<12.2f} | {trip_dist:<11.2f} | {gal:<9.2f} | {cost:<10.2f} | {dur_str}")
-            
-        # Al final de los viajes de recolección, hay el viaje de retorno directo del Relleno al Garage
-        dist_return = vrp.get_dist_km(vrp.landfill, vrp.garage)
-        time_return = dist_return / speed_return_empty
+            _, _, dur_str = safe_hours_mins(viaje['horas'])
+            print(f"{truck_idx:<7} | {trip_idx:<6} | {'Recolección':<16} | {origin:<10} | {'Relleno':<10} | {viaje['clientes']:<9} | {viaje['kg']:<12.2f} | {viaje['km']:<11.2f} | {gal:<9.2f} | {cost:<10.2f} | {dur_str}")
+
+        # Al final de los viajes de recolección, el regreso directo del relleno al garaje.
+        regreso = sim['tramos'][-1]
+        dist_return = regreso[4]
+        time_return = dist_return / velocidad(vrp.landfill, vrp.garage, dist_return,
+                                              vrp.garage, vrp.landfill)
         gal_return = dist_return / km_per_gallon
         cost_return = gal_return * fuel_price
         _, _, dur_return_str = safe_hours_mins(time_return)
-        
+
         print(f"{truck_idx:<7} | {'FIN':<6} | {'Retorno Directo':<16} | {'Relleno':<10} | {'Estación':<10} | {'—':<9} | {'—':<12} | {dist_return:<11.2f} | {gal_return:<9.2f} | {cost_return:<10.2f} | {dur_return_str}")
         print(f"{'-'*125}")
     print("="*125 + "\n")

@@ -1,0 +1,133 @@
+"""
+src/simulacion.py
+==================
+Reglas de tiempo y distancia de un camión, en un solo lugar (docs/04_algoritmo.md,
+sección 1).
+
+  velocidad(...)       velocidad de un tramo según de dónde sale y a dónde va.
+  servicio_h(q)        tiempo de servicio de una parada con q toneladas.
+  simular_camion(...)  recorrido completo de un camión, tramo por tramo: es la
+                       referencia que usan los reportes (consola, HTML, JSON).
+
+La reparación (operators_genetic.repair_chromosome) usa velocidad() y servicio_h()
+para decidir de dónde sale cada camión. El split (src/split.py) está compilado con
+numba y no puede llamar a estas funciones: aplica las mismas reglas y
+tests/test_split.py comprueba que da los mismos km y horas que simular_camion.
+
+Recorrido de un camión (una "jornada"):
+
+    garaje -> clientes -> (relleno -> clientes)* -> relleno -> garaje
+
+En la ruta solo se escriben los clientes y las descargas intermedias (el nodo del
+relleno); el viaje final al relleno y el regreso al garaje se agregan aquí.
+"""
+
+from src.config import CONFIG
+
+# Tipos de tramo
+SALIDA = 'salida'                  # garaje -> primer cliente (vacío)
+DESDE_RELLENO = 'desde_relleno'    # relleno -> primer cliente del viaje (vacío)
+RECOLECCION = 'recoleccion'        # entre clientes
+AL_RELLENO = 'al_relleno'          # último cliente del viaje -> relleno (lleno)
+REGRESO = 'regreso'                # relleno -> garaje (vacío)
+TIPOS = [SALIDA, RECOLECCION, AL_RELLENO, DESDE_RELLENO, REGRESO]   # este orden lo usa la página
+
+
+def velocidad(origen, destino, dist_km, garaje, relleno):
+    """km/h del tramo de `origen` a `destino` (dist_km de largo)."""
+    if destino == garaje:
+        return CONFIG['SPEED_RETURN_EMPTY']
+    if origen == garaje or origen == relleno:
+        return CONFIG['SPEED_EMPTY_TO_ZONE']
+    if destino == relleno:
+        return CONFIG['SPEED_FULL_TO_LANDFILL']
+    return (CONFIG['SPEED_COLLECTING'] if dist_km <= CONFIG['COLLECTING_THRESHOLD_KM']
+            else CONFIG['SPEED_FULL_TO_LANDFILL'])
+
+
+def servicio_h(demanda_t):
+    """Horas de servicio en una parada con `demanda_t` toneladas."""
+    return (CONFIG['STOP_TIME_SEC'] + CONFIG['SERVICE_SEC_PER_KG'] * demanda_t * 1000.0) / 3600.0
+
+
+def tipo_tramo(origen, destino, garaje, relleno):
+    if origen == garaje:
+        return SALIDA
+    if origen == relleno:
+        return REGRESO if destino == garaje else DESDE_RELLENO
+    return AL_RELLENO if destino == relleno else RECOLECCION
+
+
+def simular_camion(vrp, ruta):
+    """Recorre la ruta de un camión tramo por tramo.
+
+    Devuelve un dict con:
+      tramos   [tipo, n_viaje, desde, hasta, km, hora_llegada]; el regreso al garaje
+               tiene n_viaje = 0.
+      paradas  [nodo, kg, n_viaje, hora_llegada].
+      viajes   un dict por viaje al relleno: clientes, kg, carga_t, km, horas
+               (duración, desde la salida hasta llegar al relleno), inicio_h, fin_h.
+      km, horas, carga_t, carga_max_t, clientes
+      km_vacio  garaje o relleno -> primer cliente de cada viaje
+      km_recoleccion, km_al_relleno, km_regreso
+    Una ruta vacía no sale del garaje: todo en 0.
+    """
+    g, r = vrp.garage, vrp.landfill
+    nodos = vrp.city_graph.nodes
+    tramos, paradas, viajes = [], [], []
+    s = dict(km=0.0, horas=0.0, carga_t=0.0, carga_max_t=0.0, clientes=0,
+             km_vacio=0.0, km_recoleccion=0.0, km_al_relleno=0.0, km_regreso=0.0)
+    acumulador = {SALIDA: 'km_vacio', DESDE_RELLENO: 'km_vacio', RECOLECCION: 'km_recoleccion',
+                  AL_RELLENO: 'km_al_relleno', REGRESO: 'km_regreso'}
+    viaje = dict(clientes=0, kg=0.0, carga_t=0.0, km=0.0, horas=0.0, inicio_h=0.0)
+    n_viaje, carga_viaje = 1, 0.0
+    cur = g
+
+    def tramo(a, b, n):
+        d = vrp.get_dist_km(a, b)
+        tipo = tipo_tramo(a, b, g, r)
+        dt = d / velocidad(a, b, d, g, r)
+        s['km'] += d
+        s['horas'] += dt
+        s[acumulador[tipo]] += d
+        tramos.append([tipo, n, a, b, d, s['horas']])
+        return d, dt
+
+    def cerrar_viaje():
+        nonlocal viaje, n_viaje, carga_viaje
+        viaje['fin_h'] = s['horas']
+        viajes.append(viaje)
+        n_viaje += 1
+        carga_viaje = 0.0
+        viaje = dict(clientes=0, kg=0.0, carga_t=0.0, km=0.0, horas=0.0, inicio_h=s['horas'])
+
+    for n in ruta:
+        d, dt = tramo(cur, n, n_viaje)
+        viaje['km'] += d
+        viaje['horas'] += dt
+        if n == r:
+            cerrar_viaje()
+        else:
+            q = nodos[n].get('demand', 0.0)
+            llegada = s['horas']
+            sv = servicio_h(q)
+            s['horas'] += sv
+            viaje['horas'] += sv
+            paradas.append([n, q * 1000.0, n_viaje, llegada])
+            viaje['clientes'] += 1
+            viaje['kg'] += q * 1000.0
+            viaje['carga_t'] += q
+            s['clientes'] += 1
+            s['carga_t'] += q
+            carga_viaje += q
+            s['carga_max_t'] = max(s['carga_max_t'], carga_viaje)
+        cur = n
+    if ruta and ruta[-1] != r:
+        d, dt = tramo(cur, r, n_viaje)
+        viaje['km'] += d
+        viaje['horas'] += dt
+        cerrar_viaje()
+    if ruta:
+        tramo(r, g, 0)
+    s.update(tramos=tramos, paradas=paradas, viajes=viajes)
+    return s

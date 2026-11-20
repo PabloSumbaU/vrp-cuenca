@@ -79,8 +79,9 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 | **Fuentes** | Lista numerada, con enlaces |
 
 **Cómo se calcula:**
-- **Simulación de cada camión** (`simular_camion`): las mismas reglas que
-  `metrics.calculate_detailed_route_metrics`. `tests/test_reporte_rutas.py`
+- **Simulación de cada camión:** `simulacion.simular_camion`, la misma que usan la
+  consola y el JSON de `--export` ([04_algoritmo.md](04_algoritmo.md), sección 1).
+  `tests/test_reporte_rutas.py`
   comprueba que km, horas y carga coinciden.
 - **Costo:** `costos.desglose()`.
 - **Parámetros:** la pestaña Modelo lee `config.py` y `costos.py` al generar la

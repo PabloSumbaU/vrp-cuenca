@@ -105,8 +105,8 @@ python -X utf8 tests/test_demanda.py           # y el resto de la tabla de docs/
 python -X utf8 tests/humo_main_sintetico.py    # main.py completo sobre un grafo sintético
 ```
 
-Hay siete scripts de prueba que corren sin conexión y sin el grafo común, con
-95 verificaciones en total. Cada script se ejecuta por separado y termina con
+Hay ocho scripts de prueba que corren sin conexión y sin el grafo común, con
+107 verificaciones en total. Cada script se ejecuta por separado y termina con
 `TODO OK: n/n pruebas`. El detalle está en [docs/07_pruebas.md](docs/07_pruebas.md).
 
 ## Documentación
@@ -142,6 +142,7 @@ vrp-cuenca/
 │   ├── clarke_wright.py       Clarke & Wright en Python (referencia de validación)
 │   ├── clarke_wright_numba.py Clarke & Wright compilado (el que usa main.py)
 │   ├── operators_genetic.py   reparación, evaluación, población inicial, cruce, mutaciones
+│   ├── simulacion.py          reglas de tiempo y distancia; simulación de un camión
 │   ├── split.py               partición óptima del cromosoma en camiones
 │   ├── costos.py              aptitud en USD y emisiones
 │   ├── metrics.py             reportes en consola

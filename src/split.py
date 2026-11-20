@@ -15,9 +15,9 @@ y V[n] es el costo mínimo de cortar esa permutación en jornadas.
 
 Dentro de una jornada, el camión va al relleno cuando el siguiente cliente no cabe
 en la carga. Las reglas de tiempo y distancia (velocidades por umbral, tiempo de
-servicio, viaje final al relleno y regreso al garaje) son las mismas que usan la
-reparación y los reportes; tests/test_split.py las comprueba con un simulador
-independiente.
+servicio, viaje final al relleno y regreso al garaje) son las de src/simulacion.py.
+El kernel está compilado y no puede llamarla: tests/test_split.py comprueba que
+los km y las horas de cada jornada coinciden con simulacion.simular_camion.
 
 Lo que el split NO optimiza: el lugar de las descargas dentro de la jornada (se
 descarga al llenarse). Optimizarlo también exige una programación dinámica anidada
@@ -29,6 +29,7 @@ import numpy as np
 from numba import njit
 
 from src.config import CONFIG
+from src.simulacion import servicio_h
 
 _INF = 1e300
 
@@ -176,7 +177,7 @@ def decodificar(chromosome, vrp):
     """
     d = preparar(vrp)
     perm = np.fromiter((d['pos'][c] for c in chromosome), np.int64, len(chromosome))
-    s = (CONFIG['STOP_TIME_SEC'] + CONFIG['SERVICE_SEC_PER_KG'] * d['q'] * 1000.0) / 3600.0
+    s = servicio_h(d['q'])
     w_km, w_truck = pesos_aptitud()
     ji, descarga, km, _ = _split_kernel(
         perm, d['D'], d['q'], s, d['g'], d['r'],
