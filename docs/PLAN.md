@@ -411,3 +411,7 @@ Estudios de velocidad que hay que revisar en el Hito 3:
   - Los días de menos basura, el modelo usa menos rutas y casi llenas (10 t). Según
     el chofer, la EMAC recorre los mismos sectores todos los días con 6–8 t. La
     diferencia sugiere un ahorro posible si las rutas se ajustan a la basura del día.
+- **Informe para el profesor** (`informes/informe_operacion_real.tex`, para Overleaf):
+  estado, datos y parámetros, zonas y horarios, modelo, algoritmo, resultados y
+  contraste. Las figuras de mapas salen de `informes/fig_zonas.py` (zonas) y
+  `informes/fig_rutas.py` (rutas de una zona, a partir de su reporte HTML).

@@ -1,0 +1,802 @@
+\documentclass[11pt,a4paper]{article}
+
+% ------------------------------------------------------------------
+% Paquetes
+% ------------------------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-nodecimaldot,es-tabla]{babel}
+\usepackage{lmodern}
+\usepackage[margin=2.5cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc,decorations.pathreplacing}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[hidelinks]{hyperref}
+
+\setlist{itemsep=2pt,topsep=4pt}
+\setlength{\parskip}{4pt}
+\newcolumntype{L}{>{\raggedright\arraybackslash}X}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small Rutas de recolección -- Operación real}
+\fancyhead[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% Figura que se reemplaza por una captura: si el archivo no existe, se dibuja un
+% recuadro con la descripción (así el documento compila sin las imágenes).
+\newcommand{\captura}[3][0.95\textwidth]{%
+  \IfFileExists{#2}{\includegraphics[width=#1]{#2}}{%
+    \fbox{\parbox[c][5cm][c]{#1}{\centering\small\itshape Captura pendiente: #3\\(archivo \texttt{\detokenize{#2}})}}}}
+
+\definecolor{azul}{HTML}{2F5DA8}
+\definecolor{azulclaro}{HTML}{9DB4DC}
+\definecolor{ocre}{HTML}{C08A22}
+\definecolor{gris}{HTML}{9AA5AD}
+\definecolor{grisclaro}{HTML}{D5DDE2}
+
+\pgfplotsset{
+  miestilo/.style={
+    grid style={gray!20},
+    tick label style={font=\small, /pgf/number format/1000 sep={,}},
+    label style={font=\small},
+    legend style={font=\small, draw=none},
+    scaled ticks=false}}
+
+\begin{document}
+
+% ------------------------------------------------------------------
+% Portada
+% ------------------------------------------------------------------
+\begin{titlepage}
+  \centering
+  {\LARGE\bfseries Universidad de Cuenca\par}
+  \vspace{1cm}
+  \IfFileExists{logo_ucuenca.png}{\includegraphics[width=0.3\textwidth]{logo_ucuenca.png}}{\fbox{\parbox[c][4cm][c]{4cm}{\centering\small logo\_ucuenca.png}}}\par
+  \vspace{1cm}
+  {\large\bfseries Facultad de Ingeniería\\Computación\par}
+  \vspace{0.8cm}
+  {\Large\bfseries Redes de Computadores\par}
+  \vspace{0.8cm}
+  {\large\bfseries Trabajo:\par}
+  \vspace{0.2cm}
+  {\large Optimización de rutas de recolección de residuos\\
+  en la zona urbana de Cuenca.\par}
+  \vspace{0.8cm}
+  {\large\bfseries Docente:\par}
+  {\large Ing. Raúl Ortiz Gaona, PhD\par}
+  \vspace{0.8cm}
+  {\large\bfseries Estudiantes:\par}
+  {\large Pablo Ariel Sumba Uzhca\\Danny Steven Vintimilla Aguilar\par}
+  \vfill
+  {\large Cuenca -- Noviembre 2026\par}
+\end{titlepage}
+
+\tableofcontents
+\newpage
+
+% ------------------------------------------------------------------
+\section{Introducción}
+% ------------------------------------------------------------------
+El proyecto diseña las rutas de recolección de basura domiciliaria de la zona urbana de
+Cuenca con un algoritmo genético. Es un problema de ruteo de vehículos con capacidad:
+los camiones salen del garaje, recogen la basura, la descargan en el relleno sanitario de
+Pichacay tantas veces como haga falta y vuelven al garaje, respetando la capacidad de
+carga, la duración del turno y el sentido de circulación de las calles. El objetivo es el
+menor costo de la operación.
+
+El modelo sigue la operación real de la Empresa Pública Municipal de Aseo de Cuenca
+(EMAC):
+\begin{itemize}
+  \item las 8 zonas de recolección que publica la EMAC, con sus días y sus horarios de 4 h;
+  \item la basura acumulada entre visitas: 3 días el primer día de la semana y 2 los demás;
+  \item rutas definidas como el turno de una tripulación;
+  \item parámetros con fuente, acordados con los demás grupos del curso.
+\end{itemize}
+
+El resultado es el plan de una semana completa: 137 rutas, de 15 a 20 camiones por día y
+36{,}754 USD por semana para recoger 1{,}432 t de basura. Esos números se contrastan con
+cifras reales de la EMAC que el modelo no usa como dato.
+
+% ------------------------------------------------------------------
+\section{Estado del proyecto}
+% ------------------------------------------------------------------
+La figura~\ref{fig:flujo} muestra el sistema completo, desde los datos hasta los reportes,
+y la tabla~\ref{tab:estado} lo que está terminado.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  caja/.style={draw, rounded corners, minimum height=1.1cm, text width=2.6cm, align=center, font=\small},
+  dato/.style={caja, fill=grisclaro!50},
+  clave/.style={caja, draw=azul, very thick, fill=azulclaro!25},
+  flecha/.style={-{Stealth[length=2mm]}, thick}]
+  \node[dato] (red) {Red vial (OSM) y límite urbano};
+  \node[dato, below=0.4cm of red] (pob) {Censo 2022 y basura por habitante};
+  \node[dato, below=0.4cm of pob] (zon) {Mapa de zonas de la EMAC};
+  \node[caja, right=0.9cm of pob] (dem) {Basura en esquinas y paradas};
+  \node[caja, right=0.7cm of dem] (inst) {16 instancias de zona $\times$ tipo de día};
+  \node[clave, right=0.7cm of inst] (ag) {Algoritmo genético con split óptimo};
+  \node[caja, below=0.9cm of ag] (sem) {Resumen de la semana};
+  \node[caja, left=0.7cm of sem] (rep) {Portada y páginas de rutas};
+  \draw[flecha] (red.east) -- (dem.west);
+  \draw[flecha] (pob) -- (dem);
+  \draw[flecha] (zon.east) -- (dem.west);
+  \draw[flecha] (dem) -- (inst); \draw[flecha] (inst) -- (ag); \draw[flecha] (ag) -- (sem); \draw[flecha] (sem) -- (rep);
+\end{tikzpicture}
+\caption{Etapas del sistema. En gris, los datos de entrada; en azul, la optimización.}
+\label{fig:flujo}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Estado de cada parte del sistema.}
+\label{tab:estado}
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.6cm}L}
+\toprule
+Parte & Estado \\
+\midrule
+Datos y parámetros & Terminado. Cada parámetro tiene fuente y nivel de confianza; la propuesta se compartió con los demás grupos (sección~\ref{sec:datos}). \\
+Demanda & Terminado. La basura domiciliaria se calcula por parroquia y se reparte entre las esquinas (sección~\ref{sec:demanda}). \\
+Zonas y calendario & Terminado. Mapa oficial de la EMAC; 16 instancias por semana (sección~\ref{sec:zonas}). \\
+Modelo de rutas y costo & Terminado. Una ruta es un turno; la aptitud es el costo en USD (secciones~\ref{sec:ruta} y \ref{sec:costo}). \\
+Algoritmo & Terminado. Split óptimo, operadores compilados o vectorizados y convergencia medida (sección~\ref{sec:algoritmo}). \\
+Resultados & Corridas finales de la semana completas y contrastadas (sección~\ref{sec:resultados}). \\
+Reportes & Portada HTML de la semana y una página de rutas por zona y día. \\
+Pruebas & 10 scripts con 139 verificaciones sobre un grafo sintético. \\
+Pendiente & Observaciones de los demás grupos y análisis de sensibilidad opcional (sección~\ref{sec:pendiente}). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ------------------------------------------------------------------
+\section{Datos y parámetros}
+\label{sec:datos}
+% ------------------------------------------------------------------
+\subsection{Fuentes y consenso entre grupos}
+Sin convenio con la EMAC, cada parámetro se tomó de una fuente pública y se le asignó un
+nivel de confianza: A (dato oficial o medido en Cuenca), B (dato indirecto de Cuenca o de
+manual técnico) o C (referencia de otro lugar). Las fuentes principales son la página de
+servicio y el mapa de zonas de la EMAC~\cite{emac_servicio,emac_zonas}, el pliego de su
+licitación de renovación de flota de 2026~\cite{emac_pliego}, el censo 2022~\cite{inec},
+una tesis con datos GPS de la flota~\cite{orellana}, la prensa local y una entrevista a un
+chofer de la EMAC realizada por un grupo anterior del curso. La entrevista se usó solo
+cuando coincide con otra fuente o cuando no había otro dato.
+
+Cada grupo del curso usaba valores distintos, así que se preparó una propuesta de
+parámetros comunes (unos 50, con valor, fuente y cálculo) y se compartió junto con el mapa
+de zonas de la EMAC. Así los resultados de los grupos se pueden comparar.
+
+\subsection{Parámetros principales}
+\begin{table}[H]
+\centering
+\caption{Parámetros principales del modelo.}
+\label{tab:parametros}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{4.3cm}>{\raggedright\arraybackslash}p{3.2cm}L}
+\toprule
+Parámetro & Valor & Fuente \\
+\midrule
+Población urbana & 361{,}476 hab & Censo 2022: 596{,}101 $\times$ 60.64\,\%~\cite{inec,ccv} \\
+Basura por habitante & 0.566 kg/hab/día & EMAC, base 2023~\cite{emac_servicio} \\
+Basura generada & 204.6 t/día & Población $\times$ basura por habitante \\
+Capacidad por viaje & 12 t & Chofer: 12--12.5 t reales; pliego: 10 t mínimo~\cite{emac_pliego} \\
+Tripulación & 1 chofer + 4 recolectores & Chofer de la EMAC \\
+Turno & 8 h, 15\,\% improductivo & Gerencia de la EMAC~\cite{mercurio_oct}; Tchobanoglous~\cite{tchob} \\
+Recolección por ruta & 4 h como máximo & Ventanas de la EMAC~\cite{emac_servicio} \\
+Velocidad recolectando & 3.8 km/h & Requisito del curso; estudio de 2016: 2.93--5.13, promedio 3.88~\cite{estudio2016} \\
+Hacia la zona; traslado en la zona & 13.9 km/h & GPS de la EMAC~\cite{orellana} \\
+Hacia el relleno; al garaje & 20.4 km/h & GPS de la EMAC~\cite{orellana} \\
+Tiempo por parada & 0 & Incluido en los 3.8 km/h \\
+Tiempo en el relleno & 20 min por viaje & Medido en EE.\,UU.: 14--22 min~\cite{jaunich} \\
+Flota & 28 por horario & Recolectores de carga posterior~\cite{emac_servicio} \\
+Diésel & 3.063 USD/gal & Decreto 531, noviembre de 2026 \\
+Rendimiento & 2.5 km/gal & Chofer: 35--60 gal/día para 95--120 km/día \\
+Salarios & 722.44 / 482 USD/mes & Mínimo sectorial de chofer de camión pesado; salario básico 2026 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+De dónde salen los valores que no se toman directo de una fuente:
+\begin{itemize}
+  \item \textbf{Población urbana:} el censo da la población del cantón; el 60.64\,\% vive en
+  la zona urbana según Cuenca Cómo Vamos.
+  \item \textbf{Capacidad:} el pliego de la EMAC pide al menos 10 t por camión y el chofer
+  dice que en la práctica cargan 12 a 12.5 t; se usa 12 t.
+  \item \textbf{Tiempo en el relleno:} incluye pesaje, cola y descarga. No hay medición en
+  Pichacay; 20 min está dentro del rango medido en rellenos de EE.\,UU.
+  \item \textbf{Rendimiento:} el chofer reporta 35 a 60 galones por día para 95 a 120 km,
+  es decir, de 2 a 2.7 km/gal.
+  \item \textbf{Horarios y turnos:} se explican con las zonas, en las
+  secciones~\ref{sec:zonas} y~\ref{sec:horarios}.
+\end{itemize}
+
+% ------------------------------------------------------------------
+\section{Modelo de la operación}
+% ------------------------------------------------------------------
+\subsection{Demanda: de la población a las paradas}
+\label{sec:demanda}
+La basura se calcula por parroquia y se coloca en las esquinas. Para cada parroquia $p$,
+con población $P_p$ y $Q_p$ esquinas:
+\begin{equation}
+  B_p = P_p \cdot \text{GPC}, \qquad q_e = \frac{B_p}{Q_p}\,\cdot\, d \quad \text{para cada esquina } e \text{ de } p,
+\end{equation}
+donde GPC = 0.566 kg/hab/día y $d$ son los días acumulados. La población de cada parroquia
+sale de repartir la población urbana según densidad $\times$ área
+(figura~\ref{fig:parroquias}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[miestilo,
+  xbar, bar width=7pt, width=0.85\textwidth, height=8.5cm,
+  xmin=0, xmax=44, xlabel={t/día},
+  symbolic y coords={El Sagrario,Gil Ramírez Dávalos,San Blas,Cañaribamba,Huayna Cápac,Sucre,El Batán,Hermano Miguel,Monay,El Vecino,Totoracocha,Machángara,Bellavista,San Sebastián,Yanuncay},
+  ytick=data, y tick label style={font=\small},
+  nodes near coords, nodes near coords style={font=\scriptsize},
+  every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/fixed zerofill, /pgf/number format/precision=1},
+  axis x line*=bottom, axis y line*=left]
+\addplot[fill=azul, draw=azul] coordinates {
+  (2.55,El Sagrario) (2.96,Gil Ramírez Dávalos) (4.78,San Blas) (6.45,Cañaribamba) (8.45,Huayna Cápac)
+  (8.62,Sucre) (10.46,El Batán) (11.71,Hermano Miguel) (12.17,Monay) (15.79,El Vecino)
+  (15.96,Totoracocha) (19.07,Machángara) (19.11,Bellavista) (28.08,San Sebastián) (38.44,Yanuncay)};
+\end{axis}
+\end{tikzpicture}
+\caption{Basura domiciliaria generada por parroquia urbana (total: 204.6 t/día).}
+\label{fig:parroquias}
+\end{figure}
+
+Un nodo de OpenStreetMap es esquina si tiene tres o más vecinos distintos. La basura de
+cada cuadra va a sus esquinas, nunca a nodos de paso, al garaje ni al relleno. Después,
+las esquinas de una misma calle a 80 m o menos por la red, en ambos sentidos, se juntan en
+una sola parada. En toda la ciudad quedan 7{,}908 esquinas y 4{,}255 paradas
+(figura~\ref{fig:demanda}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  caja/.style={draw, rounded corners, minimum height=1.1cm, text width=2.5cm, align=center, font=\small},
+  flecha/.style={-{Stealth[length=2mm]}, thick}]
+  \node[caja] (a) {Población urbana\\361{,}476 hab};
+  \node[caja, right=0.5cm of a] (b) {Basura por parroquia\\$B_p$ (204.6 t/día)};
+  \node[caja, right=0.5cm of b] (c) {7{,}908 esquinas\\$B_p/Q_p$ cada una};
+  \node[caja, right=0.5cm of c] (d) {4{,}255 paradas\\(fusión a $\le$ 80 m)};
+  \node[caja, below=0.8cm of d, draw=azul, very thick] (e) {Corrida\\zona $\times$ día ($\times3$ o $\times2$)};
+  \draw[flecha] (a) -- (b); \draw[flecha] (b) -- (c); \draw[flecha] (c) -- (d); \draw[flecha] (d) -- (e);
+\end{tikzpicture}
+\caption{De la población a las paradas de cada corrida.}
+\label{fig:demanda}
+\end{figure}
+
+\subsection{Zonas}
+\label{sec:zonas}
+La EMAC publica un mapa con 8 zonas de recolección~\cite{emac_zonas}
+(figura~\ref{fig:zonas}). Cada zona tiene días fijos y un horario de 4 h. El mapa se
+convirtió a GeoJSON y se recortó al límite urbano, porque las zonas 3, 5, 6 y 7 se
+extienden a parroquias rurales (31 km$^2$ fuera del límite que no se modelan). Dentro del
+límite quedan 4.6 km$^2$ sin zona, sobre todo cerros y parques en Monay, Hermano Miguel y
+Bellavista.
+
+\begin{figure}[H]
+\centering
+\captura{fig_zonas.png}{mapa de las 8 zonas}
+\caption{Zonas de recolección de la EMAC recortadas al límite urbano. En azul, las que se
+recogen lunes, miércoles y viernes; en ocre, martes, jueves y sábado.}
+\label{fig:zonas}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Las 8 zonas dentro del límite urbano. Parroquias: las que tienen más del 10\,\% de
+su área en la zona. Basura: la del modelo, por día de generación.}
+\label{tab:zonas_desc}
+\small
+\begin{tabularx}{\textwidth}{cccLrrr}
+\toprule
+Zona & Días & Horario & Parroquias principales & km$^2$ & t/día & t/km$^2$ \\
+\midrule
+1 & LMV & 08--12 & Cañaribamba, Totoracocha, parte de Monay & 5.8 & 27.5 & 4.8 \\
+2 & LMV & 13--17 & El Vecino, Totoracocha, Bellavista, Hermano Miguel & 7.0 & 27.1 & 3.9 \\
+3 & LMV & 15--19 & Machángara, Hermano Miguel & 18.2 & 28.3 & 1.6 \\
+4 & LMV & 20--24 & Centro Histórico: El Sagrario, San Blas, Gil Ramírez Dávalos & 3.9 & 16.8 & 4.3 \\
+5 & MJS & 08--12 & Yanuncay, Huayna Cápac, Monay & 8.0 & 30.5 & 3.8 \\
+6 & MJS & 13--17 & San Sebastián, Bellavista, El Batán & 9.6 & 32.1 & 3.3 \\
+7 & MJS & 15--19 & Yanuncay, El Batán, San Sebastián & 8.8 & 23.1 & 2.6 \\
+8 & MJS & 20--24 & Sucre, Huayna Cápac, El Batán & 5.8 & 19.2 & 3.3 \\
+\midrule
+ & & & Total & 67.1 & 204.6 & \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Cómo están organizadas:
+\begin{itemize}
+  \item \textbf{Dos grupos de días.} Las zonas 1 a 4 cubren el centro y el norte y este de
+  la ciudad; las 5 a 8, el sur y el oeste. Cada grupo cubre su mitad de la ciudad con un
+  horario por zona: 08--12, 13--17, 15--19 y 20--24.
+  \item \textbf{Zonas compactas y zonas extensas.} Las zonas 1, 2, 4 y 8 tienen de 4 a 7
+  km$^2$ y están cerca del centro. Las 3, 5, 6 y 7 son periféricas y más grandes; la 3 se
+  alarga hacia el noreste por el valle del Machángara, con 18 km$^2$ y la menor densidad
+  (1.6 t/km$^2$).
+  \item \textbf{El Centro Histórico se recoge de noche}, de 20:00 a 24:00 (zona 4). Es la
+  zona más pequeña y la de mayor densidad junto con la 1.
+  \item \textbf{Cada parada toma la zona del polígono que la contiene} (o la más cercana si
+  cae en un hueco). La zona decide \emph{cuándo} se recoge; la cantidad sigue saliendo de
+  la parroquia. El camión puede usar todas las calles de la ciudad; solo cambian las
+  paradas.
+\end{itemize}
+
+\subsection{Calendario y basura acumulada}
+Cada zona se recoge tres veces por semana y el domingo no hay recolección. Por eso el
+primer día de cada grupo (lunes o martes) encuentra 3 días de basura y los demás, 2
+(tabla~\ref{tab:calendario}). Miércoles y viernes son iguales entre sí, igual que jueves y
+sábado, así que cada zona tiene dos tipos de día: 8 $\times$ 2 = 16 problemas de rutas
+por semana.
+
+\begin{table}[H]
+\centering
+\caption{Calendario semanal: zonas que se recogen cada día y días de basura acumulada.}
+\label{tab:calendario}
+\small
+\begin{tabular}{lcccccc}
+\toprule
+ & Lunes & Martes & Miércoles & Jueves & Viernes & Sábado \\
+\midrule
+Zonas & 1--4 & 5--8 & 1--4 & 5--8 & 1--4 & 5--8 \\
+Días acumulados & 3 & 3 & 2 & 2 & 2 & 2 \\
+Tipo de día & primero & primero & otro & otro & otro & otro \\
+Toneladas & 292.1 & 321.7 & 194.7 & 214.5 & 194.7 & 214.5 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Horarios, turnos y camiones}
+\label{sec:horarios}
+El horario de la zona es la ventana en que se recoge; el turno del personal es más largo
+porque incluye ir a la zona, ir al relleno y volver al garaje. Según un chofer de la EMAC
+hay tres turnos de 8 h (figura~\ref{fig:horarios}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=0.62cm, y=0.62cm]
+  \foreach \h in {6,8,...,24} {
+    \draw[gray!30] (\h,0.4) -- (\h,-7.6);
+    \node[font=\scriptsize, above] at (\h,0.4) {\h:00};
+  }
+  % Turnos
+  \node[font=\small, anchor=east] at (5.8,-0.5) {Turno de mañana};
+  \fill[grisclaro] (6,-0.85) rectangle (14.5,-0.15);
+  \node[font=\scriptsize] at (10.25,-0.5) {06:00--14:30};
+  \node[font=\small, anchor=east] at (5.8,-1.5) {Turno de tarde};
+  \fill[grisclaro] (13,-1.85) rectangle (21.5,-1.15);
+  \node[font=\scriptsize] at (17.25,-1.5) {13:00--21:30};
+  \node[font=\small, anchor=east] at (5.8,-2.5) {Turno de noche};
+  \fill[grisclaro] (15,-2.85) rectangle (24,-2.15);
+  \node[font=\scriptsize] at (19.5,-2.5) {15:00--24:00};
+  \draw[gray, dashed] (4.0,-3.25) -- (24.2,-3.25);
+  % Ventanas
+  \node[font=\small, anchor=east] at (5.8,-4.0) {Zonas 1 y 5};
+  \fill[azul] (8,-4.35) rectangle (12,-3.65);
+  \node[font=\scriptsize, white] at (10,-4.0) {08--12};
+  \node[font=\small, anchor=east] at (5.8,-5.0) {Zonas 2 y 6};
+  \fill[azul!80] (13,-5.35) rectangle (17,-4.65);
+  \node[font=\scriptsize, white] at (15,-5.0) {13--17};
+  \node[font=\small, anchor=east] at (5.8,-6.0) {Zonas 3 y 7};
+  \fill[azul!60] (15,-6.35) rectangle (19,-5.65);
+  \node[font=\scriptsize, white] at (17,-6.0) {15--19};
+  \node[font=\small, anchor=east] at (5.8,-7.0) {Zonas 4 y 8};
+  \fill[azul!90!black] (20,-7.35) rectangle (24,-6.65);
+  \node[font=\scriptsize, white] at (22,-7.0) {20--24};
+  \draw[decorate, decoration={brace, amplitude=4pt, mirror}, thick] (6,-7.8) -- (14.5,-7.8)
+    node[midway, below=5pt, font=\scriptsize, align=center] {camión: 1.ª ruta};
+  \draw[decorate, decoration={brace, amplitude=4pt, mirror}, thick] (13,-9.0) -- (24,-9.0)
+    node[midway, below=5pt, font=\scriptsize, align=center] {camión: 2.ª ruta, solo una de las tres porque se cruzan};
+\end{tikzpicture}
+\caption{Turnos del personal (gris) y horarios de recolección de las zonas (azul).}
+\label{fig:horarios}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Una ruta es un turno de una tripulación}: sale del garaje, recoge dentro de
+  la ventana de 4 h, descarga en el relleno y vuelve.
+  \item \textbf{Duración de la ruta:} 8 h de turno menos 15\,\% de tiempo improductivo
+  (inicio y cierre de jornada, comida, esperas), como da la gerencia de la EMAC y el manual
+  de Tchobanoglous~\cite{mercurio_oct,tchob}: 6.8 h como máximo, con traslados, descargas y
+  regreso incluidos.
+  \item \textbf{Camiones:} un camión puede hacer la ruta de la mañana y después una de la
+  tarde o de la noche, cada una con su tripulación. Los turnos de tarde y de noche se
+  cruzan, así que las rutas de 13--17, 15--19 y 20--24 necesitan un camión cada una:
+  \begin{equation}
+    \text{camiones del día} = \max\bigl(R_{08\text{--}12},\; R_{13\text{--}17} + R_{15\text{--}19} + R_{20\text{--}24}\bigr) \le 28 .
+  \end{equation}
+\end{itemize}
+
+\subsection{Ruta y restricciones}
+\label{sec:ruta}
+La figura~\ref{fig:ruta} muestra los tramos de una ruta y la velocidad de cada uno. Hay
+tres velocidades porque el camión se mueve distinto en cada tramo: recolectando avanza
+con paradas continuas; vacío cruza la ciudad; lleno va por vía rápida hasta Pichacay. Las
+dos últimas salen de datos GPS de la flota de la EMAC~\cite{orellana}.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  lugar/.style={draw, rounded corners, minimum height=0.9cm, minimum width=2.2cm, align=center, font=\small},
+  flecha/.style={-{Stealth[length=2mm]}, thick},
+  et/.style={font=\scriptsize, fill=white, inner sep=1pt}]
+  \node[lugar, fill=grisclaro!60] (g) {Garaje};
+  \node[lugar, draw=azul, very thick, right=2.7cm of g, minimum width=3.4cm, minimum height=1.6cm] (z) {Zona: paradas\\a 3.8 km/h};
+  \node[lugar, fill=ocre!25, right=2.7cm of z] (r) {Relleno de\\Pichacay};
+  \draw[flecha] (g) -- node[et, above=2pt] {13.9 km/h} (z);
+  \draw[flecha] ([yshift=6pt]z.east) -- node[et, above=2pt] {20.4 km/h} ([yshift=6pt]r.west);
+  \draw[flecha] ([yshift=-6pt]r.west) -- node[et, below=2pt] {13.9 km/h, otro viaje} ([yshift=-6pt]z.east);
+  \draw[flecha] (r.south) -- ++(0,-1.2) -| node[et, pos=0.25, below=2pt] {20.4 km/h, regreso al garaje} (g.south);
+  \node[font=\scriptsize, below=0.15cm of r.south east, anchor=north west, align=left] {20 min por\\descarga};
+\end{tikzpicture}
+\caption{Una ruta: tramos y velocidades.}
+\label{fig:ruta}
+\end{figure}
+
+Cada ruta cumple:
+\begin{enumerate}
+  \item cada viaje lleva como máximo $Q = 12$ t;
+  \item la ruta completa dura como máximo $H(1-w) = 8 \times 0.85 = 6.8$ h;
+  \item la recolección, de la llegada a la primera parada al fin de la última, dura como
+  máximo $H_{\text{rec}} = 4$ h (la ventana de la zona);
+  \item hay como máximo 28 rutas por horario y 28 camiones por día
+  (sección~\ref{sec:horarios}).
+\end{enumerate}
+
+\subsection{Función de costo}
+\label{sec:costo}
+La aptitud es el costo del día en USD:
+\begin{equation}
+  F = c_{\text{km}} \cdot D + c_{\text{ruta}} \cdot R + 10^7 \max(0, R - 28),
+\end{equation}
+donde $D$ son los km de todas las rutas y $R$ el número de rutas.
+\begin{itemize}
+  \item $c_{\text{km}} = 3.063/2.5 + 0.282 = 1.507$ USD/km: diésel más mantenimiento y
+  llantas (0.454 USD/mi~\cite{atri}).
+  \item $c_{\text{ruta}} = 171.95$ USD: un chofer y cuatro recolectores con las cargas de ley
+  (aporte patronal, fondos de reserva, décimo tercero, vacaciones y décimo cuarto),
+  divididos entre 21.67 jornadas al mes.
+  \item Una ruta extra cuesta lo mismo que unos 114 km, así que el algoritmo prefiere pocas
+  rutas bien llenas. La penalización de $10^7$ solo actúa si se pasa la flota.
+\end{itemize}
+
+% ------------------------------------------------------------------
+\section{Algoritmo genético}
+\label{sec:algoritmo}
+% ------------------------------------------------------------------
+El cromosoma es el orden de las paradas. Para evaluarlo, el \emph{split} de
+Prins~\cite{prins} decide por programación dinámica dónde cortar ese orden en rutas
+(figura~\ref{fig:split}): si $c(i,j)$ es el costo de una ruta con las paradas
+$i+1,\dots,j$ (infinito si no cumple capacidad, turno o ventana),
+\begin{equation}
+  V(0) = 0, \qquad V(j) = \min_{0 \le i < j} \bigl[\, V(i) + c(i,j) \,\bigr].
+\end{equation}
+Así toda solución evaluada es factible y es la mejor posible para ese orden.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[
+  gen/.style={draw, minimum size=0.7cm, font=\small},
+  r1/.style={gen, fill=azul!25}, r2/.style={gen, fill=ocre!30}, r3/.style={gen, fill=gris!35}]
+  \node[font=\small, anchor=east] at (-0.2,0) {Cromosoma};
+  \foreach \i in {1,...,9} { \node[gen] at (\i*0.8,0) {$c_{\i}$}; }
+  \node[font=\small, anchor=east] at (-0.2,-1.2) {Rutas};
+  \foreach \i in {1,2,3} { \node[r1] at (\i*0.8,-1.2) {$c_{\i}$}; }
+  \foreach \i in {4,5,6,7} { \node[r2] at (\i*0.8,-1.2) {$c_{\i}$}; }
+  \foreach \i in {8,9} { \node[r3] at (\i*0.8,-1.2) {$c_{\i}$}; }
+\end{tikzpicture}
+\caption{El split corta el orden de las paradas en rutas de la forma más barata.}
+\label{fig:split}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Población inicial:} Clarke \& Wright~\cite{cw}, vecino más cercano y
+  soluciones aleatorias.
+  \item \textbf{Reparación:} si el camino a la siguiente parada pasa por paradas pendientes
+  que caben, el camión las recoge al pasar.
+  \item \textbf{Operadores:} élite de 1/6 de la población; cruce que copia un barrio de
+  paradas cercanas del primer padre; mutación por intercambio con un vecino o un paso de
+  2-opt.
+  \item \textbf{Rendimiento:} la reparación, el split y Clarke \& Wright se compilaron con
+  numba~\cite{numba} y los demás operadores se vectorizaron con numpy. 1{,}000 generaciones
+  de la zona 3 pasaron de 24.9 a 1.9 min (13 veces más rápido) con el mismo resultado.
+\end{itemize}
+
+\subsection{Convergencia}
+\label{sec:convergencia}
+Para elegir la población y las generaciones se corrieron la zona 1, donde limita la
+capacidad, y la 3, donde limita la ventana de 4 h, con poblaciones de 20 y 60 y 3 semillas
+(figura~\ref{fig:convergencia}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[miestilo,
+  width=0.9\textwidth, height=5.5cm,
+  xlabel={Generación}, ylabel={Costo (USD)},
+  xmin=0, xmax=3000, ymin=1600, ymax=3300,
+  xtick={0,500,1000,1500,2000,2500,3000},
+  grid=major, legend pos=north east]
+\addplot[azul, very thick, mark=*] coordinates {(0,3143) (50,2885) (100,2817) (250,2553) (500,2490) (1000,2300) (2000,2194) (3000,2189)};
+\addlegendentry{Zona 3 (limita el tiempo)}
+\addplot[gris, thick, mark=*] coordinates {(0,1820) (50,1801) (100,1793) (250,1784) (500,1777) (1000,1769) (2000,1761) (3000,1760)};
+\addlegendentry{Zona 1 (limita la capacidad)}
+\end{axis}
+\end{tikzpicture}
+\caption{Costo de la mejor solución por generación (población 20, promedio de 3 semillas, día con 3 días acumulados).}
+\label{fig:convergencia}
+\end{figure}
+
+En la zona 1 las 7 rutas ya son el mínimo desde el inicio y el costo solo baja 3.3\,\%; en
+la zona 3 baja 30\,\% a saltos, cada vez que se elimina una ruta, y sigue mejorando hasta
+la generación 3{,}000. La población 20 dio igual o mejor que la 60 en la mitad del tiempo.
+Se eligió: población 20, hasta 5{,}000 generaciones, parar tras 1{,}000 sin mejora y 3
+semillas por zona y día, quedándose con la mejor.
+
+% ------------------------------------------------------------------
+\section{Resultados}
+\label{sec:resultados}
+% ------------------------------------------------------------------
+Las 48 corridas (8 zonas $\times$ 2 tipos de día $\times$ 3 semillas) tomaron 142 min en
+un equipo de escritorio. La tabla~\ref{tab:zonas} muestra la mejor de cada zona y día.
+
+\begin{table}[H]
+\centering
+\caption{Resultados por zona y tipo de día. «Mín.»: mínimo de rutas por capacidad (toneladas / 12 t).}
+\label{tab:zonas}
+\small
+\begin{tabular}{cccrrrrr}
+\toprule
+Zona & Días & Horario & Día & t & Rutas (mín.) & km & Costo (USD) \\
+\midrule
+1 & LMV & 08--12 & primero & 82.4 & 7 (7) & 367.6 & 1{,}757.68 \\
+  &     &        & otro    & 54.9 & 5 (5) & 277.1 & 1{,}277.35 \\
+2 & LMV & 13--17 & primero & 81.4 & 7 (7) & 362.9 & 1{,}750.67 \\
+  &     &        & otro    & 54.3 & 5 (5) & 280.4 & 1{,}282.37 \\
+3 & LMV & 15--19 & primero & 85.0 & 8 (8) & 528.3 & 2{,}171.94 \\
+  &     &        & otro    & 56.7 & 7 (5) & 516.4 & 1{,}981.95 \\
+4 & LMV & 20--24 & primero & 50.4 & 5 (5) & 253.6 & 1{,}242.02 \\
+  &     &        & otro    & 33.6 & 3 (3) & 178.6 & 784.98 \\
+5 & MJS & 08--12 & primero & 91.4 & 8 (8) & 542.1 & 2{,}192.65 \\
+  &     &        & otro    & 60.9 & 6 (6) & 412.8 & 1{,}653.96 \\
+6 & MJS & 13--17 & primero & 96.2 & 9 (9) & 560.6 & 2{,}392.47 \\
+  &     &        & otro    & 64.1 & 6 (6) & 409.6 & 1{,}649.01 \\
+7 & MJS & 15--19 & primero & 69.4 & 6 (6) & 415.3 & 1{,}657.64 \\
+  &     &        & otro    & 46.3 & 4 (4) & 307.6 & 1{,}151.40 \\
+8 & MJS & 20--24 & primero & 57.6 & 5 (5) & 327.9 & 1{,}353.90 \\
+  &     &        & otro    & 38.4 & 5 (4) & 316.4 & 1{,}336.67 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Qué limita cada zona}
+La figura~\ref{fig:cargas} muestra la carga promedio por ruta. En las zonas compactas las
+rutas salen casi llenas: limita la capacidad. En las zonas grandes y lejanas del relleno
+limita la ventana de 4 h, sobre todo los días con 2 días acumulados.
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[miestilo,
+  ybar, bar width=9pt, width=0.85\textwidth, height=6cm,
+  symbolic x coords={Z1,Z2,Z3,Z4,Z5,Z6,Z7,Z8}, xtick=data,
+  ymin=0, ymax=13.5, ylabel={t por ruta},
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=2},
+  extra y ticks={12}, extra y tick labels={capacidad 12 t},
+  extra y tick style={grid=major, grid style={dashed, ocre, thick}}]
+\addplot[fill=azul, draw=azul] coordinates {(Z1,11.77) (Z2,11.63) (Z3,10.63) (Z4,10.08) (Z5,11.43) (Z6,10.69) (Z7,11.57) (Z8,11.52)};
+\addlegendentry{Primer día (3 días acumulados)}
+\addplot[fill=azulclaro, draw=azulclaro] coordinates {(Z1,10.98) (Z2,10.86) (Z3,8.10) (Z4,11.20) (Z5,10.15) (Z6,10.68) (Z7,11.58) (Z8,7.68)};
+\addlegendentry{Otros días (2 días acumulados)}
+\end{axis}
+\end{tikzpicture}
+\caption{Carga promedio por ruta según la zona y el tipo de día.}
+\label{fig:cargas}
+\end{figure}
+
+En 14 de las 16 corridas se llegó al mínimo de rutas por capacidad. Las dos excepciones
+son las zonas 3 y 8 en los días con 2 días acumulados (8.1 y 7.7 t por ruta). Como el tiempo
+por parada es 0, el tiempo de recolección depende de los km de calle a recorrer, no de las
+toneladas: la zona 8 necesita 5 rutas tanto con 3 como con 2 días de basura.
+
+\subsection{La semana}
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[miestilo,
+  ybar, bar width=12pt, width=0.9\textwidth, height=6cm,
+  symbolic x coords={Lunes,Martes,Miércoles,Jueves,Viernes,Sábado}, xtick=data,
+  ymin=0, ymax=32, ylabel={Cantidad},
+  nodes near coords, nodes near coords style={font=\scriptsize},
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=2},
+  extra y ticks={28}, extra y tick labels={flota: 28},
+  extra y tick style={grid=major, grid style={dashed, ocre, thick}}]
+\addplot[fill=azul, draw=azul] coordinates {(Lunes,20) (Martes,20) (Miércoles,15) (Jueves,15) (Viernes,15) (Sábado,15)};
+\addlegendentry{Camiones}
+\addplot[fill=gris, draw=gris] coordinates {(Lunes,27) (Martes,28) (Miércoles,20) (Jueves,21) (Viernes,20) (Sábado,21)};
+\addlegendentry{Rutas (turnos)}
+\end{axis}
+\end{tikzpicture}
+\caption{Camiones y rutas por día frente a la flota de 28 recolectores.}
+\label{fig:dias}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[miestilo,
+  xbar stacked, bar width=16pt, width=0.85\textwidth, height=3.2cm,
+  xmin=0, xmax=38000, xlabel={USD por semana},
+  ytick=\empty, axis y line=none, axis x line*=bottom,
+  legend style={at={(0.5,1.08)}, anchor=south, legend columns=2},
+  nodes near coords, nodes near coords style={font=\small, color=white},
+  every node near coord/.append style={/pgf/number format/fixed, /pgf/number format/precision=0, /pgf/number format/1000 sep={,}}]
+\addplot[fill=azul, draw=azul] coordinates {(23557,0)};
+\addlegendentry{Tripulación (64\,\%)}
+\addplot[fill=gris, draw=gris] coordinates {(13195,0)};
+\addlegendentry{Recorrido: diésel y mantenimiento (36\,\%)}
+\end{axis}
+\end{tikzpicture}
+\caption{Composición del costo de la semana: 36{,}754 USD (25.7 USD/t).}
+\label{fig:costo}
+\end{figure}
+
+\begin{itemize}
+  \item \textbf{Costo:} 36{,}754 USD por semana, 25.7 USD por tonelada. La tripulación pesa
+  casi el doble que el recorrido, por eso el algoritmo prioriza tener pocas rutas.
+  \item \textbf{Recorrido:} 8{,}756 km por semana en 137 rutas.
+  \item \textbf{Camiones:} 20 el lunes y el martes, 15 los demás días. Lo que fija el número
+  son los turnos de tarde y noche, que se cruzan.
+  \item \textbf{Días de menos basura:} el modelo usa menos rutas, casi llenas (10 t en
+  promedio). Según el chofer, hoy se recorren los mismos sectores todos los días con 6 a 8
+  t: ajustar las rutas a la basura del día podría ahorrar turnos.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\captura{fig_rutas_zona.png}{página de rutas de una zona (por ejemplo, la zona 4)}
+\caption{Rutas de una zona y un día en el reporte HTML.}
+\label{fig:rutas}
+\end{figure}
+
+\subsection{Contraste con datos de la EMAC}
+La tabla~\ref{tab:contraste} compara los resultados con cifras reales que el modelo no usa
+como dato.
+
+\begin{table}[H]
+\centering
+\caption{Resultados del modelo frente a cifras de referencia.}
+\label{tab:contraste}
+\small
+\begin{tabularx}{\textwidth}{>{\raggedright\arraybackslash}p{3.8cm}>{\raggedright\arraybackslash}p{3.6cm}L}
+\toprule
+Indicador & Modelo & Referencia \\
+\midrule
+Toneladas en la semana & 1{,}432.2 t & $7 \times 204.6 = 1{,}432.2$ t \\
+Camiones por día & 15--20 & 28 recolectores de carga posterior~\cite{emac_servicio} \\
+Personal el día más cargado & $28 \times 5 = 140$ & 190 trabajadores de recolección~\cite{mercurio_ago} \\
+km por camión y día & 76--96 & 95 en 2019~\cite{emac_rc2019}; unos 120 de diseño~\cite{emac_pliego} \\
+Carga por ruta & 11.1--11.2 t (L y M); 10.0 t (resto) & 12--12.5 t (L y M) y 6--8 t (resto), según el chofer \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Que sobren camiones y personal es coherente con el alcance: el modelo recoge solo la basura
+domiciliaria urbana (204.6 t/día), mientras la EMAC recoge 475 t/día en todo el cantón, con
+zona rural, mercados, grandes generadores y barrido~\cite{emac_servicio}.
+
+\subsection{Mejora con más búsqueda}
+Una primera corrida semanal con población 20 y solo 50 generaciones dio 159 rutas, 11{,}351
+km y 44{,}448 USD. Las corridas finales, con el mismo modelo, bajaron a 137 rutas, 8{,}756 km
+($-23$\,\%) y 36{,}754 USD ($-17$\,\%). La mejora se concentra en las zonas grandes, donde
+cada ruta eliminada ahorra un turno completo (figura~\ref{fig:mejora}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}
+\begin{axis}[miestilo,
+  ybar, bar width=9pt, width=0.95\textwidth, height=6cm,
+  symbolic x coords={Z1,Z2,Z3,Z4,Z5,Z6,Z7,Z8}, xtick=data,
+  ymin=0, ymax=9200, ylabel={USD por semana},
+  legend style={at={(0.5,1.03)}, anchor=south, legend columns=2}]
+\addplot[fill=gris, draw=gris] coordinates {(Z1,4481) (Z2,4492) (Z3,8301) (Z4,3346) (Z5,7456) (Z6,6472) (Z7,5439) (Z8,4461)};
+\addlegendentry{50 generaciones}
+\addplot[fill=azul, draw=azul] coordinates {(Z1,4312) (Z2,4315) (Z3,6136) (Z4,2812) (Z5,5501) (Z6,5690) (Z7,3960) (Z8,4027)};
+\addlegendentry{Final (hasta 5{,}000 generaciones, mejor de 3 semillas)}
+\end{axis}
+\end{tikzpicture}
+\caption{Costo semanal por zona (primer día + 2 $\times$ otro día). Las zonas 3, 5 y 7 bajan 26--27\,\%.}
+\label{fig:mejora}
+\end{figure}
+
+\subsection{Por qué el modelo por zonas}
+Resolver un solo día de toda la ciudad, con 10 km/h de recolección y sin ventanas, daba 14
+camiones. Ese escenario no es realista: con 3.8 km/h y 4 h de recolección por ruta hacen
+falta de 20 a 28 rutas por día, que cubren 15 a 20 camiones porque cada uno hace hasta dos
+turnos. El modelo por zonas, además, reproduce el calendario que la EMAC publica y permite
+ver cuántos camiones hacen falta cada día de la semana.
+
+% ------------------------------------------------------------------
+\section{Supuestos y limitaciones}
+% ------------------------------------------------------------------
+\begin{itemize}
+  \item La velocidad de 3.8 km/h incluye las paradas. Si no las incluyera, habría que sumar
+  un tiempo por parada y las zonas grandes necesitarían más rutas.
+  \item El tiempo en el relleno (20 min) viene de rellenos de EE.\,UU.; no hay dato de
+  Pichacay.
+  \item Los salarios son mínimos legales: la EMAC no publica sus remuneraciones. Salarios más
+  altos suben el costo, pero no cambian las rutas.
+  \item La basura de una parroquia se reparte por igual entre sus esquinas. Las toneladas por
+  zona difieren de un reparto por área (de $-24$\,\% a $+16$\,\% por zona), con el mismo
+  total.
+  \item El modelo no tiene tráfico por hora ni incluye basura no domiciliaria.
+\end{itemize}
+
+% ------------------------------------------------------------------
+\section{Trabajo pendiente}
+\label{sec:pendiente}
+% ------------------------------------------------------------------
+\begin{itemize}
+  \item Análisis de sensibilidad: recalcular el costo con otros rendimientos,
+  salarios o tripulaciones, y correr la semana con otra velocidad de recolección, otro
+  tiempo por parada u otra capacidad.
+  \item Confirmar con la EMAC los datos de menor confianza: tiempo en Pichacay, rendimiento
+  y salarios.
+\end{itemize}
+
+% ------------------------------------------------------------------
+\section{Conclusiones}
+% ------------------------------------------------------------------
+\begin{itemize}
+  \item El modelo representa la operación real de la EMAC: sus 8 zonas, sus días, sus
+  horarios de 4 h, la basura acumulada entre visitas y rutas definidas como turnos de una
+  tripulación.
+  \item Todos los parámetros tienen fuente y se compartieron con los demás grupos, de modo
+  que los resultados se pueden comparar.
+  \item La semana completa se cubre con 137 rutas, 15 a 20 camiones por día y 36{,}754 USD
+  (25.7 USD/t), dentro de la flota de 28, y los resultados cuadran con cifras reales que el
+  modelo no usa como dato.
+  \item El split óptimo y la aceleración de 13 veces permitieron buscar hasta 5{,}000
+  generaciones: 14 de 16 corridas llegan al mínimo de rutas por capacidad, y las otras dos
+  están limitadas por la ventana de 4 h.
+  \item Los días con menos basura acumulada se cubren con menos rutas; ajustar las rutas a la
+  basura del día es un ahorro posible para la EMAC.
+\end{itemize}
+
+% ------------------------------------------------------------------
+\begin{thebibliography}{99}
+\bibitem{emac_servicio} EMAC EP, ``Recolección de desechos y residuos sólidos'', \url{https://emac.gob.ec/servicio-de-recoleccion-de-desechos-y-residuos-solidos/}, consultada en noviembre de 2026.
+\bibitem{emac_zonas} EMAC EP, ``Mapa zonas de recolección'', \url{https://emac.gob.ec/mapa-zonas-de-recoleccion/}, consultada en noviembre de 2026.
+\bibitem{emac_pliego} EMAC EP, \emph{Documento de licitación LPB-EMAC-AFD-001-2026: renovación de parte de la flota vehicular}, sección VII, enero de 2026.
+\bibitem{emac_rc2019} EMAC EP, \emph{Informe de rendición de cuentas 2019}, 2020.
+\bibitem{inec} INEC, \emph{Censo de Población y Vivienda 2022}, Instituto Nacional de Estadística y Censos, Ecuador.
+\bibitem{ccv} Universidad del Azuay, \emph{Cuenca Cómo Vamos 2025 -- Eje 1: Demografía}, 2025.
+\bibitem{orellana} P. I. Orellana Capelo, \emph{Localización de una estación de transferencia de residuos sólidos para el cantón Cuenca}, trabajo de titulación, Universidad de Cuenca, 2022.
+\bibitem{estudio2016} \emph{Análisis de rutas de recolección de residuos sólidos domiciliarios en el cantón Cuenca}, trabajo de titulación, Universidad de Cuenca, 2016.
+\bibitem{jaunich} M. K. Jaunich et al., ``Characterization of municipal solid waste collection operations'', \emph{Resources, Conservation and Recycling}, vol. 114, pp. 92--102, 2016.
+\bibitem{tchob} G. Tchobanoglous, H. Theisen y S. Vigil, \emph{Integrated Solid Waste Management}, McGraw-Hill, 1993.
+\bibitem{atri} ATRI, \emph{An Analysis of the Operational Costs of Trucking: 2026 Update}, 2026.
+\bibitem{mercurio_ago} El Mercurio (Cuenca), nota sobre el personal de recolección de la EMAC, agosto de 2025.
+\bibitem{mercurio_oct} El Mercurio (Cuenca), declaraciones de la gerencia de la EMAC sobre la jornada de los trabajadores, octubre de 2025.
+\bibitem{prins} C. Prins, ``A simple and effective evolutionary algorithm for the vehicle routing problem'', \emph{Computers \& Operations Research}, vol. 31, n.º 12, pp. 1985--2002, 2004.
+\bibitem{cw} G. Clarke y J. W. Wright, ``Scheduling of vehicles from a central depot to a number of delivery points'', \emph{Operations Research}, vol. 12, n.º 4, pp. 568--581, 1964.
+\bibitem{numba} S. K. Lam, A. Pitrou y S. Seibert, ``Numba: A LLVM-based Python JIT compiler'', en \emph{Proc. LLVM-HPC Workshop}, 2015.
+\end{thebibliography}
+
+\end{document}
