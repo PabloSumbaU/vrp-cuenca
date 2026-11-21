@@ -6,6 +6,7 @@ main.py y arma el resumen (src/semana.py, docs/propuesta_zonas.md).
 
     python -X utf8 semana.py --population 20 --generations 50 --seed 42
     python -X utf8 semana.py --solo-resumen --seed 42
+    python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/final --servir
     python -X utf8 semana.py --zonas 1 2 --dias primero
     python -X utf8 semana.py --population 20 --generations 5000 --sin-mejora 1000 --semillas 1 2 3
 
@@ -50,6 +51,11 @@ def main():
     ap.add_argument("--sin-reporte", action="store_true", help="No generar el HTML de cada corrida")
     ap.add_argument("--solo-resumen", action="store_true", help="No correr nada: solo resumir")
     ap.add_argument("--carpeta", default="resultados", help="Carpeta de los resultados")
+    ap.add_argument("--servir", action="store_true",
+                    help="Abrir la portada desde un servidor local (permite el fondo de OpenStreetMap)")
+    ap.add_argument("--puerto", type=int, default=8000)
+    ap.add_argument("--carto-key", default=os.environ.get("CARTO_API_KEY"),
+                    help="Clave de CARTO para sus fondos (se guarda en clave_carto.js en la carpeta)")
     ap.add_argument("--reportes", action="store_true",
                     help="Regenerar la página de rutas de la semilla elegida de cada zona y día")
     a = ap.parse_args()
@@ -92,6 +98,12 @@ def main():
     print("\n" + tabla_md(R))
     print(f"[semana] Resumen guardado en {md}")
     print(f"[semana] Portada de la semana: {pagina}")
+    if a.carto_key:
+        from src.servidor import guardar_clave_carto
+        guardar_clave_carto(a.carpeta, a.carto_key)
+    if a.servir:
+        from src.servidor import servir
+        servir(os.path.abspath(a.carpeta), os.path.basename(pagina), a.puerto)
 
 
 if __name__ == "__main__":
