@@ -82,6 +82,7 @@ python -X utf8 semana.py --population 20 --generations 50 --seed 42   # las 16 c
 python -X utf8 semana.py --population 20 --generations 5000 --sin-mejora 1000 --semillas 1 2 3   # corridas finales
 python -X utf8 semana.py --solo-resumen --seed 42                     # solo el resumen y la portada
 python -X utf8 semana.py --solo-resumen --reportes --semillas 1 2 3 --carpeta resultados/final   # también las páginas de rutas
+python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/final --servir     # abrir con fondo de OpenStreetMap
 python -X utf8 convergencia.py --zonas 1 3 --poblaciones 20 60 --generaciones 1000 --semillas 1 2 3
 
 python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json --servir

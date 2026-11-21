@@ -159,6 +159,7 @@ ul {{ max-width:80ch; }}
 
 <h2>Zonas de recolección</h2>
 <p class="leyenda">Las 8 zonas de la EMAC, recortadas al límite urbano. <span style="background:#2F5DA8"></span>Lunes, miércoles y viernes <span style="background:#C08A22"></span>Martes, jueves y sábado. Haga clic en una zona.</p>
+<p class="nota"><label for="fondo">Fondo del mapa:</label> <select id="fondo"></select> <span id="aviso-fondo" class="tenue"></span></p>
 <div class="mapa-caja"><div id="mapa"></div><div id="info"><h3>Zona</h3><p class="tenue">Haga clic en una zona para ver sus toneladas, rutas y costo, y abrir sus rutas.</p></div></div>
 
 <h2>Por día</h2>
@@ -186,11 +187,38 @@ ul {{ max-width:80ch; }}
 <p class="nota">La explicación completa, con fórmulas, parámetros y fuentes, está en la pestaña «Modelo y algoritmo» de cualquier página de rutas.</p>
 </main>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="clave_carto.js"></script>
 <script>
 const D = {json.dumps(datos, ensure_ascii=False)};
 const mapa = L.map('mapa', {{ zoomSnap: 0.5 }}).setView([-2.90, -78.99], 13);   // vista inicial antes de agregar capas
-L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{{z}}/{{y}}/{{x}}',
-  {{ attribution: 'Esri, HERE, Garmin, &copy; colaboradores de OpenStreetMap', maxNativeZoom: 16, maxZoom: 19 }}).addTo(mapa);
+// Fondos: OpenStreetMap necesita abrir la página desde un servidor (semana.py --servir);
+// CARTO necesita una clave (semana.py --carto-key). Esri funciona siempre.
+const FONDOS = [
+  {{ id: 'osm', nombre: 'OpenStreetMap', servidor: true, url: 'https://tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png',
+    o: {{ attribution: '&copy; colaboradores de OpenStreetMap', maxZoom: 19 }} }},
+  {{ id: 'esri', nombre: 'Gris claro (Esri)', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{{z}}/{{y}}/{{x}}',
+    o: {{ attribution: 'Esri, HERE, Garmin, &copy; colaboradores de OpenStreetMap', maxNativeZoom: 16, maxZoom: 19 }} }},
+  {{ id: 'voyager', nombre: 'CARTO Voyager', carto: true, url: 'https://basemaps.cartocdn.com/rastertiles/voyager/{{z}}/{{x}}/{{y}}{{r}}.png?key=',
+    o: {{ attribution: '&copy; colaboradores de OpenStreetMap &copy; CARTO', maxZoom: 19 }} }},
+];
+const servida = location.protocol.startsWith('http'), clave = window.CARTO_KEY || '';
+const usable = f => (!f.servidor || servida) && (!f.carto || clave);
+let fondo = null;
+function ponerFondo(id) {{
+  if (fondo) mapa.removeLayer(fondo);
+  const f = FONDOS.find(k => k.id === id); let errores = 0;
+  document.getElementById('aviso-fondo').textContent = '';
+  fondo = L.tileLayer(f.carto ? f.url + encodeURIComponent(clave) : f.url, f.o)
+    .on('tileerror', () => {{ if (++errores > 3) document.getElementById('aviso-fondo').textContent = 'Este fondo no carga; pruebe otro.'; }})
+    .addTo(mapa);
+  fondo.bringToBack();
+}}
+const sel = document.getElementById('fondo');
+sel.innerHTML = FONDOS.map(f => `<option value="${{f.id}}" ${{usable(f) ? '' : 'disabled'}}>${{f.nombre}}` +
+  (usable(f) ? '' : (f.servidor ? ' (abrir con --servir)' : ' (requiere clave)')) + '</option>').join('');
+sel.value = FONDOS.find(usable).id;
+sel.addEventListener('change', () => ponerFondo(sel.value));
+ponerFondo(sel.value);
 if (D.limite) L.geoJSON(D.limite, {{ style: {{ color: '#1C2B36', weight: 1.2, opacity: .5, fill: false }}, interactive: false }}).addTo(mapa);
 const fmt = (x, d) => x.toLocaleString('en-US', {{ minimumFractionDigits: d, maximumFractionDigits: d }});
 function ficha(p) {{

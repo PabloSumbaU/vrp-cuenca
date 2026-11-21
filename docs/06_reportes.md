@@ -125,6 +125,22 @@ toneladas por día. El archivo se llama `reporte_rutas_zona<Z>_<dia>_seed<N>.htm
 | Contraste con datos de la EMAC | Toneladas, camiones, personal, km por camión y carga por ruta frente a las referencias |
 | El modelo en breve | Resumen; la explicación completa está en la página de rutas |
 
+**Fondo del mapa.** Hay tres opciones:
+
+| Fondo | Cómo se habilita |
+|---|---|
+| Gris claro (Esri) | Funciona siempre, también abriendo el archivo directamente |
+| OpenStreetMap | Sin clave, pero OpenStreetMap no entrega su mapa a una página abierta como archivo suelto. Hay que abrirla desde un servidor local con `semana.py --servir` |
+| CARTO Voyager | Requiere una clave de CARTO (`--carto-key`), que se guarda en `clave_carto.js` |
+
+Sigue siendo una página HTML: `--servir` solo levanta un servidor en
+`http://127.0.0.1:8000` con la carpeta de resultados. Desde ahí también se abren
+las páginas de rutas, con los mismos fondos.
+
+```
+python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/final --servir
+```
+
 Las páginas de rutas enlazadas tienen que estar en la misma carpeta. `main.py` las
 genera al terminar cada corrida, salvo con `--sin-reporte`. Para regenerarlas sin
 volver a correr el algoritmo:
