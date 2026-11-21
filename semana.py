@@ -12,7 +12,9 @@ main.py y arma el resumen (src/semana.py, docs/propuesta_zonas.md).
 Cada corrida es un proceso de main.py; su resultado queda en
 resultados/zonaZ_D_seedN.json (y su reporte HTML, salvo con --sin-reporte). Las
 corridas que ya existen no se repiten, salvo con --rehacer. El resumen queda en
-resultados/semana_seedN.md y .json. Con --semillas, cada zona y día se corre con
+resultados/semana_seedN.md y .json, y la portada para presentar en
+resultados/semana_seedN.html (con --reportes, también se regeneran las páginas de
+rutas de cada zona y día). Con --semillas, cada zona y día se corre con
 cada semilla y el resumen toma la de menor costo (semana_seeds1-2-3.md).
 """
 
@@ -25,6 +27,7 @@ import time
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from src.semana import resumir, guardar, ruta_resultado, tabla_md
+from src.pagina_semana import generar as generar_pagina, nombre_reporte
 
 
 def main():
@@ -47,6 +50,8 @@ def main():
     ap.add_argument("--sin-reporte", action="store_true", help="No generar el HTML de cada corrida")
     ap.add_argument("--solo-resumen", action="store_true", help="No correr nada: solo resumir")
     ap.add_argument("--carpeta", default="resultados", help="Carpeta de los resultados")
+    ap.add_argument("--reportes", action="store_true",
+                    help="Regenerar la página de rutas de la semilla elegida de cada zona y día")
     a = ap.parse_args()
 
     semillas = a.semillas or [a.seed]
@@ -76,8 +81,17 @@ def main():
     R = resumir(a.carpeta, semillas)
     os.makedirs(a.carpeta, exist_ok=True)
     md = guardar(R, a.carpeta)
+    if a.reportes:
+        for f in R['filas']:
+            plan = ruta_resultado(a.carpeta, f['zona'], f['dia'], f['semilla'])
+            print(f"\n[semana] Página de rutas: zona {f['zona']}, día {f['dia']}, semilla {f['semilla']}")
+            subprocess.run([sys.executable, "-X", "utf8", os.path.join("src", "reporte_rutas.py"),
+                            "--plan", plan, "--salida",
+                            os.path.join(a.carpeta, nombre_reporte(f['zona'], f['dia'], f['semilla']))])
+    pagina = generar_pagina(R, a.carpeta)
     print("\n" + tabla_md(R))
     print(f"[semana] Resumen guardado en {md}")
+    print(f"[semana] Portada de la semana: {pagina}")
 
 
 if __name__ == "__main__":

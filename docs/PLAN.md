@@ -62,9 +62,9 @@ alternativas.
 | 1 | Dejar solo el reparto equitativo y quitar el código heredado | Hecho |
 | 2 | Una sola simulación del camión | Hecho |
 | 3 | Parámetros con fuentes (`docs/parametros.md`) | Hecho |
-| 4 | Modelo de la operación real: zonas, días y turnos | Hecho (primera corrida); falta la página de zonas |
+| 4 | Modelo de la operación real: zonas, días y turnos | Hecho |
 | 5 | Calidad del algoritmo: convergencia | Hecho |
-| 6 | Sensibilidad y alternativas | Pendiente |
+| 6 | Presentación de resultados (sensibilidad opcional) | En curso |
 | 7 | Propuesta de parámetros y datos comunes | Pendiente |
 
 ### Hito 0. Decisiones iniciales — hecho
@@ -153,7 +153,7 @@ confianza, y con la propuesta de cambio.
 - [x] La corrida con los parámetros nuevos se hizo directamente por zonas (Hito 4):
   la ciudad entera en una sola corrida ya no cabe en 28 rutas de 4 h.
 
-### Hito 4. Zonas, días y turnos — hecho (primera corrida)
+### Hito 4. Zonas, días y turnos — hecho
 
 El diseño está en [propuesta_zonas.md](propuesta_zonas.md), que también se comparte con
 los demás grupos.
@@ -178,9 +178,8 @@ los demás grupos.
   - `tests/test_zonas.py`: 19 verificaciones (128 en total).
 - [x] Las 16 corridas en local con `semana.py` (población 20, 50 generaciones,
   semilla 42). Resultados en el registro de avance.
-- [ ] Página de zonas y demanda.
-- [ ] Alternativas (Hito 6): incluir la parte rural de las zonas; zonas por
-  parroquias completas.
+- [x] Página de zonas y demanda: es la portada de la semana (Hito 6).
+- Alternativas de zona: descartadas (solo zona urbana; Hito 6).
 
 ### Hito 5. Calidad del algoritmo: convergencia — hecho
 
@@ -255,12 +254,31 @@ varía entre semillas.
   allí limitan las 4 h y no el algoritmo. Falta confirmarlo en los reportes HTML
   (horas de recolección por ruta).
 
-### Hito 6. Sensibilidad y alternativas — pendiente
+### Hito 6. Presentación de resultados — en curso
 
-Con la población y las generaciones del Hito 5, y `semana.py --carpeta` para cada
-escenario:
+Los parámetros compartidos con los demás grupos **no se cambian**.
 
-- **Sensibilidad** (rangos de
+- [x] **Toneladas por zona:** se mantiene el reparto por esquinas (lo que pidió el
+  profesor). La tabla por área de `propuesta_zonas.md` es solo una referencia; allí
+  se agregó una nota sobre la diferencia.
+- [x] **Alternativas de zona:** descartadas. Se trabaja solo la zona urbana, con el
+  mapa oficial de la EMAC.
+- [x] **Página de rutas** actualizada para las corridas por zona: título con zona,
+  días y horario; explicación de zonas y días acumulados; toneladas de la visita;
+  supuestos al día.
+- [x] **Portada de la semana** (`src/pagina_semana.py`, generada por `semana.py`):
+  mapa de las 8 zonas, cifras por día y por zona, contraste con datos de la EMAC,
+  modelo en breve y enlaces a las 16 páginas de rutas.
+- [ ] Regenerar en local la portada y las páginas de rutas de `resultados/final`
+  (`semana.py --solo-resumen --reportes --semillas 1 2 3 --carpeta resultados/final`).
+
+**Sensibilidad (opcional).** Sirve para mostrar qué tanto cambiarían las conclusiones
+si un dato estuviera mal; no cambia los parámetros. Opciones:
+
+- **Barata:** recalcular el costo de las rutas que ya hay con otros km por galón,
+  salarios, tripulación o tiempo improductivo. Una sola ventana por camión solo
+  cambia cuántos camiones hacen falta.
+- **Completa** (rangos de
   [propuesta_parametros_comunes.md](propuesta_parametros_comunes.md), sección 9):
   - velocidad de recolección: 2.93 a 5.13 km/h;
   - tiempo de servicio por parada: 10 s + 0.122 s/kg (por si los 3.8 km/h no
@@ -271,14 +289,6 @@ escenario:
   - tripulación 1 + 5 y salarios heredados;
   - rendimiento: 2.0 a 3.5 km/gal;
   - velocidad hacia el relleno y de regreso: 20.4 a 30 km/h.
-- **Toneladas por zona:** hoy *B<sub>p</sub>* se reparte por esquina, y las zonas
-  difieren de la tabla de referencia por área entre −24 % y +16 %. Hay que decidir si
-  se pasa a repartir por área (*B<sub>p,z</sub>*), que coincide con lo que usarían
-  los demás grupos.
-- **Alternativas de zonas:** incluir la parte rural de las zonas 3, 5, 6 y 7; zonas
-  por parroquias completas.
-- **Página de zonas y demanda:** mapa de las 8 zonas, sus toneladas y el resumen de
-  la semana (hoy `semana_seed<N>.md`).
 
 ### Después de esta etapa
 

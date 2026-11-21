@@ -163,6 +163,12 @@ resto = sum(zz + 3 for zz, h in zl.items() if h >= 12)
 check("lunes: camiones según los horarios de las zonas LMV", lun['camiones'] == max(man, resto),
       f"{lun['camiones']} camiones")
 check("el resumen en Markdown se genera", "| L | LMV |" in semana.tabla_md(R))
+from src.pagina_semana import generar as generar_pagina  # noqa: E402
+html_sem = generar_pagina(R2, tmp, zonas=Z)
+txt = open(html_sem, encoding="utf-8").read()
+check("la portada de la semana se genera con las 8 zonas y la tabla por zona",
+      os.path.basename(html_sem) == "semana_seeds7-8.html" and txt.count('"zona":') >= 8
+      and "reporte_rutas_zona1_primero_seed8.html" in txt)
 
 print(f"\n{'TODO OK' if all(OK) else 'HAY FALLAS'}: {sum(OK)}/{len(OK)} pruebas")
 sys.exit(0 if all(OK) else 1)

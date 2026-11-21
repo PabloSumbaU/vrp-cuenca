@@ -104,7 +104,36 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 - **OpenStreetMap:** no pide clave, pero solo carga desde el servidor local
   (`--servir`).
 
-## 4. Exportación (`--export`, `src/exporters.py`)
+### 3.2 Corridas por zona
+
+Con `--zona`, el título dice la zona, sus días, su horario y el tipo de día. La
+pestaña «Modelo y algoritmo» explica las zonas y los días acumulados, y la tabla de
+la instancia muestra las toneladas de esa visita (con 3 o 2 días acumulados), no
+toneladas por día. El archivo se llama `reporte_rutas_zona<Z>_<dia>_seed<N>.html`.
+
+## 4. Portada de la semana (`semana.py`, `src/pagina_semana.py`)
+
+`semana.py` genera, junto al resumen en Markdown, `semana_seed<N>.html` (o
+`semana_seeds1-2-3.html` con varias semillas). Es la página para presentar:
+
+| Sección | Contenido |
+|---|---|
+| Cifras | Costo de la semana (y USD/t), rutas, camiones del día de más trabajo, km y toneladas |
+| Zonas de recolección | Mapa de las 8 zonas de la EMAC recortadas al límite urbano, con garaje y relleno. Al hacer clic en una zona: días, horario, toneladas, rutas, km, costo y enlace a sus rutas |
+| Por día | Camiones por día frente a la flota (gráfico) y tabla de rutas, camiones, km, toneladas y costo |
+| Por zona y tipo de día | Toneladas, rutas, mínimo por capacidad, km, costo y enlace a la página de rutas de la semilla elegida |
+| Contraste con datos de la EMAC | Toneladas, camiones, personal, km por camión y carga por ruta frente a las referencias |
+| El modelo en breve | Resumen; la explicación completa está en la página de rutas |
+
+Las páginas de rutas enlazadas tienen que estar en la misma carpeta. `main.py` las
+genera al terminar cada corrida, salvo con `--sin-reporte`. Para regenerarlas sin
+volver a correr el algoritmo:
+
+```
+python -X utf8 semana.py --solo-resumen --reportes --semillas 1 2 3 --carpeta resultados/final
+```
+
+## 5. Exportación (`--export`, `src/exporters.py`)
 
 Escribe en el directorio de trabajo:
 
