@@ -63,7 +63,7 @@ alternativas.
 | 2 | Una sola simulación del camión | Hecho |
 | 3 | Parámetros con fuentes (`docs/parametros.md`) | Hecho |
 | 4 | Modelo de la operación real: zonas, días y turnos | Hecho (primera corrida); falta la página de zonas |
-| 5 | Calidad del algoritmo: convergencia | En curso |
+| 5 | Calidad del algoritmo: convergencia | Hecho |
 | 6 | Sensibilidad y alternativas | Pendiente |
 | 7 | Propuesta de parámetros y datos comunes | Pendiente |
 
@@ -182,7 +182,7 @@ los demás grupos.
 - [ ] Alternativas (Hito 6): incluir la parte rural de las zonas; zonas por
   parroquias completas.
 
-### Hito 5. Calidad del algoritmo: convergencia — en curso
+### Hito 5. Calidad del algoritmo: convergencia — hecho
 
 La primera corrida semanal usó población 20 y 50 generaciones. Antes de dar
 números finales hay que saber cuánto mejora el costo con más búsqueda y cuánto
@@ -244,9 +244,16 @@ varía entre semillas.
     de más.
   - El resumen muestra el mínimo de rutas por capacidad, para ver qué tan cerca
     queda cada zona.
-- [ ] Corridas finales de la semana (48 corridas; ~2 h estimadas).
-- Si aun así alguna zona queda lejos del mínimo de rutas, el siguiente paso es un
-  operador que intente eliminar rutas (búsqueda local).
+- [x] Corridas finales de la semana: 48 corridas en 142 min, en `resultados/final/`.
+  Resultados en el registro de avance.
+- 14 de las 16 instancias quedaron en el mínimo de rutas por capacidad. Las otras
+  dos son días `otro` de zonas grandes:
+  - zona 3: 7 rutas, con un mínimo de 5 por capacidad;
+  - zona 8: 5 rutas, con un mínimo de 4.
+  Como el tiempo de servicio es 0, el tiempo de recolección depende de los km de
+  calle y no de las toneladas. La zona 8 usa 5 rutas los dos días, lo que indica que
+  allí limitan las 4 h y no el algoritmo. Falta confirmarlo en los reportes HTML
+  (horas de recolección por ruta).
 
 ### Hito 6. Sensibilidad y alternativas — pendiente
 
@@ -375,3 +382,22 @@ Estudios de velocidad que hay que revisar en el Hito 3:
   - En las zonas compactas la capacidad limita (≈ 11–12 t por ruta). En las zonas
     grandes y lejanas del relleno (3, 5 y 7) limita el tiempo: 6–9 t por ruta y
     70–86 km por ruta.
+- **Hito 5, corridas finales** (`semana.py`, población 20, hasta 5000 generaciones,
+  `--sin-mejora 1000`, mejor de las semillas 1, 2 y 3):
+
+  | Indicador | Primera corrida (pob. 20, 50 gen.) | Final | Referencia |
+  |---|---|---|---|
+  | Rutas en la semana | 159 | 137 | — |
+  | Rutas por día | 23–32 | 20–28 | — |
+  | Camiones por día | 18–22 | 15–20 | ≤ 28 |
+  | Personal en el día más cargado | 160 | 28 × 5 = 140 | 190 |
+  | km en la semana | 11,350.8 | 8,755.9 (−23 %) | — |
+  | km por camión y día | 84–110 | 76–96 | 95 (2019) a ~120 (pliego) |
+  | Carga por ruta | — | 11.1–11.2 t (L y M); 10.0 t (resto) | 12–12.5 t (L y M) y 6–8 t (resto), según el chofer |
+  | Costo de la semana | 44,448 USD | 36,754 USD (−17 %); 25.7 USD/t | — |
+
+  - El costo se reparte en 36 % por km (13,195 USD) y 64 % de tripulación
+    (23,557 USD).
+  - Los días de menos basura, el modelo usa menos rutas y casi llenas (10 t). Según
+    el chofer, la EMAC recorre los mismos sectores todos los días con 6–8 t. La
+    diferencia sugiere un ahorro posible si las rutas se ajustan a la basura del día.
