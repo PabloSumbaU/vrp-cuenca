@@ -52,7 +52,10 @@ Estas reglas son para que los resultados de los grupos se puedan comparar.
 
 ## 4. Referencia: basura por zona
 
-La tabla sirve para contrastar resultados; no es obligatoria. Se calculó así:
+La tabla sirve para contrastar resultados; no es obligatoria. Si un grupo reparte la
+basura de cada parroquia entre sus esquinas (como pidió el profesor) y no por área,
+sus toneladas por zona serán algo distintas: en nuestro modelo, de −24 % a +16 % por
+zona, con el mismo total. Se calculó así:
 - la basura de cada parroquia (población × 0.566 kg/hab/día; 204.6 t/día en la zona
   urbana) se reparte entre las zonas según el área de la parroquia que cae en cada
   una;

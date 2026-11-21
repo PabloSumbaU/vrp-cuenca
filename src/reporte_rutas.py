@@ -222,6 +222,7 @@ FUENTES = [
               "McGraw-Hill, cap. 8: factor fuera de ruta de 15 %.", None),
     ("salarios", "Ministerio del Trabajo: salario mínimo sectorial de chofer de camión pesado C1 "
                  "(722.44 USD) y salario básico unificado 2026 (482 USD).", None),
+    ("zonas", "EMAC EP. Mapa de zonas de recolección.", "https://emac.gob.ec/mapa-zonas-de-recoleccion/"),
     ("docs", "Documentación del proyecto: docs/02_demanda.md, docs/04_algoritmo.md, "
              "docs/05_costos.md y docs/parametros.md.", None),
 ]
@@ -421,8 +422,8 @@ def panel_resumen(D):
 <h2>Resumen de la solución</h2>
 {aviso}
 <div class="ficha"><div class="valores">
-{_cifra(_n(des['costo_usd'], 2), 'USD', 'costo de la jornada')}
-{_cifra(n, 'camiones', f"de {CONFIG['MAX_TRUCKS']} disponibles")}
+{_cifra(_n(des['costo_usd'], 2), 'USD', 'costo del día en esta zona' if D.get('zona_info') else 'costo de la jornada')}
+{_cifra(n, 'camiones', f"de {CONFIG['MAX_TRUCKS']} por horario" if D.get('zona_info') else f"de {CONFIG['MAX_TRUCKS']} disponibles")}
 {_cifra(_n(km_tot, 1), 'km', 'recorridos por la flota')}
 {_cifra(_n(D['kg_total'] / 1000, 2), 't', 'de basura recolectada')}
 </div></div>
@@ -543,9 +544,10 @@ def panel_modelo(D):
 <li>Ningún viaje lleva más de <i>Q</i> = {C['MAX_CAPACITY']:g} t.</li>
 <li>Ninguna ruta (un turno) dura más de <i>H</i> = {C['MAX_SHIFT_TIME']:g} h × (1 − {C['OFF_ROUTE_FRACTION']:g}) = {jornada_efectiva_h():.2f} h, contando el regreso al garaje.</li>
 <li>La recolección de cada ruta cabe en <i>H</i><sub>rec</sub> = {C['MAX_COLLECTION_TIME']:g} h (una ventana de la EMAC).</li>
-<li>Se usan como máximo <i>C</i><sub>máx</sub> = {C['MAX_TRUCKS']} camiones {_ref('flota')}.</li>
-<li>Objetivo: el menor costo de la jornada en USD.</li>
+<li>Se usan como máximo <i>C</i><sub>máx</sub> = {C['MAX_TRUCKS']} camiones por horario {_ref('flota')}. Cada camión de esta página es una ruta: una tripulación en un turno.</li>
+<li>Objetivo: el menor costo del día en USD.</li>
 </ul>
+<p>La ciudad se divide en las 8 zonas de recolección de la EMAC, cada una con sus días (LMV o MJS) y un horario de 4 h {_ref('zonas')}. Cada zona y tipo de día es un problema aparte: el primer día de la semana (lunes o martes) junta 3 días de basura y los otros, 2. El camión puede usar todas las calles; solo cambian las paradas. Esta página es: <b>{_e(texto_zona(D.get('zona_info'), cor))}</b>.</p>
 <p class="nota">Como el camión recoge las calles por las que pasa, el problema real se parece a un ruteo por arcos {_ref('golden')}. Aquí se modela por nodos: la basura de cada calle se lleva a sus esquinas y las esquinas cercanas se agrupan en paradas.</p>
 </section>
 
@@ -554,7 +556,8 @@ def panel_modelo(D):
 <table class="compacta texto2">
 <tr><td>Grafo vial (OSM, zona urbana oficial) {_ref('osm', 'osmnx')}</td><td>{D['nodos_grafo']:,} nodos</td></tr>
 <tr><td>Paradas del camión (clientes, tras compactar)</td><td>{D['clientes']:,}</td></tr>
-<tr><td>Basura que entra en las rutas</td><td>{kg_tot / 1000:,.2f} t/día</td></tr>
+<tr><td>Zona</td><td>{_e(texto_zona(D.get('zona_info'), cor))}</td></tr>
+<tr><td>Basura que recoge esta corrida</td><td>{kg_tot / 1000:,.2f} t ({cor.get('dias_acumulados', 1.0):g} día(s) acumulado(s))</td></tr>
 <tr><td>Garaje → relleno</td><td>{D['km_garaje_relleno']:.2f} km</td></tr>
 <tr><td>Distancias entre puntos</td><td>camino más corto por la red, con Dijkstra {_ref('dijkstra')}</td></tr>
 </table>
@@ -654,7 +657,7 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 {_ec('<i>B</i><sub>p</sub>', '<i>P</i><sub>p</sub> × GPC', '', 'P: población de la parroquia (censo 2022, repartido por densidad × área)')}
 {_ec('<i>B</i><sub>A</sub>', '<i>B</i><sub>p</sub> / <i>Q</i><sub>p</sub> × días', '', 'Q: esquinas de la parroquia; días: días de basura que recoge cada visita')}
 </div></div>
-<p>Esta corrida: {kg_tot / 1000:,.2f} t en {D['clientes']:,} paradas, con {cor.get('dias_acumulados', 1.0):g} día(s) acumulado(s). El cálculo está en docs/02_demanda.md.</p>
+<p>La zona de cada esquina es la del polígono de la EMAC que la contiene (o la más cercana): decide cuándo se recoge, no cuánta basura hay. Esta corrida: {kg_tot / 1000:,.2f} t en {D['clientes']:,} paradas, con {cor.get('dias_acumulados', 1.0):g} día(s) acumulado(s). El cálculo está en docs/02_demanda.md.</p>
 </section>
 
 <section id="m-repr">
@@ -727,9 +730,10 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 <section id="m-supuestos">
 <h3>Supuestos por confirmar</h3>
 <ul>
-<li>Rendimiento ({C['KM_PER_GALLON']:g} km/gal), mantenimiento ({C['MAINTENANCE_USD_PER_KM']:.3f} USD/km) y salarios: confirmar con la EMAC.</li>
-<li>Capacidad de {C['MAX_CAPACITY']:g} t y turnos de las 28 unidades.</li>
-<li>Velocidades y tiempos de parada heredados.</li>
+<li>Rendimiento ({C['KM_PER_GALLON']:g} km/gal), mantenimiento ({C['MAINTENANCE_USD_PER_KM']:.3f} USD/km) y salarios (pisos legales): sin datos públicos de la EMAC.</li>
+<li>Tiempo en el relleno ({C['LANDFILL_TIME_H'] * 60:g} min por viaje): medido en otros rellenos, no en Pichacay.</li>
+<li>La velocidad de recolección ({C['SPEED_COLLECTING']:g} km/h) incluye las paradas.</li>
+<li>Solo basura domiciliaria urbana: no incluye mercados, grandes generadores, barrido ni la zona rural.</li>
 <li>No se incluye el costo fijo del vehículo (depreciación, seguro) ni horas extra.</li>
 <li>Las descargas ocurren al llenarse el camión; el split no elige el mejor lugar para descargar.</li>
 </ul>
@@ -749,7 +753,7 @@ def pagina(D):
     cor = D['corrida']
     des = D['desglose']
     n = len(D['camiones'])
-    titulo = (f"Semilla {cor.get('semilla')}: "
+    titulo = (f"{texto_zona(D.get('zona_info'), cor)} · semilla {cor.get('semilla')}: "
               f"{n} camiones, {_n(des['km'], 1)} km, {_n(des['costo_usd'], 2)} USD")
     tabs = "".join(f'<button role="tab" id="t-{k}" aria-controls="p-{k}" aria-selected="false" tabindex="-1">{t}</button>'
                    for k, t in PESTANAS)
@@ -1219,10 +1223,29 @@ def _limite_geojson():
         return None
 
 
+def _zona_info(corrida):
+    """Días y horario de la zona de la corrida (None para la ciudad entera)."""
+    if corrida.get('zona') is None:
+        return None
+    try:
+        from src.zonas import cargar_zonas, info_zona
+        return info_zona(cargar_zonas(), int(corrida['zona']))
+    except Exception:                       # sin el archivo de zonas, solo el número
+        return {'zona': int(corrida['zona']), 'dias': '?', 'hora_inicio': 0, 'hora_fin': 0}
+
+
+def texto_zona(zi, corrida):
+    if not zi:
+        return 'Ciudad entera'
+    dia = {'primero': 'primer día de la semana', 'otro': 'otro día'}.get(corrida.get('dia'), corrida.get('dia'))
+    return (f"Zona {zi['zona']} ({zi['dias']}, {zi['hora_inicio']:02d}–{zi['hora_fin']:02d} h), {dia}")
+
+
 def generar(vrp, rutas, corrida, salida, verbose=True):
     """Escribe el reporte HTML de las rutas en `salida`."""
     D = datos_reporte(vrp, rutas, corrida)
     D['limite'] = _limite_geojson()
+    D['zona_info'] = _zona_info(corrida)
     os.makedirs(os.path.dirname(salida) or ".", exist_ok=True)
     with open(salida, "w", encoding="utf-8") as f:
         f.write(pagina(D))
