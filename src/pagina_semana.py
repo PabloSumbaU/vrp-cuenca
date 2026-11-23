@@ -2,11 +2,14 @@
 src/pagina_semana.py
 =====================
 Portada de la semana: una página HTML que reúne las 16 corridas por zona y tipo de
-día (src/semana.py) para presentarlas. Tiene tres pestañas:
+día (src/semana.py) para presentarlas. Tiene cuatro pestañas:
 
   - Mapa: las 8 zonas de la EMAC (recortadas al límite urbano) a pantalla completa,
     con sus días, horario, toneladas, rutas y costo, y el enlace a la página de rutas
     de cada zona y día (reporte_rutas_zona<Z>_<dia>_seed<S>.html).
+  - Basura: de la población a cada esquina (fórmulas, una parroquia paso a paso, las
+    15 parroquias y el aporte de cada parroquia a cada zona). Las esquinas y las zonas
+    necesitan el grafo; sin él solo se muestra la población y la basura por parroquia.
   - Parámetros: cada valor del modelo con su cálculo y su fuente.
   - Resultados: la semana en cifras; cada cifra muestra cómo se calculó. Debajo, por
     día, por zona y el contraste con las cifras de referencia.
@@ -17,11 +20,13 @@ La genera semana.py junto al resumen en Markdown.
 import html
 import json
 import os
+from collections import defaultdict
 
 from src.config import CONFIG
 from src.costos import (costo_combustible_km, costo_variable_km, costo_mensual_trabajador,
                         costo_tripulacion_jornada)
-from src.parametros_demanda import GPC_URBANA_KG, POBLACION_CANTON_2022, PROPORCION_URBANA
+from src.parametros_demanda import (GPC_URBANA_KG, POBLACION_CANTON_2022, PROPORCION_URBANA,
+                                    DENSIDAD_HAB_HA_2024)
 from src.recorte import LON_ESTACION, LAT_ESTACION, LON_RELLENO, LAT_RELLENO
 from src.reporte_rutas import svg_barras_h, _limite_geojson
 
@@ -65,6 +70,142 @@ def _zonas_geojson(R, zonas):
         feats.append({'type': 'Feature', 'properties': props,
                       'geometry': json.loads(gpd.GeoSeries([z.geometry]).to_json())['features'][0]['geometry']})
     return {'type': 'FeatureCollection', 'features': feats}
+
+
+# ---------------------------------------------------------------------------
+# Pestaña de basura: de la población a cada esquina y a cada zona
+# ---------------------------------------------------------------------------
+def demanda_ciudad(limite, Z=None, G=None):
+    """Cálculo de la basura por parroquia, como en src/demanda.py, para mostrarlo.
+
+    Sin grafo solo hay población y basura por parroquia. Con el grafo (G) se agregan
+    las esquinas de cada parroquia (Q_p), la basura de cada esquina y cuánto aporta
+    cada parroquia a cada zona, con la misma asignación de zonas que las corridas.
+    """
+    from src.demanda import poblacion_por_parroquia
+    pob, info = poblacion_por_parroquia(limite)
+    par = {p: {'densidad': DENSIDAD_HAB_HA_2024[p], 'area_ha': info['area_ha'][p], 'poblacion': pob[p],
+               'kg': pob[p] * GPC_URBANA_KG, 'esquinas': None, 'kg_esquina': None} for p in pob}
+    out = {'poblacion_urbana': info['poblacion_urbana'], 'suma_densidad_area': info['poblacion_densidad_x_area'],
+           'parroquias': par, 'zonas': None, 'esquinas': None}
+    if G is None or Z is None:
+        return out
+    from src.demanda import calcular_demanda
+    from src.zonas import asignar_zonas, filtrar_zona
+    dem, st = calcular_demanda(G, limite, dias_acumulados=1.0, verbose=False)
+    for p, v in st['por_parroquia'].items():
+        par[p]['esquinas'] = v['esquinas']
+        par[p]['kg_esquina'] = v['kg_esquina']
+    zona_de, _ = asignar_zonas(G, Z, guardar=False)
+    zonas = {}
+    for z in sorted(int(x) for x in Z['zona']):
+        dz, _ = filtrar_zona(dem, st['mapa_punto'], zona_de, z)
+        kg = defaultdict(float)
+        for e, k in dz.items():
+            kg[G.nodes[e]['parroquia']] += k
+        zonas[z] = {'esquinas': len(dz), 'kg_parroquia': dict(kg)}
+    out['zonas'] = zonas
+    out['esquinas'] = len(dem)
+    return out
+
+
+def _titulo(p):
+    """'GIL RAMIREZ DAVALOS' -> 'Gil Ramírez Dávalos'."""
+    t = {'CANARIBAMBA': 'Cañaribamba', 'GIL RAMIREZ DAVALOS': 'Gil Ramírez Dávalos', 'EL BATAN': 'El Batán',
+         'SAN SEBASTIAN': 'San Sebastián', 'HUAYNA CAPAC': 'Huayna Cápac', 'MACHANGARA': 'Machángara'}
+    return t.get(p, str(p).title())
+
+
+def _html_basura(dc, R):
+    if dc is None:
+        return "<p class='aviso'>No se pudo calcular la basura por parroquia (falta el límite urbano).</p>"
+    par = dc['parroquias']
+    con_esq = dc['zonas'] is not None
+    pu, sda = dc['poblacion_urbana'], dc['suma_densidad_area']
+    orden = sorted(par, key=lambda p: -par[p]['kg'])
+    total_kg = sum(v['kg'] for v in par.values())
+
+    ecs = f'''
+<div class="ecs">
+<div class="ec"><span class="lhs"><i>P</i><sub>u</sub></span> = <i>P</i><sub>cantón</sub> × 60.64 % = {POBLACION_CANTON_2022:,} × {PROPORCION_URBANA:.4f} = <b>{pu:,.0f} hab</b><span class="dice">población urbana (censo 2022; Cuenca Cómo Vamos)</span></div>
+<div class="ec"><span class="lhs"><i>P</i><sub>p</sub></span> = <i>P</i><sub>u</sub> × <i>ρ</i><sub>p</sub> <i>A</i><sub>p</sub> ÷ Σ <i>ρ</i> <i>A</i><span class="dice">población de la parroquia p: densidad (hab/ha, Dirección de Planificación 2024) × área (ha), reescalada al censo. Σ <i>ρ A</i> = {sda:,.0f}</span></div>
+<div class="ec"><span class="lhs"><i>B</i><sub>p</sub></span> = <i>P</i><sub>p</sub> × GPC, con GPC = {GPC_URBANA_KG} kg/hab/día<span class="dice">basura domiciliaria de la parroquia por día (GPC: EMAC, 2023). Σ <i>B</i><sub>p</sub> = {total_kg / 1000:,.1f} t/día</span></div>
+<div class="ec"><span class="lhs"><i>B</i><sub>e</sub></span> = <i>B</i><sub>p</sub> ÷ <i>Q</i><sub>p</sub> × <i>d</i><span class="dice">basura de cada esquina e de la parroquia: Q<sub>p</sub> esquinas (nodos con 3 o más calles); d = días acumulados (3 el primer día, 2 los demás)</span></div>
+<div class="ec"><span class="lhs"><i>B</i><sub>z</sub></span> = Σ <i>B</i><sub>e</sub> de las esquinas que caen en la zona z<span class="dice">la zona no cambia la cantidad: solo decide qué día y en qué horario se recoge cada esquina</span></div>
+</div>'''
+
+    # Bloque de cada parroquia, con sus números
+    aporta = defaultdict(dict)                       # parroquia -> {zona: kg/día}
+    if con_esq:
+        for z, v in dc['zonas'].items():
+            for p, kg in v['kg_parroquia'].items():
+                aporta[p][z] = kg
+    bloques = []
+    for p in orden:
+        v = par[p]
+        lin = [f"<tr><td><i>P</i><sub>p</sub></td><td>{pu:,.0f} × {v['densidad']} × {v['area_ha']:,.1f} ÷ {sda:,.0f}</td><td>{v['poblacion']:,.0f} hab</td></tr>",
+               f"<tr><td><i>B</i><sub>p</sub></td><td>{v['poblacion']:,.0f} × {GPC_URBANA_KG}</td><td>{v['kg']:,.1f} kg/día ({v['kg'] / 1000:.2f} t)</td></tr>"]
+        if v['esquinas']:
+            be = v['kg_esquina']
+            lin += [f"<tr><td><i>Q</i><sub>p</sub></td><td>esquinas de la parroquia</td><td>{v['esquinas']:,}</td></tr>",
+                    f"<tr><td><i>B</i><sub>e</sub> (1 día)</td><td>{v['kg']:,.1f} ÷ {v['esquinas']:,}</td><td>{be:.2f} kg</td></tr>",
+                    f"<tr><td><i>B</i><sub>e</sub> primer día</td><td>{be:.2f} × 3</td><td>{be * 3:.2f} kg</td></tr>",
+                    f"<tr><td><i>B</i><sub>e</sub> otros días</td><td>{be:.2f} × 2</td><td>{be * 2:.2f} kg</td></tr>"]
+        zz = ""
+        if aporta.get(p):
+            zz = ("<p class='nota'>Sus esquinas se recogen en: " +
+                  "; ".join(f"zona {z} ({kg / 1000:.2f} t/día, {kg / v['kg'] * 100:.0f} %)"
+                            for z, kg in sorted(aporta[p].items(), key=lambda x: -x[1])) + ".</p>")
+        bloques.append(f"<div class='bloque-par' data-p='{_e(p)}' hidden><h3>{_e(_titulo(p))}</h3>"
+                       f"<table class='cuenta'>{''.join(lin)}</table>{zz}</div>")
+    opciones = "".join(f"<option value='{_e(p)}'>{_e(_titulo(p))}</option>" for p in orden)
+
+    # Tabla de las 15 parroquias
+    filas = []
+    for p in orden:
+        v = par[p]
+        esq = f"<td>{v['esquinas']:,}</td><td>{v['kg_esquina']:.2f}</td>" if v['esquinas'] else ""
+        filas.append(f"<tr><td>{_e(_titulo(p))}</td><td>{v['densidad']}</td><td>{v['area_ha']:,.1f}</td>"
+                     f"<td>{v['poblacion']:,.0f}</td><td>{v['kg'] / 1000:,.2f}</td>{esq}</tr>")
+    esq_tot = ""
+    if con_esq:
+        esq_tot = f"<td>{sum(v['esquinas'] for v in par.values()):,}</td><td></td>"
+    filas.append(f"<tr class='total'><td>Total</td><td></td><td>{sum(v['area_ha'] for v in par.values()):,.1f}</td>"
+                 f"<td>{sum(v['poblacion'] for v in par.values()):,.0f}</td><td>{total_kg / 1000:,.1f}</td>{esq_tot}</tr>")
+    cab_esq = "<th><i>Q</i><sub>p</sub> (esquinas)</th><th><i>B</i><sub>e</sub> (kg/día)</th>" if con_esq else ""
+    tabla = (f"<table class='calc'><tr><th>Parroquia</th><th><i>ρ</i><sub>p</sub> (hab/ha)</th><th><i>A</i><sub>p</sub> (ha)</th>"
+             f"<th><i>P</i><sub>p</sub> (hab)</th><th><i>B</i><sub>p</sub> (t/día)</th>{cab_esq}</tr>{''.join(filas)}</table>")
+
+    # De las parroquias a las zonas
+    if con_esq:
+        fz = []
+        for z, v in dc['zonas'].items():
+            tz = sum(v['kg_parroquia'].values()) / 1000
+            partes = " + ".join(f"{_e(_titulo(p))} {kg / 1000:.1f}"
+                                for p, kg in sorted(v['kg_parroquia'].items(), key=lambda x: -x[1]) if kg >= 50)
+            info = next((f for f in R['filas'] if f['zona'] == z), None)
+            dias = info['dias'] if info else ""
+            fz.append(f"<tr><td>{z}</td><td>{dias}</td><td class='partes'>{partes}</td><td>{v['esquinas']:,}</td>"
+                      f"<td><b>{tz:.1f}</b></td><td>{tz * 3:.1f}</td><td>{tz * 2:.1f}</td></tr>")
+        zonas = (f"<h2>De las parroquias a las zonas</h2>"
+                 f"<p class='nota'>Cada esquina se recoge en la zona de la EMAC donde cae (o la más cercana). La basura de una zona es la suma de sus esquinas, que pueden venir de varias parroquias. Todas las esquinas tienen zona, así que la suma de las zonas es la de la ciudad. Las corridas usan estas cantidades; la parada que junta esquinas a ≤ {FUSION_M} m suma su basura. En la lista se omiten los aportes de menos de 0.05 t/día.</p>"
+                 f"<table class='calc pzonas'><tr><th>Zona</th><th>Días</th><th>Aporte de cada parroquia (t/día)</th><th>Esquinas</th>"
+                 f"<th><i>B</i><sub>z</sub> (t/día)</th><th>Primer día (×3)</th><th>Otros días (×2)</th></tr>{''.join(fz)}"
+                 f"<tr class='total'><td>Total</td><td></td><td></td><td>{dc['esquinas']:,}</td><td><b>{total_kg / 1000:.1f}</b></td><td></td><td></td></tr></table>")
+    else:
+        zonas = ("<p class='aviso'>Las esquinas de cada parroquia (<i>Q</i><sub>p</sub>) y el aporte de cada parroquia a cada zona "
+                 "necesitan el grafo de la ciudad (data/grafo_urbano_cuenca.graphml); al generar la página sin él solo se muestra "
+                 "la población y la basura de cada parroquia.</p>")
+
+    return f'''<h2>Basura de cada esquina</h2>
+<p class="nota">La basura domiciliaria se calcula por parroquia y se reparte en partes iguales entre las esquinas de la parroquia. Así se llega a la cantidad de cada parada de las rutas.</p>
+{ecs}
+<h2>Una parroquia, paso a paso</h2>
+<label class="selector">Parroquia <select id="sel-par">{opciones}</select></label>
+{''.join(bloques)}
+<h2>Las 15 parroquias</h2>
+{tabla}
+{zonas}'''
 
 
 # ---------------------------------------------------------------------------
@@ -261,7 +402,7 @@ def _cifras(R):
     ]
 
 
-def pagina(R, zonas, carpeta):
+def pagina(R, zonas, carpeta, dc=None):
     s = R['semana']
     dias = R['por_dia']
     cam_max = max((d['camiones'] or 0) for d in dias)
@@ -319,7 +460,7 @@ def pagina(R, zonas, carpeta):
 <div class="titulo"><h1>Recolección de basura domiciliaria en Cuenca: la semana</h1>
 <p>8 zonas de la EMAC × 2 tipos de día · algoritmo genético · {_e(sub)}</p></div>
 <nav class="pestanas" role="tablist">
-<button role="tab" data-p="mapa">Mapa</button><button role="tab" data-p="parametros">Parámetros</button><button role="tab" data-p="resultados">Resultados</button>
+<button role="tab" data-p="mapa">Mapa</button><button role="tab" data-p="basura">Basura</button><button role="tab" data-p="parametros">Parámetros</button><button role="tab" data-p="resultados">Resultados</button>
 </nav></header>
 
 <section id="p-mapa" class="pestana">
@@ -333,6 +474,10 @@ def pagina(R, zonas, carpeta):
 <p class="semana">{resumen_mapa}<br><a href="#resultados">Ver los resultados</a></p>
 <p class="fondo"><label for="fondo">Fondo:</label> <select id="fondo"></select> <span id="aviso-fondo" class="tenue"></span></p>
 </aside>
+</section>
+
+<section id="p-basura" class="pestana contenido" hidden>
+{_html_basura(dc, R)}
 </section>
 
 <section id="p-parametros" class="pestana contenido" hidden>
@@ -413,6 +558,12 @@ td:nth-child(n+3) { text-align:right; } .izq td, .param td { text-align:left !im
 .cifra .que { display:block; font-size:13px; color:var(--tenue); margin-top:6px; line-height:1.35; }
 .cifra .ver { display:block; font-size:13px; color:var(--domo); font-weight:600; margin-top:8px; }
 .calculo { scroll-margin-top:calc(var(--alto-cab) + 12px); background:var(--blanco); border:1px solid var(--domo); border-top-width:3px; padding:16px 18px; margin-top:10px; }
+.ecs { display:flex; flex-direction:column; gap:8px; }
+.ec { background:var(--blanco); border:1px solid var(--linea); border-left:3px solid var(--domo); padding:10px 14px; font-size:16px; }
+.ec .lhs { font-weight:700; } .ec .dice { display:block; font-size:13px; color:var(--tenue); margin-top:2px; }
+.selector { display:inline-block; font-weight:600; margin-bottom:10px; } .selector select { font:inherit; padding:4px 8px; margin-left:6px; }
+.bloque-par { background:var(--blanco); border:1px solid var(--linea); padding:14px 16px; }
+table.calc.pzonas td.partes { text-align:left; font-size:13px; color:var(--tenue); } table.calc.pzonas td:nth-child(2) { text-align:left; }
 .formula { font-size:17px; font-weight:600; margin:0 0 10px; }
 table.cuenta { width:auto; min-width:60%; } table.cuenta td:nth-child(2) { color:var(--tenue); }
 table.calc td:not(:first-child) { text-align:right; } table.calc.pz td:nth-child(2) { text-align:left; }
@@ -433,8 +584,12 @@ _GUION = '''<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/le
 <script src="clave_carto.js"></script>
 <script>
 const D = __DATOS__;
-// ---- Pestañas (la dirección guarda la pestaña: #mapa, #parametros, #resultados) ----
-const PEST = ['mapa', 'parametros', 'resultados'];
+// ---- Pestañas (la dirección guarda la pestaña: #mapa, #basura, #parametros, #resultados) ----
+const PEST = ['mapa', 'basura', 'parametros', 'resultados'];
+// ---- Selector de parroquia ----
+const selPar = document.getElementById('sel-par');
+function verPar() { document.querySelectorAll('.bloque-par').forEach(b => { b.hidden = b.dataset.p !== selPar.value; }); }
+if (selPar) { selPar.addEventListener('change', verPar); verPar(); }
 function mostrar(p) {
   if (!PEST.includes(p)) p = 'mapa';
   PEST.forEach(k => { document.getElementById('p-' + k).hidden = k !== p; });
@@ -515,5 +670,21 @@ def generar(R, carpeta="resultados", zonas=None):
     nombre = (f"semana_seed{sem[0]}.html" if len(sem) == 1 else "semana_seeds" + "-".join(map(str, sem)) + ".html")
     ruta = os.path.join(carpeta, nombre)
     with open(ruta, "w", encoding="utf-8") as f:
-        f.write(pagina(R, Z, carpeta))
+        f.write(pagina(R, Z, carpeta, dc=_demanda_para_pagina(Z)))
     return ruta
+
+
+def _demanda_para_pagina(Z):
+    """Basura por parroquia para la pestaña Basura; con el grafo si existe."""
+    import geopandas as gpd
+    try:
+        limite = gpd.read_file(CONFIG['POLIGONO_ZONA_PATH'])
+    except Exception as e:                            # sin límite no hay pestaña
+        print(f"[portada] Sin basura por parroquia: {e}")
+        return None
+    G = None
+    if os.path.exists(CONFIG['GRAFO_ZONA_PATH']):
+        import osmnx as ox
+        print("[portada] Calculando la basura por parroquia y por zona con el grafo...")
+        G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
+    return demanda_ciudad(limite, Z, G)

@@ -169,6 +169,17 @@ txt = open(html_sem, encoding="utf-8").read()
 check("la portada de la semana se genera con las 8 zonas y la tabla por zona",
       os.path.basename(html_sem) == "semana_seeds7-8.html" and txt.count('"zona":') >= 8
       and "reporte_rutas_zona1_primero_seed8.html" in txt)
+from src.pagina_semana import demanda_ciudad, pagina as pagina_semana  # noqa: E402
+dc = demanda_ciudad(s['limite'], Z, G)
+t_par = sum(v['kg'] for v in dc['parroquias'].values())
+t_zon = sum(sum(v['kg_parroquia'].values()) for v in dc['zonas'].values())
+check("pestaña Basura: la suma de las zonas es la de las parroquias",
+      abs(t_par - t_zon) < 1e-3 * t_par and dc['esquinas'] == sum(v['esquinas'] for v in dc['zonas'].values()),
+      f"{t_zon / 1000:,.1f} t/día en {dc['esquinas']:,} esquinas")
+txt_b = pagina_semana(R2, Z, tmp, dc=dc)
+check("la portada trae la pestaña Basura con las 15 parroquias y las zonas",
+      'id="p-basura"' in txt_b and txt_b.count("class='bloque-par'") == len(dc['parroquias'])
+      and "De las parroquias a las zonas" in txt_b)
 
 print(f"\n{'TODO OK' if all(OK) else 'HAY FALLAS'}: {sum(OK)}/{len(OK)} pruebas")
 sys.exit(0 if all(OK) else 1)
