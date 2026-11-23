@@ -2,14 +2,14 @@
 src/pagina_semana.py
 =====================
 Portada de la semana: una página HTML que reúne las 16 corridas por zona y tipo de
-día (src/semana.py) para presentarlas.
+día (src/semana.py) para presentarlas. Tiene tres pestañas:
 
-  - Mapa de las 8 zonas de la EMAC (recortadas al límite urbano), con sus días,
-    horario, toneladas, rutas y costo; garaje y relleno.
-  - La semana en cifras, por día (camiones frente a la flota) y por zona.
-  - Contraste con las cifras de referencia (docs/parametros.md).
-  - El modelo en breve, y un enlace a la página de rutas de cada zona y día
-    (reporte_rutas_zona<Z>_<dia>_seed<S>.html, de la semilla elegida).
+  - Mapa: las 8 zonas de la EMAC (recortadas al límite urbano) a pantalla completa,
+    con sus días, horario, toneladas, rutas y costo, y el enlace a la página de rutas
+    de cada zona y día (reporte_rutas_zona<Z>_<dia>_seed<S>.html).
+  - Parámetros: cada valor del modelo con su cálculo y su fuente.
+  - Resultados: la semana en cifras; cada cifra muestra cómo se calculó. Debajo, por
+    día, por zona y el contraste con las cifras de referencia.
 
 La genera semana.py junto al resumen en Markdown.
 """
@@ -19,13 +19,16 @@ import json
 import os
 
 from src.config import CONFIG
-from src.parametros_demanda import GPC_URBANA_KG
+from src.costos import (costo_combustible_km, costo_variable_km, costo_mensual_trabajador,
+                        costo_tripulacion_jornada)
+from src.parametros_demanda import GPC_URBANA_KG, POBLACION_CANTON_2022, PROPORCION_URBANA
 from src.recorte import LON_ESTACION, LAT_ESTACION, LON_RELLENO, LAT_RELLENO
 from src.reporte_rutas import svg_barras_h, _limite_geojson
 
 COLOR = {'LMV': ['#2F5DA8', '#4F7BC4', '#7A9DD6', '#1F3F78'],
          'MJS': ['#C08A22', '#D7A443', '#E6C27A', '#8C6418']}
 DIA_LARGO = {'L': 'Lunes', 'M': 'Martes', 'X': 'Miércoles', 'J': 'Jueves', 'V': 'Viernes', 'S': 'Sábado'}
+FUSION_M = 80          # esquinas de una misma calle a <= 80 m se atienden en una parada
 
 
 def _e(x):
@@ -62,6 +65,200 @@ def _zonas_geojson(R, zonas):
         feats.append({'type': 'Feature', 'properties': props,
                       'geometry': json.loads(gpd.GeoSeries([z.geometry]).to_json())['features'][0]['geometry']})
     return {'type': 'FeatureCollection', 'features': feats}
+
+
+# ---------------------------------------------------------------------------
+# Pestaña de parámetros
+# ---------------------------------------------------------------------------
+def _parametros(R):
+    """Grupos de (parámetro, valor, cálculo o fuente)."""
+    C = CONFIG
+    pob_urb = POBLACION_CANTON_2022 * PROPORCION_URBANA
+    B = pob_urb * GPC_URBANA_KG / 1000
+    jornada = C['MAX_SHIFT_TIME'] * (1 - C['OFF_ROUTE_FRACTION'])
+    tripul = C['NUM_DRIVERS_PER_TRUCK'] + C['NUM_COLLECTORS_PER_TRUCK']
+    m_chofer = costo_mensual_trabajador(C['SALARY_DRIVER'])
+    m_recol = costo_mensual_trabajador(C['SALARY_COLLECTOR'])
+    pobl = sorted({f.get('poblacion') for f in R['filas'] if f.get('poblacion')})
+    gens = [f.get('generaciones') for f in R['filas'] if f.get('generaciones')]
+    sem = R['semillas']
+    co2 = (f" + CO2 {C['CO2_PRICE_USD_PER_KG']:g} USD/kg" if C['CO2_PRICE_USD_PER_KG'] else "")
+    return [
+        ("Demanda de basura", [
+            ("Población del cantón", f"{POBLACION_CANTON_2022:,} hab", "Censo de Población y Vivienda 2022 (INEC)."),
+            ("Proporción urbana", f"{PROPORCION_URBANA * 100:.2f} %", "Cuenca Cómo Vamos 2025, eje de demografía."),
+            ("Población urbana", f"{pob_urb:,.0f} hab", f"{POBLACION_CANTON_2022:,} × {PROPORCION_URBANA:.4f}."),
+            ("Basura por habitante (GPC)", f"{GPC_URBANA_KG} kg/hab/día", "EMAC, línea base 2023 de la zona urbana."),
+            ("Basura generada", f"{B:,.1f} t/día", f"{pob_urb:,.0f} hab × {GPC_URBANA_KG} kg ÷ 1,000."),
+            ("Reparto entre parroquias", "población × GPC",
+             "Población de cada parroquia = población urbana × (densidad × área) ÷ Σ (densidad × área); densidades de la Dirección de Planificación (2024)."),
+            ("Reparto dentro de la parroquia", "partes iguales por esquina",
+             "La basura de cada parroquia se divide en partes iguales entre sus esquinas (nodos con 3 o más calles). No hay dato público por calle."),
+            ("Paradas", f"esquinas a ≤ {FUSION_M} m", f"Las esquinas de una misma calle a {FUSION_M} m o menos por la red, en ambos sentidos, se atienden en una sola parada."),
+        ]),
+        ("Zonas y calendario", [
+            ("Zonas", "8", "Mapa público de zonas de recolección de la EMAC, recortado al límite urbano. Cada parada toma la zona que la contiene (o la más cercana)."),
+            ("Días", "LMV (zonas 1–4) · MJS (zonas 5–8)", "Descripción de cada zona en el mapa de la EMAC; la página de servicio lo confirma."),
+            ("Horarios de recolección", "08–12 · 13–17 · 15–19 · 20–24", "Uno por zona en cada grupo de días; el Centro Histórico (zona 4) de 20:00 a 24:00."),
+            ("Días de basura acumulada", "3 el primer día · 2 los demás", "Cada zona se recoge día por medio y el domingo no hay recolección: el lunes o martes encuentra 3 días."),
+            ("Problemas de rutas por semana", "16", "8 zonas × 2 tipos de día (miércoles = viernes; jueves = sábado)."),
+        ]),
+        ("Vehículo y jornada", [
+            ("Capacidad por viaje", f"{C['MAX_CAPACITY']:g} t", "Chofer de la EMAC: 12–12.5 t reales; el pliego de flota 2026 pide 10 t como mínimo."),
+            ("Tripulación", f"1 chofer + {C['NUM_COLLECTORS_PER_TRUCK']} recolectores", "Chofer de la EMAC."),
+            ("Jornada", f"{C['MAX_SHIFT_TIME']:g} h", "Gerencia de la EMAC y chofer."),
+            ("Tiempo improductivo", f"{C['OFF_ROUTE_FRACTION'] * 100:g} %", "Inicio y cierre, pausas, esperas (Tchobanoglous)."),
+            ("Duración máxima de una ruta", f"{jornada:.1f} h", f"{C['MAX_SHIFT_TIME']:g} h × (1 − {C['OFF_ROUTE_FRACTION']:g}); incluye traslados, descargas y regreso."),
+            ("Recolección máxima por ruta", f"{C['MAX_COLLECTION_TIME']:g} h", "Horario de la zona (EMAC): de la primera a la última parada."),
+            ("Tiempo en el relleno", f"{C['LANDFILL_TIME_H'] * 60:g} min por viaje", "Pesaje, cola y descarga; medido en rellenos de EE. UU.: 14–22 min."),
+            ("Tiempo por parada", f"{C['STOP_TIME_SEC']:g} s", f"Incluido en los {C['SPEED_COLLECTING']:g} km/h de recolección."),
+            ("Flota", f"{C['MAX_TRUCKS']} por horario", "Recolectores de carga posterior de la EMAC."),
+            ("Camiones por día", "máx(mañana, tarde + noche)", "Un camión hace la ruta de 08–12 y una de 13–17, 15–19 o 20–24 (turnos del personal, según el chofer)."),
+        ]),
+        ("Velocidades", [
+            ("Recolectando", f"{C['SPEED_COLLECTING']:g} km/h", f"Entre paradas a ≤ {C['COLLECTING_THRESHOLD_KM'] * 1000:g} m. Requisito del curso; estudio de 2016 en Cuenca: 2.93–5.13 km/h."),
+            ("Traslado dentro de la zona", f"{C['SPEED_DEADHEAD']:g} km/h", f"Entre paradas a más de {C['COLLECTING_THRESHOLD_KM'] * 1000:g} m: tráfico urbano."),
+            ("Garaje o relleno → zona", f"{C['SPEED_EMPTY_TO_ZONE']:g} km/h", "Datos GPS de la flota de la EMAC (Orellana, 2022)."),
+            ("Zona → relleno", f"{C['SPEED_FULL_TO_LANDFILL']:g} km/h", "Datos GPS de la flota de la EMAC (Orellana, 2022)."),
+            ("Relleno → garaje", f"{C['SPEED_RETURN_EMPTY']:g} km/h", "Mismo corredor que hacia el relleno."),
+        ]),
+        ("Costos", [
+            ("Diésel", f"{C['FUEL_PRICE_PER_GALLON']:.3f} USD/gal", "Decreto 531, noviembre de 2026."),
+            ("Rendimiento", f"{C['KM_PER_GALLON']:g} km/gal", "Chofer: 35–60 gal/día para 95–120 km/día."),
+            ("Combustible por km", f"{costo_combustible_km():.3f} USD/km", f"{C['FUEL_PRICE_PER_GALLON']:.3f} ÷ {C['KM_PER_GALLON']:g}."),
+            ("Mantenimiento y llantas", f"{C['MAINTENANCE_USD_PER_KM']:.3f} USD/km", "0.454 USD/mi (ATRI 2026) ÷ 1.609."),
+            ("Costo por km (c<sub>km</sub>)", f"{costo_variable_km():.3f} USD/km",
+             f"{costo_combustible_km():.3f} + {C['MAINTENANCE_USD_PER_KM']:.3f}{co2}."),
+            ("Salarios", f"{C['SALARY_DRIVER']:,.2f} / {C['SALARY_COLLECTOR']:,.0f} USD/mes", "Chofer: mínimo sectorial de camión pesado; recolector: salario básico 2026."),
+            ("Cargas del empleador", f"{C['EMPLOYER_CHARGES_FRACTION'] * 100:.2f} %", "IESS 12.15 % + fondos de reserva 1/12 + décimo tercero 1/12 + vacaciones 1/24; más el décimo cuarto (1 SBU al año)."),
+            ("Costo mensual por persona", f"{m_chofer:,.2f} / {m_recol:,.2f} USD",
+             f"Salario × {1 + C['EMPLOYER_CHARGES_FRACTION']:.4f} + {C['SBU_USD']:g} ÷ 12."),
+            ("Costo por ruta (c<sub>ruta</sub>)", f"{costo_tripulacion_jornada():,.2f} USD",
+             f"({m_chofer:,.2f} + {C['NUM_COLLECTORS_PER_TRUCK']} × {m_recol:,.2f}) ÷ {C['WORKDAYS_PER_MONTH']:.2f} jornadas al mes: una tripulación de {tripul} en un turno."),
+            ("Función de costo", "c<sub>km</sub> × km + c<sub>ruta</sub> × rutas",
+             f"Más 10<sup>7</sup> USD por cada ruta sobre {C['MAX_TRUCKS']} en un horario (no ocurre)."),
+        ]),
+        ("Algoritmo genético", [
+            ("Cromosoma", "orden de las paradas", "Un split óptimo (Prins) lo corta en rutas que cumplen capacidad, jornada y horario."),
+            ("Población", ", ".join(map(str, pobl)) if pobl else str(C['POPULATION_SIZE']), "Elegida con el experimento de convergencia."),
+            ("Generaciones", f"{min(gens):,}–{max(gens):,}" if gens else "—", "Hasta 5,000; se detiene tras 1,000 generaciones sin mejora."),
+            ("Semillas", ", ".join(map(str, sem)), "Por cada zona y día se queda la de menor costo."),
+            ("Población inicial", "Clarke & Wright, vecino más cercano y aleatorias", f"{C['CW_INDIVIDUALS']} de Clarke & Wright; {C['NN_FRACTION'] * 100:g} % de vecino más cercano."),
+            ("Élite y padres", f"{C['ELITE_FRACTION'] * 100:.0f} % · {C['PARENT_POOL_FRACTION'] * 100:.0f} %", "Se conserva la mejor sexta parte; los padres salen de la mejor mitad."),
+            ("Operadores", "cruce por barrio · intercambio · 2-opt", f"El cruce copia un barrio de {C['CROSSOVER_K_NEIGHBORS']} paradas cercanas; la reparación recoge las paradas por las que el camión pasa."),
+        ]),
+    ]
+
+
+def _html_parametros(R):
+    out = []
+    for titulo, filas in _parametros(R):
+        f = "".join(f"<tr><td>{a}</td><td class='valor'>{b}</td><td class='como'>{c}</td></tr>" for a, b, c in filas)
+        out.append(f"<h2>{_e(titulo)}</h2><table class='param'><tr><th>Parámetro</th><th>Valor</th>"
+                   f"<th>Cómo se obtuvo</th></tr>{f}</table>")
+    return "\n".join(out)
+
+
+# ---------------------------------------------------------------------------
+# Pestaña de resultados: cifras y cómo se calcularon
+# ---------------------------------------------------------------------------
+def _por_zona(R, campo, d=0, unidad=""):
+    """Tabla zona × (primer día, otro día, semana = primero + 2 × otro)."""
+    zonas = sorted({f['zona'] for f in R['filas']})
+    filas, tot = [], [0.0, 0.0, 0.0]
+    for z in zonas:
+        p = next((f for f in R['filas'] if f['zona'] == z and f['dia'] == 'primero'), None)
+        o = next((f for f in R['filas'] if f['zona'] == z and f['dia'] == 'otro'), None)
+        vp = (p or {}).get(campo) or 0
+        vo = (o or {}).get(campo) or 0
+        sem = vp + 2 * vo
+        tot = [tot[0] + vp, tot[1] + vo, tot[2] + sem]
+        dias = (p or o)['dias']
+        filas.append(f"<tr><td>{z}</td><td>{dias}</td><td>{_n(vp, d)}</td><td>{_n(vo, d)}</td>"
+                     f"<td>{_n(vp, d)} + 2 × {_n(vo, d)}</td><td><b>{_n(sem, d)}</b></td></tr>")
+    filas.append(f"<tr class='total'><td>Total</td><td></td><td>{_n(tot[0], d)}</td><td>{_n(tot[1], d)}</td>"
+                 f"<td></td><td><b>{_n(tot[2], d)}</b></td></tr>")
+    u = f" ({unidad})" if unidad else ""
+    return (f"<table class='calc pz'><tr><th>Zona</th><th>Días</th><th>Primer día{u}</th><th>Otro día{u}</th>"
+            f"<th>Semana = primero + 2 × otro</th><th>Semana{u}</th></tr>{''.join(filas)}</table>")
+
+
+def _camiones_tabla(R):
+    horarios = sorted({f['hora_inicio'] for f in R['filas']})
+    cab = "".join(f"<th>{h:02d}–{next(f['hora_fin'] for f in R['filas'] if f['hora_inicio'] == h):02d}</th>"
+                  for h in horarios)
+    filas, maxc = [], max((d['camiones'] or 0) for d in R['por_dia'])
+    for d in R['por_dia']:
+        fs = [f for f in R['filas'] if f['dias'] == d['grupo'] and f['dia'] == d['tipo']]
+        rh = {f['hora_inicio']: f for f in fs}
+        celdas = "".join(f"<td>{rh[h]['rutas']} <span class='tenue'>(z{rh[h]['zona']})</span></td>" if h in rh else "<td>—</td>"
+                         for h in horarios)
+        man = sum(f['rutas'] for f in fs if f['hora_inicio'] < 12)
+        tarde = [f['rutas'] for f in sorted(fs, key=lambda f: f['hora_inicio']) if f['hora_inicio'] >= 12]
+        resto = " + ".join(map(str, tarde)) + f" = {sum(tarde)}" if len(tarde) > 1 else str(sum(tarde))
+        cls = " class='destaca'" if d['camiones'] == maxc else ""
+        filas.append(f"<tr{cls}><td>{DIA_LARGO[d['dia']]}</td>{celdas}<td>máx({man}, {resto})</td>"
+                     f"<td><b>{_n(d['camiones'])}</b></td></tr>")
+    return (f"<table class='calc'><tr><th>Día</th>{cab}<th>máx(mañana, tarde + noche)</th><th>Camiones</th></tr>"
+            f"{''.join(filas)}</table>")
+
+
+def _cifras(R):
+    """Lista de cifras: (id, número, unidad, qué es, html de cómo se calculó)."""
+    C = CONFIG
+    s = R['semana']
+    dias = R['por_dia']
+    ckm, cr = costo_variable_km(), costo_tripulacion_jornada()
+    recorrido, tripulacion = ckm * s['km'], cr * s['rutas']
+    cam_max = max((d['camiones'] or 0) for d in dias)
+    dia_max = [DIA_LARGO[d['dia']] for d in dias if d['camiones'] == cam_max]
+    pob_urb = POBLACION_CANTON_2022 * PROPORCION_URBANA
+    B = pob_urb * GPC_URBANA_KG / 1000
+    km_cam = [d['km'] / d['camiones'] for d in dias if d['camiones']]
+
+    costo = f'''
+<p class="formula">Costo = c<sub>km</sub> × km + c<sub>ruta</sub> × rutas</p>
+<table class="cuenta">
+<tr><td>Recorrido (diésel, mantenimiento y llantas)</td><td>{ckm:.3f} USD/km × {_n(s['km'], 1)} km</td><td>{_n(recorrido, 2)} USD</td><td>{recorrido / s['costo_usd'] * 100:.0f} %</td></tr>
+<tr><td>Tripulación (1 chofer + {C['NUM_COLLECTORS_PER_TRUCK']} recolectores por ruta)</td><td>{cr:,.2f} USD × {s['rutas']} rutas</td><td>{_n(tripulacion, 2)} USD</td><td>{tripulacion / s['costo_usd'] * 100:.0f} %</td></tr>
+<tr class="total"><td>Costo de la semana</td><td></td><td>{_n(s['costo_usd'], 2)} USD</td><td></td></tr>
+<tr><td>Por tonelada</td><td>{_n(s['costo_usd'], 2)} USD ÷ {_n(s['toneladas'], 1)} t</td><td>{s['costo_usd'] / s['toneladas']:.1f} USD/t</td><td></td></tr>
+</table>
+<p class="nota">c<sub>km</sub> y c<sub>ruta</sub> se calculan en la pestaña Parámetros (Costos). El costo de cada zona es el del primer día más dos veces el del otro día, porque el otro día se repite (miércoles y viernes, o jueves y sábado):</p>
+{_por_zona(R, 'costo_usd', 2, 'USD')}'''
+
+    rutas = f'''
+<p class="formula">Rutas de la semana = Σ zonas (rutas del primer día + 2 × rutas del otro día)</p>
+<p class="nota">Una ruta es una tripulación en un turno: sale del garaje, recoge en su zona como máximo {C['MAX_COLLECTION_TIME']:g} h, descarga en Pichacay y vuelve, en {C['MAX_SHIFT_TIME'] * (1 - C['OFF_ROUTE_FRACTION']):.1f} h como máximo. El número de rutas de cada zona y día lo decide el algoritmo; nunca puede ser menor que toneladas ÷ {C['MAX_CAPACITY']:g} t.</p>
+{_por_zona(R, 'rutas', 0, 'rutas')}
+<p class="nota">Mínimo de rutas por capacidad, por zona y día: {", ".join(f"z{f['zona']} {'1.º' if f['dia'] == 'primero' else 'otro'}: {f['rutas']} de {_n(f.get('rutas_min'))}" for f in R['filas'])}.</p>'''
+
+    camiones = f'''
+<p class="formula">Camiones del día = máx(rutas de 08–12, rutas de 13–17 + 15–19 + 20–24)</p>
+<p class="nota">Un camión hace como máximo dos rutas al día, cada una con su tripulación: la de la mañana y una de la tarde o la noche. Las rutas de la tarde y la noche se cruzan, así que cada una necesita su propio camión. El día de más trabajo ({" y ".join(d.lower() for d in dia_max)}) usa {cam_max} de los {C['MAX_TRUCKS']} recolectores.</p>
+{_camiones_tabla(R)}'''
+
+    km = f'''
+<p class="formula">km de la semana = Σ zonas (km del primer día + 2 × km del otro día)</p>
+<p class="nota">Cada ruta suma todo su recorrido: garaje → zona, recolección entre paradas, zona → relleno (y relleno → zona si hace otro viaje) y relleno → garaje. Por camión y día: {min(km_cam):.0f} a {max(km_cam):.0f} km.</p>
+{_por_zona(R, 'km', 1, 'km')}'''
+
+    t = f'''
+<table class="cuenta">
+<tr><td>Población urbana</td><td>{POBLACION_CANTON_2022:,} hab × {PROPORCION_URBANA * 100:.2f} %</td><td>{pob_urb:,.0f} hab</td></tr>
+<tr><td>Basura generada por día</td><td>{pob_urb:,.0f} hab × {GPC_URBANA_KG} kg/hab/día</td><td>{B:,.1f} t/día</td></tr>
+<tr class="total"><td>Basura de la semana</td><td>{B:,.1f} t/día × 7 días</td><td>{B * 7:,.1f} t</td></tr>
+</table>
+<p class="nota">Cada zona se recoge tres veces por semana: el primer día con 3 días de basura y los otros dos con 2; en total, 3 + 2 + 2 = 7 días. Así se recoge toda la basura generada en la semana, incluido el domingo. Suma de las corridas:</p>
+{_por_zona(R, 'toneladas', 1, 't')}'''
+
+    return [
+        ('costo', _n(s['costo_usd'], 0), 'USD', f"costo de la semana ({s['costo_usd'] / s['toneladas']:.1f} USD/t)", costo),
+        ('rutas', str(s['rutas']), 'rutas', "en la semana (turnos de una tripulación)", rutas),
+        ('camiones', str(cam_max), 'camiones', f"el día de más trabajo, de {C['MAX_TRUCKS']}", camiones),
+        ('km', _n(s['km'], 0), 'km', "recorridos en la semana", km),
+        ('toneladas', _n(s['toneladas'], 0), 't', "de basura recogida", t),
+    ]
 
 
 def pagina(R, zonas, carpeta):
@@ -102,144 +299,210 @@ def pagina(R, zonas, carpeta):
         ("Carga por ruta", f"{min(t_ruta):.1f}–{max(t_ruta):.1f} t", "12–12.5 t (lunes y martes) y 6–8 t (resto), según un chofer"),
     ]
     filas_contraste = "".join(f"<tr><td>{_e(a)}</td><td><b>{_e(b)}</b></td><td>{_e(c)}</td></tr>" for a, b, c in contraste)
+
+    cifras = _cifras(R)
+    botones = "".join(
+        f'<button class="cifra" data-c="{i}" aria-expanded="false"><span class="num">{num}</span> '
+        f'<span class="uni">{uni}</span><span class="que">{_e(que)}</span><span class="ver">¿Cómo se calculó?</span></button>'
+        for i, num, uni, que, _ in cifras)
+    paneles = "".join(f'<div class="calculo" id="c-{i}" hidden><h3>{_e(num)} {_e(uni)}: cómo se calculó</h3>{h}</div>'
+                      for i, num, uni, _, h in cifras)
+
     datos = {'zonas': _zonas_geojson(R, zonas), 'limite': _limite_geojson(),
              'garaje': [LAT_ESTACION, LON_ESTACION], 'relleno': [LAT_RELLENO, LON_RELLENO]}
     aviso = ("" if R['completo'] else
              f'<p class="aviso">Faltan corridas: {_e(", ".join(R["faltan"]))}. Las cifras están incompletas.</p>')
+    resumen_mapa = (f"{_n(s['costo_usd'], 0)} USD · {s['rutas']} rutas · {cam_max} camiones el día de más trabajo · "
+                    f"{_n(s['km'], 0)} km · {_n(s['toneladas'], 0)} t")
 
-    return f'''<!DOCTYPE html>
+    cuerpo = f'''<header>
+<div class="titulo"><h1>Recolección de basura domiciliaria en Cuenca: la semana</h1>
+<p>8 zonas de la EMAC × 2 tipos de día · algoritmo genético · {_e(sub)}</p></div>
+<nav class="pestanas" role="tablist">
+<button role="tab" data-p="mapa">Mapa</button><button role="tab" data-p="parametros">Parámetros</button><button role="tab" data-p="resultados">Resultados</button>
+</nav></header>
+
+<section id="p-mapa" class="pestana">
+<div id="mapa"></div>
+<aside id="panel">
+<div id="info"><h3>Zonas de recolección</h3>
+<p>Las 8 zonas de la EMAC, recortadas al límite urbano.</p>
+<p class="leyenda"><span style="background:#2F5DA8"></span>Lunes, miércoles y viernes<br><span style="background:#C08A22"></span>Martes, jueves y sábado<br>
+<span class="punto" style="background:#1C2B36"></span>Garaje <span class="punto" style="background:#A8455A"></span>Relleno de Pichacay</p>
+<p class="tenue">Haga clic en una zona para ver sus toneladas, rutas y costo, y abrir sus rutas.</p></div>
+<p class="semana">{resumen_mapa}<br><a href="#resultados">Ver los resultados</a></p>
+<p class="fondo"><label for="fondo">Fondo:</label> <select id="fondo"></select> <span id="aviso-fondo" class="tenue"></span></p>
+</aside>
+</section>
+
+<section id="p-parametros" class="pestana contenido" hidden>
+<p class="nota">Todos los valores que usa el modelo, con su cálculo o su fuente. Las fuentes completas están en docs/parametros.md y en la propuesta de parámetros comunes compartida con los demás grupos.</p>
+{_html_parametros(R)}
+</section>
+
+<section id="p-resultados" class="pestana contenido" hidden>
+{aviso}
+<p class="nota">Haga clic en una cifra para ver cómo se calculó.</p>
+<div class="cifras">{botones}</div>
+{paneles}
+
+<h2>Por día</h2>
+<figure>{barras_cam}</figure>
+<table><tr><th>Día</th><th>Grupo</th><th>Rutas</th><th>Camiones</th><th>km</th><th>t</th><th>Costo (USD)</th></tr>{filas_dia}</table>
+
+<h2>Por zona y tipo de día</h2>
+<p class="nota">Primer día de la semana (lunes o martes): 3 días de basura acumulada; otros días: 2. «Mín.» es el mínimo de rutas por capacidad (toneladas / {CONFIG['MAX_CAPACITY']:g} t).</p>
+<table><tr><th>Zona</th><th>Días</th><th>Horario</th><th>Día</th><th>t</th><th>Rutas</th><th>Mín.</th><th>km</th><th>Costo (USD)</th><th>Rutas en el mapa</th></tr>{filas_zona}</table>
+
+<h2>Contraste con datos de la EMAC</h2>
+<p class="nota">Cifras que el modelo no usa como dato y sirven para comprobar que los resultados son razonables (fuentes en docs/parametros.md).</p>
+<table class="izq"><tr><th>Indicador</th><th>Modelo</th><th>Referencia</th></tr>{filas_contraste}</table>
+</section>
+'''
+    return (_CABEZA + cuerpo + _GUION.replace("__DATOS__", json.dumps(datos, ensure_ascii=False)))
+
+
+_CABEZA = '''<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Recolección de basura en Cuenca: la semana</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-:root {{ --papel:#F5F7F8; --blanco:#FFFFFF; --tinta:#1C2B36; --tenue:#5B6B76; --linea:#D5DDE2; --domo:#2F5DA8; --ocre:#C08A22; }}
-* {{ box-sizing: border-box; }}
-body {{ margin:0; background:var(--papel); color:var(--tinta); font:400 16px/1.6 "Public Sans",system-ui,sans-serif; font-variant-numeric:tabular-nums; }}
-a {{ color:var(--domo); }}
-header {{ background:var(--blanco); border-bottom:1px solid var(--linea); padding:16px 24px; }}
-header h1 {{ margin:0; font-size:24px; font-weight:800; }} header p {{ margin:2px 0 0; color:var(--tenue); font-size:14px; }}
-main {{ max-width:1100px; margin:0 auto; padding:24px; }}
-h2 {{ font-size:26px; font-weight:800; margin:40px 0 12px; }} h3 {{ font-size:19px; margin:28px 0 8px; }}
-.cifras {{ display:flex; flex-wrap:wrap; gap:8px 44px; border-top:3px solid var(--tinta); padding-top:16px; }}
-.cifra .num {{ font-size:44px; font-weight:800; line-height:1; letter-spacing:-0.02em; }}
-.cifra:first-child .num {{ color:var(--domo); }} .cifra .uni {{ font-size:18px; font-weight:600; }}
-.cifra .que {{ display:block; font-size:14px; color:var(--tenue); margin-top:4px; }}
-.mapa-caja {{ display:grid; grid-template-columns:minmax(0,1fr) 300px; gap:16px; }}
-#mapa {{ height:560px; border:1px solid var(--linea); background:#E9EEF1; }}
-#info {{ background:var(--blanco); border:1px solid var(--linea); padding:14px; font-size:14px; }}
-#info h3 {{ margin:0 0 6px; }}
-table {{ border-collapse:collapse; width:100%; font-size:14px; background:var(--blanco); }}
-th, td {{ border-bottom:1px solid var(--linea); padding:6px 8px; text-align:left; }}
-th {{ font-weight:600; color:var(--tenue); }}
-td:nth-child(n+3) {{ text-align:right; }} .izq td {{ text-align:left !important; }}
-.tenue, .nota {{ color:var(--tenue); }} .nota {{ font-size:14px; max-width:80ch; }}
-.aviso {{ background:#FBF3E2; border-left:3px solid var(--ocre); padding:8px 12px; }}
-.leyenda span {{ display:inline-block; width:12px; height:12px; margin:0 4px 0 12px; vertical-align:-1px; }}
-figure {{ margin:0; }} figure svg {{ width:100%; height:auto; }} svg .lbl {{ font-size:13px; fill:var(--tinta); }} svg .val {{ font-size:12px; fill:var(--tinta); }}
-svg .ref {{ stroke:var(--ocre); stroke-width:2; stroke-dasharray:4 3; }} svg .tick {{ font-size:12px; fill:var(--ocre); }}
-ul {{ max-width:80ch; }}
-.leaflet-interactive:focus {{ outline:none; }}
-.num-zona {{ font:800 15px "Public Sans",sans-serif; color:#1C2B36; text-shadow:0 0 3px #fff, 0 0 3px #fff; text-align:center; }}
-#info p.linea {{ margin:6px 0 0; }}
-@media (max-width: 800px) {{ .mapa-caja {{ grid-template-columns:1fr; }} }}
+:root { --papel:#F5F7F8; --blanco:#FFFFFF; --tinta:#1C2B36; --tenue:#5B6B76; --linea:#D5DDE2; --domo:#2F5DA8; --ocre:#C08A22; --alto-cab:76px; }
+* { box-sizing: border-box; }
+html, body { height:100%; }
+body { margin:0; background:var(--papel); color:var(--tinta); font:400 16px/1.6 "Public Sans",system-ui,sans-serif; font-variant-numeric:tabular-nums; }
+a { color:var(--domo); }
+header { position:sticky; top:0; z-index:1000; display:flex; align-items:flex-end; justify-content:space-between; gap:16px;
+  background:var(--blanco); border-bottom:1px solid var(--linea); padding:12px 24px 0; min-height:var(--alto-cab); }
+header h1 { margin:0; font-size:21px; font-weight:800; line-height:1.25; } header p { margin:2px 0 10px; color:var(--tenue); font-size:13px; }
+.pestanas { display:flex; gap:4px; }
+.pestanas button { font:600 15px "Public Sans",sans-serif; color:var(--tenue); background:none; border:0; border-bottom:3px solid transparent;
+  padding:10px 16px 12px; cursor:pointer; }
+.pestanas button:hover { color:var(--tinta); }
+.pestanas button[aria-selected="true"] { color:var(--tinta); border-bottom-color:var(--domo); }
+/* Mapa a pantalla completa */
+#p-mapa { display:grid; grid-template-columns:minmax(0,1fr) 320px; height:calc(100vh - var(--alto-cab)); }
+#p-mapa[hidden] { display:none; }
+#mapa { height:100%; background:#E9EEF1; }
+#panel { background:var(--blanco); border-left:1px solid var(--linea); padding:16px; font-size:14px; overflow:auto; display:flex; flex-direction:column; gap:12px; }
+#info h3 { margin:0 0 6px; font-size:19px; } #info p { margin:6px 0; } #info p.linea { margin:10px 0 0; }
+.leyenda span { display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-1px; }
+.leyenda .punto { border-radius:50%; margin-left:0; } .leyenda .punto + .punto, .leyenda span.punto:nth-of-type(4) { margin-left:12px; }
+.semana { margin:0; border-top:1px solid var(--linea); padding-top:12px; color:var(--tenue); }
+.fondo { margin:auto 0 0; color:var(--tenue); }
+.num-zona { font:800 15px "Public Sans",sans-serif; color:#1C2B36; text-shadow:0 0 3px #fff, 0 0 3px #fff; text-align:center; }
+.leaflet-interactive:focus { outline:none; }
+/* Pestañas de texto */
+.contenido { max-width:1100px; margin:0 auto; padding:8px 24px 48px; }
+h2 { font-size:24px; font-weight:800; margin:36px 0 10px; } h3 { font-size:18px; margin:0 0 8px; }
+table { border-collapse:collapse; width:100%; font-size:14px; background:var(--blanco); }
+th, td { border-bottom:1px solid var(--linea); padding:6px 8px; text-align:left; vertical-align:top; }
+th { font-weight:600; color:var(--tenue); }
+td:nth-child(n+3) { text-align:right; } .izq td, .param td { text-align:left !important; }
+.param { table-layout:fixed; } .param th:nth-child(1) { width:25%; } .param th:nth-child(2) { width:25%; } .param td:first-child { font-weight:600; } .param td.como { color:var(--tenue); }
+.tenue, .nota { color:var(--tenue); } .nota { font-size:14px; max-width:80ch; }
+.aviso { background:#FBF3E2; border-left:3px solid var(--ocre); padding:8px 12px; }
+.cifras { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:10px; border-top:3px solid var(--tinta); padding-top:14px; }
+.cifra { display:flex; flex-direction:column; align-items:flex-start; text-align:left; font:inherit; color:inherit; background:var(--blanco); border:1px solid var(--linea); padding:12px 14px; cursor:pointer; }
+.cifra:hover { border-color:var(--domo); }
+.cifra[aria-expanded="true"] { border-color:var(--domo); box-shadow:inset 0 -3px 0 var(--domo); }
+.cifra .num { font-size:36px; font-weight:800; line-height:1; letter-spacing:-0.02em; }
+.cifra:first-child .num { color:var(--domo); } .cifra .uni { font-size:16px; font-weight:600; }
+.cifra .que { display:block; font-size:13px; color:var(--tenue); margin-top:6px; line-height:1.35; }
+.cifra .ver { display:block; font-size:13px; color:var(--domo); font-weight:600; margin-top:8px; }
+.calculo { scroll-margin-top:calc(var(--alto-cab) + 12px); background:var(--blanco); border:1px solid var(--domo); border-top-width:3px; padding:16px 18px; margin-top:10px; }
+.formula { font-size:17px; font-weight:600; margin:0 0 10px; }
+table.cuenta { width:auto; min-width:60%; } table.cuenta td:nth-child(2) { color:var(--tenue); }
+table.calc td:not(:first-child) { text-align:right; } table.calc.pz td:nth-child(2) { text-align:left; }
+table.calc.pz td:nth-child(5) { color:var(--tenue); }
+tr.total td { border-top:2px solid var(--tinta); font-weight:600; }
+tr.destaca td { background:#EEF3FB; }
+figure { margin:0; } figure svg { width:100%; height:auto; } svg .lbl { font-size:13px; fill:var(--tinta); } svg .val { font-size:12px; fill:var(--tinta); }
+svg .ref { stroke:var(--ocre); stroke-width:2; stroke-dasharray:4 3; } svg .tick { font-size:12px; fill:var(--ocre); }
+@media (max-width: 900px) {
+  header { flex-direction:column; align-items:flex-start; } :root { --alto-cab:120px; }
+  #p-mapa { grid-template-columns:1fr; grid-template-rows:65vh auto; height:auto; } #panel { border-left:0; }
+  .cifras { grid-template-columns:repeat(2, minmax(0,1fr)); }
+}
 </style></head><body>
-<header><h1>Recolección de basura domiciliaria en Cuenca: la semana</h1>
-<p>8 zonas de la EMAC × 2 tipos de día · algoritmo genético · {_e(sub)}</p></header>
-<main>
-{aviso}
-<div class="cifras">
-<div class="cifra"><span class="num">{_n(s['costo_usd'], 0)}</span> <span class="uni">USD</span><span class="que">costo de la semana ({s['costo_usd'] / s['toneladas']:.1f} USD/t)</span></div>
-<div class="cifra"><span class="num">{s['rutas']}</span> <span class="uni">rutas</span><span class="que">en la semana (turnos de una tripulación)</span></div>
-<div class="cifra"><span class="num">{cam_max}</span> <span class="uni">camiones</span><span class="que">el día de más trabajo, de {CONFIG['MAX_TRUCKS']}</span></div>
-<div class="cifra"><span class="num">{_n(s['km'], 0)}</span> <span class="uni">km</span><span class="que">recorridos en la semana</span></div>
-<div class="cifra"><span class="num">{_n(s['toneladas'], 0)}</span> <span class="uni">t</span><span class="que">de basura recogida</span></div>
-</div>
+'''
 
-<h2>Zonas de recolección</h2>
-<p class="leyenda">Las 8 zonas de la EMAC, recortadas al límite urbano. <span style="background:#2F5DA8"></span>Lunes, miércoles y viernes <span style="background:#C08A22"></span>Martes, jueves y sábado. Haga clic en una zona.</p>
-<p class="nota"><label for="fondo">Fondo del mapa:</label> <select id="fondo"></select> <span id="aviso-fondo" class="tenue"></span></p>
-<div class="mapa-caja"><div id="mapa"></div><div id="info"><h3>Zona</h3><p class="tenue">Haga clic en una zona para ver sus toneladas, rutas y costo, y abrir sus rutas.</p></div></div>
-
-<h2>Por día</h2>
-<p class="nota">Camiones del día = el mayor entre las rutas de la mañana (08–12) y las de la tarde y la noche (13–17, 15–19 y 20–24): un camión hace un turno de mañana y uno de tarde o de noche.</p>
-<figure>{barras_cam}</figure>
-<table><tr><th>Día</th><th>Grupo</th><th>Rutas</th><th>Camiones</th><th>km</th><th>t</th><th>Costo (USD)</th></tr>{filas_dia}</table>
-
-<h2>Por zona y tipo de día</h2>
-<p class="nota">Primer día de la semana (lunes o martes): 3 días de basura acumulada; otros días: 2. «Mín.» es el mínimo de rutas por capacidad (toneladas / {CONFIG['MAX_CAPACITY']:g} t). La semana cuenta el día «otro» dos veces.</p>
-<table><tr><th>Zona</th><th>Días</th><th>Horario</th><th>Día</th><th>t</th><th>Rutas</th><th>Mín.</th><th>km</th><th>Costo (USD)</th><th>Rutas en el mapa</th></tr>{filas_zona}</table>
-
-<h2>Contraste con datos de la EMAC</h2>
-<p class="nota">Cifras que el modelo no usa como dato y sirven para comprobar que los resultados son razonables (fuentes en docs/parametros.md).</p>
-<table class="izq"><tr><th>Indicador</th><th>Modelo</th><th>Referencia</th></tr>{filas_contraste}</table>
-
-<h2>El modelo en breve</h2>
-<ul>
-<li><b>Basura:</b> población de cada parroquia × {GPC_URBANA_KG} kg/hab/día (EMAC); 204.6 t/día en la zona urbana. La basura de cada calle se asigna a sus esquinas, en partes iguales dentro de cada parroquia, y las esquinas cercanas de una misma calle se agrupan en una parada.</li>
-<li><b>Zonas y días:</b> mapa público de la EMAC. Cada zona y tipo de día es un problema de rutas aparte; el camión puede usar todas las calles.</li>
-<li><b>Ruta:</b> una tripulación (1 chofer + {CONFIG['NUM_COLLECTORS_PER_TRUCK']} recolectores) en un turno de {CONFIG['MAX_SHIFT_TIME']:g} h, con {CONFIG['OFF_ROUTE_FRACTION'] * 100:g} % de tiempo improductivo y como máximo {CONFIG['MAX_COLLECTION_TIME']:g} h de recolección; {CONFIG['MAX_CAPACITY']:g} t por viaje; {CONFIG['LANDFILL_TIME_H'] * 60:g} min en el relleno de Pichacay.</li>
-<li><b>Velocidades:</b> {CONFIG['SPEED_COLLECTING']:g} km/h recolectando; {CONFIG['SPEED_EMPTY_TO_ZONE']:g} km/h hacia la zona; {CONFIG['SPEED_FULL_TO_LANDFILL']:g} km/h hacia el relleno.</li>
-<li><b>Costo:</b> combustible y mantenimiento por km más la tripulación por ruta.</li>
-<li><b>Algoritmo genético:</b> cromosoma = orden de las paradas; un corte óptimo (split) lo divide en rutas; la reparación adelanta los clientes por los que el camión pasa. Población inicial con Clarke &amp; Wright y vecino más cercano.</li>
-</ul>
-<p class="nota">La explicación completa, con fórmulas, parámetros y fuentes, está en la pestaña «Modelo y algoritmo» de cualquier página de rutas.</p>
-</main>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+_GUION = '''<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="clave_carto.js"></script>
 <script>
-const D = {json.dumps(datos, ensure_ascii=False)};
-const mapa = L.map('mapa', {{ zoomSnap: 0.5 }}).setView([-2.90, -78.99], 13);   // vista inicial antes de agregar capas
+const D = __DATOS__;
+// ---- Pestañas (la dirección guarda la pestaña: #mapa, #parametros, #resultados) ----
+const PEST = ['mapa', 'parametros', 'resultados'];
+function mostrar(p) {
+  if (!PEST.includes(p)) p = 'mapa';
+  PEST.forEach(k => { document.getElementById('p-' + k).hidden = k !== p; });
+  document.querySelectorAll('.pestanas button').forEach(b => b.setAttribute('aria-selected', b.dataset.p === p));
+  if (p === 'mapa' && window.mapa) setTimeout(() => mapa.invalidateSize(), 0);
+}
+document.querySelectorAll('.pestanas button').forEach(b => b.addEventListener('click', () => { location.hash = b.dataset.p; }));
+window.addEventListener('hashchange', () => mostrar(location.hash.slice(1)));
+// ---- Cifras: cada una abre su cálculo ----
+document.querySelectorAll('.cifra').forEach(b => b.addEventListener('click', () => {
+  const abierto = b.getAttribute('aria-expanded') === 'true';
+  document.querySelectorAll('.cifra').forEach(x => x.setAttribute('aria-expanded', 'false'));
+  document.querySelectorAll('.calculo').forEach(x => { x.hidden = true; });
+  if (!abierto) { b.setAttribute('aria-expanded', 'true'); document.getElementById('c-' + b.dataset.c).hidden = false; }
+}));
+// ---- Mapa ----
+window.mapa = L.map('mapa', { zoomSnap: 0.5 }).setView([-2.90, -78.99], 13);   // vista inicial antes de agregar capas
 // Fondos: OpenStreetMap necesita abrir la página desde un servidor (semana.py --servir);
 // CARTO necesita una clave (semana.py --carto-key). Esri funciona siempre.
 const FONDOS = [
-  {{ id: 'osm', nombre: 'OpenStreetMap', servidor: true, url: 'https://tile.openstreetmap.org/{{z}}/{{x}}/{{y}}.png',
-    o: {{ attribution: '&copy; colaboradores de OpenStreetMap', maxZoom: 19 }} }},
-  {{ id: 'esri', nombre: 'Gris claro (Esri)', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{{z}}/{{y}}/{{x}}',
-    o: {{ attribution: 'Esri, HERE, Garmin, &copy; colaboradores de OpenStreetMap', maxNativeZoom: 16, maxZoom: 19 }} }},
-  {{ id: 'voyager', nombre: 'CARTO Voyager', carto: true, url: 'https://basemaps.cartocdn.com/rastertiles/voyager/{{z}}/{{x}}/{{y}}{{r}}.png?key=',
-    o: {{ attribution: '&copy; colaboradores de OpenStreetMap &copy; CARTO', maxZoom: 19 }} }},
+  { id: 'osm', nombre: 'OpenStreetMap', servidor: true, url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    o: { attribution: '&copy; colaboradores de OpenStreetMap', maxZoom: 19 } },
+  { id: 'esri', nombre: 'Gris claro (Esri)', url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    o: { attribution: 'Esri, HERE, Garmin, &copy; colaboradores de OpenStreetMap', maxNativeZoom: 16, maxZoom: 19 } },
+  { id: 'voyager', nombre: 'CARTO Voyager', carto: true, url: 'https://basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png?key=',
+    o: { attribution: '&copy; colaboradores de OpenStreetMap &copy; CARTO', maxZoom: 19 } },
 ];
 const servida = location.protocol.startsWith('http'), clave = window.CARTO_KEY || '';
 const usable = f => (!f.servidor || servida) && (!f.carto || clave);
 let fondo = null;
-function ponerFondo(id) {{
+function ponerFondo(id) {
   if (fondo) mapa.removeLayer(fondo);
   const f = FONDOS.find(k => k.id === id); let errores = 0;
   document.getElementById('aviso-fondo').textContent = '';
   fondo = L.tileLayer(f.carto ? f.url + encodeURIComponent(clave) : f.url, f.o)
-    .on('tileerror', () => {{ if (++errores > 3) document.getElementById('aviso-fondo').textContent = 'Este fondo no carga; pruebe otro.'; }})
+    .on('tileerror', () => { if (++errores > 3) document.getElementById('aviso-fondo').textContent = 'Este fondo no carga; pruebe otro.'; })
     .addTo(mapa);
   fondo.bringToBack();
-}}
+}
 const sel = document.getElementById('fondo');
-sel.innerHTML = FONDOS.map(f => `<option value="${{f.id}}" ${{usable(f) ? '' : 'disabled'}}>${{f.nombre}}` +
+sel.innerHTML = FONDOS.map(f => `<option value="${f.id}" ${usable(f) ? '' : 'disabled'}>${f.nombre}` +
   (usable(f) ? '' : (f.servidor ? ' (abrir con --servir)' : ' (requiere clave)')) + '</option>').join('');
 sel.value = FONDOS.find(usable).id;
 sel.addEventListener('change', () => ponerFondo(sel.value));
 ponerFondo(sel.value);
-if (D.limite) L.geoJSON(D.limite, {{ style: {{ color: '#1C2B36', weight: 1.2, opacity: .5, fill: false }}, interactive: false }}).addTo(mapa);
-const fmt = (x, d) => x.toLocaleString('en-US', {{ minimumFractionDigits: d, maximumFractionDigits: d }});
-function ficha(p) {{
-  const fila = (d, et) => p[d] ? `<p class="linea"><b>${{et}}</b><br>${{fmt(p[d].t,1)}} t · ${{p[d].rutas}} rutas · ` +
-     `${{fmt(p[d].km,0)}} km · ${{fmt(p[d].costo,0)}} USD<br><a href="${{p[d].reporte}}">Ver las rutas en el mapa</a></p>` : '';
-  return `<h3>Zona ${{p.zona}}</h3><p>${{p.dias === 'LMV' ? 'Lunes, miércoles y viernes' : 'Martes, jueves y sábado'}}, de ${{p.horario}} h.</p>` +
+if (D.limite) L.geoJSON(D.limite, { style: { color: '#1C2B36', weight: 1.2, opacity: .5, fill: false }, interactive: false }).addTo(mapa);
+const fmt = (x, d) => x.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+function ficha(p) {
+  const fila = (d, et) => p[d] ? `<p class="linea"><b>${et}</b><br>${fmt(p[d].t,1)} t · ${p[d].rutas} rutas · ` +
+     `${fmt(p[d].km,0)} km · ${fmt(p[d].costo,0)} USD<br><a href="${p[d].reporte}">Ver las rutas en el mapa</a></p>` : '';
+  return `<h3>Zona ${p.zona}</h3><p>${p.dias === 'LMV' ? 'Lunes, miércoles y viernes' : 'Martes, jueves y sábado'}, de ${p.horario} h.</p>` +
     fila('primero', 'Primer día de la semana (3 días de basura)') + fila('otro', 'Otros días (2 días de basura)');
-}}
-const capa = L.geoJSON(D.zonas, {{
-  style: f => ({{ color: '#fff', weight: 2, fillColor: f.properties.color, fillOpacity: .55 }}),
-  onEachFeature: (f, l) => {{
-    l.bindTooltip('Zona ' + f.properties.zona + ' · ' + f.properties.dias + ' ' + f.properties.horario, {{ sticky: true }});
-    l.on('click', () => {{ document.getElementById('info').innerHTML = ficha(f.properties);
-      capa.setStyle(g => ({{ weight: g === f ? 4 : 2, color: g === f ? '#1C2B36' : '#fff' }})); }});
-  }}
-}}).addTo(mapa);
-D.zonas.features.forEach(f => L.marker(f.properties.centro, {{ interactive: false,
-  icon: L.divIcon({{ className: 'num-zona', html: String(f.properties.zona), iconSize: [20, 20] }}) }}).addTo(mapa));
-L.circleMarker(D.garaje, {{ radius: 8, color: '#fff', weight: 3, fillColor: '#1C2B36', fillOpacity: 1 }}).bindTooltip('Garaje (Planta de Operaciones)', {{ permanent: true, direction: 'right' }}).addTo(mapa);
-L.circleMarker(D.relleno, {{ radius: 8, color: '#fff', weight: 3, fillColor: '#A8455A', fillOpacity: 1 }}).bindTooltip('Relleno de Pichacay', {{ permanent: true, direction: 'right' }}).addTo(mapa);
-mapa.fitBounds(capa.getBounds().extend(D.relleno), {{ padding: [10, 10] }});
+}
+const capa = L.geoJSON(D.zonas, {
+  style: f => ({ color: '#fff', weight: 2, fillColor: f.properties.color, fillOpacity: .55 }),
+  onEachFeature: (f, l) => {
+    l.bindTooltip('Zona ' + f.properties.zona + ' · ' + f.properties.dias + ' ' + f.properties.horario, { sticky: true });
+    l.on('click', () => { document.getElementById('info').innerHTML = ficha(f.properties);
+      capa.setStyle(g => ({ weight: g === f ? 4 : 2, color: g === f ? '#1C2B36' : '#fff' })); });
+  }
+}).addTo(mapa);
+D.zonas.features.forEach(f => L.marker(f.properties.centro, { interactive: false,
+  icon: L.divIcon({ className: 'num-zona', html: String(f.properties.zona), iconSize: [20, 20] }) }).addTo(mapa));
+L.circleMarker(D.garaje, { radius: 8, color: '#fff', weight: 3, fillColor: '#1C2B36', fillOpacity: 1 }).bindTooltip('Garaje (Planta de Operaciones)', { permanent: true, direction: 'right' }).addTo(mapa);
+L.circleMarker(D.relleno, { radius: 8, color: '#fff', weight: 3, fillColor: '#A8455A', fillOpacity: 1 }).bindTooltip('Relleno de Pichacay', { permanent: true, direction: 'right' }).addTo(mapa);
+mostrar(location.hash.slice(1));
+mapa.invalidateSize();
+mapa.fitBounds(capa.getBounds().extend(D.relleno), { padding: [10, 10] });
 </script>
 </body></html>
 '''

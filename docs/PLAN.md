@@ -411,3 +411,8 @@ Estudios de velocidad que hay que revisar en el Hito 3:
   - Los días de menos basura, el modelo usa menos rutas y casi llenas (10 t). Según
     el chofer, la EMAC recorre los mismos sectores todos los días con 6–8 t. La
     diferencia sugiere un ahorro posible si las rutas se ajustan a la basura del día.
+- **Portada en tres pestañas** (`src/pagina_semana.py`): Mapa (las 8 zonas a pantalla
+  completa, con su ficha y el enlace a las rutas), Parámetros (cada valor con su cálculo
+  o fuente) y Resultados (cada cifra de la semana abre cómo se calculó: costo =
+  c<sub>km</sub> × km + c<sub>ruta</sub> × rutas, Σ zonas de primer día + 2 × otro día,
+  camiones = máx(mañana, tarde + noche) por día y la cadena población → toneladas).
