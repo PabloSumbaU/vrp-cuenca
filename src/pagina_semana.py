@@ -479,7 +479,7 @@ def _cifras(R):
 <p class="formula">Rutas de la semana = Σ zonas (rutas del primer día + 2 × rutas del otro día)</p>
 <p class="nota">Una ruta es una tripulación en un turno: sale del garaje, recoge en su zona como máximo {C['MAX_COLLECTION_TIME']:g} h, descarga en Pichacay y vuelve, en {C['MAX_SHIFT_TIME'] * (1 - C['OFF_ROUTE_FRACTION']):.1f} h como máximo. El número de rutas de cada zona y día lo decide el algoritmo; nunca puede ser menor que toneladas ÷ {C['MAX_CAPACITY']:g} t.</p>
 {_por_zona(R, 'rutas', 0, 'rutas')}
-<p class="nota">Mínimo de rutas por capacidad, por zona y día: {", ".join(f"z{f['zona']} {'1.º' if f['dia'] == 'primero' else 'otro'}: {f['rutas']} de {_n(f.get('rutas_min'))}" for f in R['filas'])}.</p>'''
+<p class="nota">Rutas de un viaje (techo de t ÷ capacidad; una ruta puede hacer más de un viaje al relleno), por zona y día: {", ".join(f"z{f['zona']} {'1.º' if f['dia'] == 'primero' else 'otro'}: {f['rutas']} de {_n(f.get('rutas_min'))}" for f in R['filas'])}.</p>'''
 
     camiones = f'''
 <p class="formula">Camiones del día = máx(rutas de 08–12, rutas de 13–17 + 15–19 + 20–24)</p>
@@ -640,8 +640,8 @@ def pagina(R, zonas, carpeta, dc=None):
 <table><tr><th>Día</th><th>Grupo</th><th>Rutas</th><th>Camiones</th><th>km</th><th>t</th><th>Horas</th><th>Diésel (gal)</th><th>CO2 (kg)</th><th>CO (kg)</th><th>Costo (USD)</th></tr>{filas_dia}</table>
 
 <h2>Por zona y tipo de día</h2>
-<p class="nota">Primer día de la semana (lunes o martes): 3 días de basura acumulada; otros días: 2. «Mín.» es el mínimo de rutas por capacidad (toneladas / {CONFIG['MAX_CAPACITY']:g} t).</p>
-<table><tr><th>Zona</th><th>Días</th><th>Horario</th><th>Día</th><th>Habitantes</th><th>t</th><th>Rutas</th><th>Mín.</th><th>km</th><th>Horas</th><th>Horas de recolección</th><th>Diésel (gal)</th><th>Costo (USD)</th><th>Rutas en el mapa</th></tr>{filas_zona}</table>
+<p class="nota">Primer día de la semana (lunes o martes): 3 días de basura acumulada; otros días: 2. «Rutas de un viaje» = techo(toneladas / {CONFIG['MAX_CAPACITY']:g} t): una referencia, no un mínimo, porque una ruta puede hacer más de un viaje al relleno.</p>
+<table><tr><th>Zona</th><th>Días</th><th>Horario</th><th>Día</th><th>Habitantes</th><th>t</th><th>Rutas</th><th>Rutas de un viaje</th><th>km</th><th>Horas</th><th>Horas de recolección</th><th>Diésel (gal)</th><th>Costo (USD)</th><th>Rutas en el mapa</th></tr>{filas_zona}</table>
 
 <h2>Contraste con datos de la EMAC</h2>
 <p class="nota">Cifras que el modelo no usa como dato y sirven para comprobar que los resultados son razonables (fuentes en docs/parametros.md).</p>
