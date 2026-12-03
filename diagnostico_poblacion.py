@@ -1,12 +1,11 @@
 """
 diagnostico_poblacion.py
 =========================
-Habitantes y basura por zona calculados de cuatro maneras, para contrastar el
-reparto (docs/02_demanda.md, sección 1.1). No cambia nada del modelo: solo imprime
-y guarda tablas. Requiere rasterio, que no está en requirements.txt.
+Habitantes y basura por zona calculados de cuatro maneras, para decidir el reparto.
+No cambia nada del modelo: solo imprime y guarda tablas.
 
-  A. esquinas  (reparto por parroquia)  P_e = P_p / Q_p; la zona suma sus esquinas.
-  B. área      (reparto por zona, D11)  P_p,z = P_p x área(p ∩ z) / área de p con zona.
+  A. esquinas   (hoy)   P_e = P_p / Q_p; la zona suma sus esquinas.
+  B. área               P_p,z = P_p x área(p ∩ z) / área de p con zona.
   C. WorldPop + esq.    cada celda de WorldPop va a la esquina más cercana de su
                         parroquia; P_e = P_p x w_e / W_p (se conserva P_p).
   D. WorldPop directo   celdas de WorldPop en cada zona, escaladas a P_u
@@ -145,7 +144,7 @@ def imprimir(tz, tp, info):
     print(f"Esquinas: {info['esquinas']:,}; sin ninguna celda asignada (C les da 0 hab): {info['esquinas_sin_celda']:,}")
     r = info['ratio_C_A_p10_p50_p90']
     print(f"Habitantes por esquina, C / A: p10 {r[0]:.2f}, mediana {r[1]:.2f}, p90 {r[2]:.2f}")
-    print("\nt/día por zona (diferencia frente a A, el reparto por parroquia)")
+    print("\nt/día por zona (diferencia frente a A, hoy)")
     print(f"{'Zona':>4} {'A esq.':>8} {'B área':>14} {'C WP+esq':>14} {'D WP dir.':>14}")
     for _, f in tz.iterrows():
         a = f['t_dia_A_esquinas']
