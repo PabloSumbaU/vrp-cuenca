@@ -12,6 +12,10 @@ src/semana.py y main.py --zona). Detalle: docs/propuesta_zonas.md.
   4. main.preparar_instancia con --zona: solo clientes de la zona, la fusión no
      cruza zonas, y reporte_rutas reconstruye la misma instancia.
   5. Resumen de la semana: camiones por día y costo semanal.
+  6. Reparto por zona (decisión D11): habitantes por área, la tabla común de
+     docs/propuesta_zonas.md, partes iguales por esquina dentro de la zona,
+     main.py --reparto, reconstrucción de corridas viejas y nuevas, y las cifras
+     nuevas del resumen (habitantes, horas, diésel, CO2, CO).
 
     python -X utf8 tests\\test_zonas.py
 """
@@ -99,7 +103,8 @@ import main  # noqa: E402
 
 res = {}
 for dia in ('primero', 'otro'):
-    a = argparse.Namespace(zona=3, dia=dia, dias_acumulados=None, fusion_m=80.0, seed=1)
+    a = argparse.Namespace(zona=3, dia=dia, dias_acumulados=None, fusion_m=80.0, seed=1,
+                           reparto='parroquia')
     main.completar_args(a)
     Gz, cl, dz, mapa, stz = main.preparar_instancia(a)
     res[dia] = (Gz, cl, dz, mapa, stz, a)
@@ -120,10 +125,11 @@ from src.operators_genetic import evaluate_chromosome  # noqa: E402
 from src.reporte_rutas import reconstruir, nombre_html  # noqa: E402
 vrp = VRPSystem(Gz, cl, dz, s['garaje'], s['relleno'])
 _, rutas = evaluate_chromosome(list(cl), vrp)
+# Sin 'reparto' en el plan: corrida anterior a D11, por parroquia.
 plan = {'fusion_m': 80.0, 'dias_acumulados': a.dias_acumulados, 'zona': 3, 'dia': 'primero',
         'rutas': [[str(n) for n in r] for r in rutas]}
 vrp2, rutas2, _ = reconstruir(plan)
-check("reporte_rutas reconstruye la misma instancia de la zona",
+check("reporte_rutas reconstruye la misma instancia de la zona (plan viejo = por parroquia)",
       set(vrp2.customers) == set(cl) and rutas2 == rutas)
 check("nombre del reporte HTML", os.path.basename(nombre_html("resultados/zona3_primero_seed1.json"))
       == "reporte_rutas_zona3_primero_seed1.html"
@@ -180,6 +186,95 @@ txt_b = pagina_semana(R2, Z, tmp, dc=dc)
 check("la portada trae la pestaña Basura con las 15 parroquias y las zonas",
       'id="p-basura"' in txt_b and txt_b.count("class='bloque-par'") == len(dc['parroquias'])
       and "De las parroquias a las zonas" in txt_b)
+
+# ---------------------------------------------------------------------------
+print("\n6. Reparto por zona")
+from src.demanda import poblacion_por_zona, poblacion_por_parroquia  # noqa: E402
+from src.parametros_demanda import GPC_URBANA_KG  # noqa: E402
+pob_p, _ = poblacion_por_parroquia(s['limite'])
+pob_z, pob_pz = poblacion_por_zona(s['limite'], Z, pob_p)
+check("los habitantes de las zonas suman la población urbana",
+      abs(sum(pob_z.values()) - sum(pob_p.values())) < 1e-6 * sum(pob_p.values()),
+      f"{sum(pob_z.values()):,.0f} hab")
+check("cada parroquia reparte toda su población entre zonas",
+      all(abs(sum(h for (pp, _), h in pob_pz.items() if pp == p) - pob_p[p]) < 1e-6 * pob_p[p] for p in pob_p))
+# Tabla común (docs/propuesta_zonas.md, sección 4): t/día por zona, por área.
+TABLA = {1: 23.69, 2: 28.17, 3: 30.07, 4: 15.42, 5: 28.71, 6: 31.03, 7: 30.56, 8: 16.95}
+check("por área da la tabla común de propuesta_zonas.md",
+      all(abs(pob_z[z] * GPC_URBANA_KG / 1000 - t) < 0.006 for z, t in TABLA.items()),
+      ", ".join(f"z{z} {pob_z[z] * GPC_URBANA_KG / 1000:.2f}" for z in sorted(pob_z)))
+dz_, stz_ = calcular_demanda(G, s['limite'], verbose=False, reparto='zona', zonas=Z)
+zd = stz_['zona_de']
+ok_z = all(abs(sum(kg for e, kg in dz_.items() if zd[e] == z) - pob_z[z] * GPC_URBANA_KG)
+           < 0.001 * len(dz_) + 1e-6 for z in pob_z)
+iguales = all(max(kg for e, kg in dz_.items() if zd[e] == z) - min(kg for e, kg in dz_.items() if zd[e] == z) < 0.002
+              for z in pob_z)
+check("cada zona recoge P_z × GPC, en partes iguales entre sus esquinas", ok_z and iguales)
+check("el total no cambia con el reparto",
+      abs(sum(dz_.values()) - sum(dem.values())) < 0.001 * len(dem) and set(dz_) == set(dem),
+      f"{sum(dz_.values()) / 1000:,.2f} t/día")
+try:
+    calcular_demanda(G, s['limite'], verbose=False, reparto='zona')
+    sin_z = False
+except ValueError:
+    sin_z = True
+check("el reparto por zona sin zonas es un error", sin_z)
+a = argparse.Namespace(zona=7, dia='primero', dias_acumulados=None, fusion_m=80.0, seed=1, reparto='zona')
+main.completar_args(a)
+Gz, cl, dz, mapa, stz = main.preparar_instancia(a)
+check("main.py --reparto zona: la instancia recoge P_7 × GPC × 3",
+      abs(sum(dz.values()) - 3 * pob_z[7] * GPC_URBANA_KG) < 0.01 * len(dz),
+      f"{sum(dz.values()) / 1000:,.2f} t")
+b = argparse.Namespace(zona=7, dia='primero', dias_acumulados=None, fusion_m=80.0, seed=1)
+main.completar_args(b)
+check("main.py usa el reparto de config.py por defecto (zona)", b.reparto == CONFIG['REPARTO'] == 'zona')
+vrp = VRPSystem(Gz, cl, dz, s['garaje'], s['relleno'])
+_, rutas = evaluate_chromosome(list(cl), vrp)
+plan = {'fusion_m': 80.0, 'dias_acumulados': 3.0, 'zona': 7, 'dia': 'primero', 'reparto': 'zona',
+        'rutas': [[str(n) for n in r] for r in rutas]}
+vrp2, rutas2, _ = reconstruir(plan)
+check("reporte_rutas reconstruye una corrida por zona",
+      set(vrp2.customers) == set(cl) and rutas2 == rutas
+      and abs(sum(vrp2.city_graph.nodes[c]['demand'] for c in vrp2.customers) - sum(dz.values()) / 1000) < 1e-6)
+from src.simulacion import resumen_horas, simular_camion  # noqa: E402
+hr = resumen_horas(vrp, rutas)
+check("resumen_horas suma las horas de simular_camion",
+      abs(hr['total'] - sum(simular_camion(vrp, r)['horas'] for r in rutas)) < 1e-9
+      and len(hr['por_ruta']) == len(rutas) and 0 < hr['recoleccion'] < hr['total'])
+
+# Cifras nuevas del resumen
+tmp6 = tempfile.mkdtemp()
+for _, z in Z.iterrows():
+    for dia, k in (('primero', 3.0), ('otro', 2.0)):
+        t = 10.0 * k
+        with open(semana.ruta_resultado(tmp6, int(z['zona']), dia, 1), "w", encoding="utf-8") as f:
+            json.dump({'camiones': 2, 'fitness': 100.0, 'toneladas': t, 'dias_acumulados': k, 'reparto': 'zona',
+                       'horas': {'total': 10.0, 'recoleccion': 6.0, 'max_ruta': 5.0},
+                       'desglose': {'km': 100.0, 'costo_usd': 100.0, 'galones': 40.0, 'co2_kg': 408.4,
+                                    'co_kg': 0.784}}, f)
+R6 = semana.resumir(tmp6, 1, zonas=Z)
+f1 = R6['filas'][0]
+check("habitantes de la zona = t / (GPC × días)",
+      abs(f1['habitantes'] - 10000 / GPC_URBANA_KG) < 1e-6 and len(R6['habitantes_zona']) == 8)
+lun6 = next(d for d in R6['por_dia'] if d['dia'] == 'L')
+check("horas, diésel, CO2 y CO se suman por día y semana",
+      lun6['horas'] == 40.0 and lun6['galones'] == 160.0 and abs(R6['semana']['co_kg'] - 6 * 4 * 0.784) < 1e-9
+      and R6['semana']['horas'] == 240.0 and R6['repartos'] == ['zona'])
+md6 = semana.tabla_md(R6)
+check("el Markdown trae habitantes, horas, diésel y emisiones",
+      "Habitantes" in md6 and "Diésel" in md6 and "kg CO" in md6 and "mezclado" not in md6)
+check("una corrida sin horas (anterior) deja la cifra en blanco",
+      R['semana']['horas'] is None and R['filas'][0]['reparto'] == 'parroquia')
+R2b = semana.resumir(tmp6, 1, zonas=Z)
+R2b['repartos'] = ['parroquia', 'zona']
+check("repartos mezclados se avisan", "mezclado" in semana.tabla_md(R2b))
+from src.pagina_semana import pagina as pagina_semana6, demanda_ciudad as dciudad  # noqa: E402
+dcz = dciudad(s['limite'], Z, G, reparto='zona')
+txt6 = pagina_semana6(R6, Z, tmp6, dc=dcz)
+check("portada con reparto por zona: P_z, cifras de horas, diésel y emisiones",
+      "<i>P</i><sub>p,z</sub>" in txt6 and "Habitantes y basura de cada zona" in txt6
+      and 'data-c="horas"' in txt6 and 'data-c="diesel"' in txt6 and 'data-c="emisiones"' in txt6
+      and abs(sum(v['poblacion'] for v in dcz['por_zona'].values()) - sum(pob_p.values())) < 1)
 
 print(f"\n{'TODO OK' if all(OK) else 'HAY FALLAS'}: {sum(OK)}/{len(OK)} pruebas")
 sys.exit(0 if all(OK) else 1)

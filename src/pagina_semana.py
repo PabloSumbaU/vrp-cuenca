@@ -7,9 +7,10 @@ día (src/semana.py) para presentarlas. Tiene cuatro pestañas:
   - Mapa: las 8 zonas de la EMAC (recortadas al límite urbano) a pantalla completa,
     con sus días, horario, toneladas, rutas y costo, y el enlace a la página de rutas
     de cada zona y día (reporte_rutas_zona<Z>_<dia>_seed<S>.html).
-  - Basura: de la población a cada esquina (fórmulas, una parroquia paso a paso, las
-    15 parroquias y el aporte de cada parroquia a cada zona). Las esquinas y las zonas
-    necesitan el grafo; sin él solo se muestra la población y la basura por parroquia.
+  - Basura: de la población a cada esquina, con el reparto de las corridas (por zona,
+    decisión D11, o por parroquia): fórmulas, una parroquia paso a paso, las 15
+    parroquias y los habitantes y la basura de cada zona. Las esquinas necesitan el
+    grafo; sin él se muestran la población y los habitantes por zona sin esquinas.
   - Parámetros: cada valor del modelo con su cálculo y su fuente.
   - Resultados: la semana en cifras; cada cifra muestra cómo se calculó. Debajo, por
     día, por zona y el contraste con las cifras de referencia.
@@ -62,9 +63,14 @@ def _zonas_geojson(R, zonas):
         c = z.geometry.representative_point()
         props = {'zona': int(z['zona']), 'dias': z['dias'], 'horario': f"{z['hora_inicio']:02d}–{z['hora_fin']:02d}",
                  'color': COLOR[z['dias']][orden % 4], 'centro': [round(c.y, 5), round(c.x, 5)]}
+        hab = (R.get('habitantes_zona') or {}).get(int(z['zona']))
+        if hab:
+            props['habitantes'] = round(hab)
         for d, x in f.items():
             if x:
                 props[d] = {'t': round(x['toneladas'] or 0, 1), 'rutas': x['rutas'],
+                            'horas': None if x.get('horas') is None else round(x['horas'], 1),
+                            'gal': None if x.get('galones') is None else round(x['galones']),
                             'costo': round(x['costo_usd'] or 0, 2), 'km': round(x['km'] or 0, 1),
                             'reporte': nombre_reporte(x['zona'], d, x['semilla'])}
         feats.append({'type': 'Feature', 'properties': props,
@@ -75,23 +81,38 @@ def _zonas_geojson(R, zonas):
 # ---------------------------------------------------------------------------
 # Pestaña de basura: de la población a cada esquina y a cada zona
 # ---------------------------------------------------------------------------
-def demanda_ciudad(limite, Z=None, G=None):
-    """Cálculo de la basura por parroquia, como en src/demanda.py, para mostrarlo.
+def demanda_ciudad(limite, Z=None, G=None, reparto="parroquia"):
+    """Cálculo de la basura, como en src/demanda.py, para mostrarlo.
 
-    Sin grafo solo hay población y basura por parroquia. Con el grafo (G) se agregan
-    las esquinas de cada parroquia (Q_p), la basura de cada esquina y cuánto aporta
-    cada parroquia a cada zona, con la misma asignación de zonas que las corridas.
+    reparto='parroquia': sin grafo solo hay población y basura por parroquia; con el
+    grafo (G) se agregan las esquinas de cada parroquia (Q_p), la basura de cada
+    esquina y cuánto aporta cada parroquia a cada zona.
+    reparto='zona': habitantes de cada zona por área (P_p,z y P_z, sin grafo) y, con
+    el grafo, las esquinas de cada zona (Q_z) y la basura de cada esquina.
     """
-    from src.demanda import poblacion_por_parroquia
+    from src.demanda import poblacion_por_parroquia, poblacion_por_zona
     pob, info = poblacion_por_parroquia(limite)
     par = {p: {'densidad': DENSIDAD_HAB_HA_2024[p], 'area_ha': info['area_ha'][p], 'poblacion': pob[p],
                'kg': pob[p] * GPC_URBANA_KG, 'esquinas': None, 'kg_esquina': None} for p in pob}
     out = {'poblacion_urbana': info['poblacion_urbana'], 'suma_densidad_area': info['poblacion_densidad_x_area'],
-           'parroquias': par, 'zonas': None, 'esquinas': None}
+           'parroquias': par, 'zonas': None, 'esquinas': None, 'reparto': reparto, 'por_zona': None}
+    if reparto == 'zona' and Z is not None:
+        pob_z, pob_pz = poblacion_por_zona(limite, Z, pob)
+        out['por_zona'] = {z: {'poblacion': h, 'kg': h * GPC_URBANA_KG, 'esquinas': None, 'kg_esquina': None,
+                               'poblacion_por_parroquia': {p: v for (p, zz), v in pob_pz.items() if zz == z}}
+                           for z, h in sorted(pob_z.items())}
     if G is None or Z is None:
         return out
     from src.demanda import calcular_demanda
     from src.zonas import asignar_zonas, filtrar_zona
+    if reparto == 'zona':
+        dem, st = calcular_demanda(G, limite, dias_acumulados=1.0, verbose=False, reparto='zona', zonas=Z)
+        for z, v in st['por_zona'].items():
+            out['por_zona'][z].update(esquinas=v['esquinas'], kg_esquina=v['kg_esquina'])
+        for p, v in st['por_parroquia'].items():
+            par[p]['esquinas'] = v['esquinas']
+        out['esquinas'] = len(dem)
+        return out
     dem, st = calcular_demanda(G, limite, dias_acumulados=1.0, verbose=False)
     for p, v in st['por_parroquia'].items():
         par[p]['esquinas'] = v['esquinas']
@@ -119,6 +140,8 @@ def _titulo(p):
 def _html_basura(dc, R):
     if dc is None:
         return "<p class='aviso'>No se pudo calcular la basura por parroquia (falta el límite urbano).</p>"
+    if dc.get('reparto') == 'zona' and dc.get('por_zona'):
+        return _html_basura_zona(dc, R)
     par = dc['parroquias']
     con_esq = dc['zonas'] is not None
     pu, sda = dc['poblacion_urbana'], dc['suma_densidad_area']
@@ -208,6 +231,77 @@ def _html_basura(dc, R):
 {zonas}'''
 
 
+def _html_basura_zona(dc, R):
+    """Pestaña Basura con el reparto por zona (decisión D11)."""
+    par, pz = dc['parroquias'], dc['por_zona']
+    pu, sda = dc['poblacion_urbana'], dc['suma_densidad_area']
+    orden = sorted(par, key=lambda p: -par[p]['poblacion'])
+    total_kg = sum(v['kg'] for v in pz.values())
+    con_esq = dc['esquinas'] is not None
+    ecs = f'''
+<div class="ecs">
+<div class="ec"><span class="lhs"><i>P</i><sub>u</sub></span> = <i>P</i><sub>cantón</sub> × 60.64 % = {POBLACION_CANTON_2022:,} × {PROPORCION_URBANA:.4f} = <b>{pu:,.0f} hab</b><span class="dice">población urbana (censo 2022; Cuenca Cómo Vamos)</span></div>
+<div class="ec"><span class="lhs"><i>P</i><sub>p</sub></span> = <i>P</i><sub>u</sub> × <i>ρ</i><sub>p</sub> <i>A</i><sub>p</sub> ÷ Σ <i>ρ</i> <i>A</i><span class="dice">población de la parroquia p: densidad (hab/ha, Dirección de Planificación 2024) × área (ha), reescalada al censo. Σ <i>ρ A</i> = {sda:,.0f}</span></div>
+<div class="ec"><span class="lhs"><i>P</i><sub>p,z</sub></span> = <i>P</i><sub>p</sub> × <i>A</i>(p ∩ z) ÷ <i>A</i>(p ∩ zonas)<span class="dice">habitantes de la parroquia p que viven en la zona z: se reparten por el área de la parroquia que cae en cada zona (polígonos oficiales de las parroquias y mapa de la EMAC). Solo cuenta la parte de la parroquia que tiene zona</span></div>
+<div class="ec"><span class="lhs"><i>P</i><sub>z</sub></span> = Σ<sub>p</sub> <i>P</i><sub>p,z</sub><span class="dice">habitantes de la zona. Σ <i>P</i><sub>z</sub> = {sum(v['poblacion'] for v in pz.values()):,.0f} hab</span></div>
+<div class="ec"><span class="lhs"><i>B</i><sub>z</sub></span> = <i>P</i><sub>z</sub> × GPC, con GPC = {GPC_URBANA_KG} kg/hab/día<span class="dice">basura domiciliaria de la zona por día (GPC: EMAC, 2023). Σ <i>B</i><sub>z</sub> = {total_kg / 1000:,.1f} t/día</span></div>
+<div class="ec"><span class="lhs"><i>B</i><sub>e</sub></span> = <i>B</i><sub>z</sub> ÷ <i>Q</i><sub>z</sub> × <i>d</i><span class="dice">basura de cada esquina e de la zona: Q<sub>z</sub> esquinas (nodos con 3 o más calles) que caen en la zona o, fuera de los polígonos, en la más cercana; d = días acumulados (3 el primer día, 2 los demás)</span></div>
+</div>'''
+    # Una parroquia, paso a paso: su población y cómo se reparte entre zonas
+    bloques = []
+    for p in orden:
+        v = par[p]
+        lin = [f"<tr><td><i>P</i><sub>p</sub></td><td>{pu:,.0f} × {v['densidad']} × {v['area_ha']:,.1f} ÷ {sda:,.0f}</td><td>{v['poblacion']:,.0f} hab</td></tr>"]
+        for z in sorted(pz):
+            h = pz[z]['poblacion_por_parroquia'].get(p)
+            if h:
+                lin.append(f"<tr><td><i>P</i><sub>p,{z}</sub></td><td>{v['poblacion']:,.0f} × {h / v['poblacion'] * 100:.1f} % del área con zona</td>"
+                           f"<td>{h:,.0f} hab → zona {z}</td></tr>")
+        bloques.append(f"<div class='bloque-par' data-p='{_e(p)}' hidden><h3>{_e(_titulo(p))}</h3>"
+                       f"<table class='cuenta'>{''.join(lin)}</table></div>")
+    opciones = "".join(f"<option value='{_e(p)}'>{_e(_titulo(p))}</option>" for p in orden)
+    # Las 15 parroquias
+    filas = [f"<tr><td>{_e(_titulo(p))}</td><td>{par[p]['densidad']}</td><td>{par[p]['area_ha']:,.1f}</td>"
+             f"<td>{par[p]['poblacion']:,.0f}</td></tr>" for p in orden]
+    filas.append(f"<tr class='total'><td>Total</td><td></td><td>{sum(v['area_ha'] for v in par.values()):,.1f}</td>"
+                 f"<td>{sum(v['poblacion'] for v in par.values()):,.0f}</td></tr>")
+    tabla = (f"<table class='calc'><tr><th>Parroquia</th><th><i>ρ</i><sub>p</sub> (hab/ha)</th><th><i>A</i><sub>p</sub> (ha)</th>"
+             f"<th><i>P</i><sub>p</sub> (hab)</th></tr>{''.join(filas)}</table>")
+    # Las zonas
+    fz = []
+    for z, v in pz.items():
+        partes = " + ".join(f"{_e(_titulo(p))} {h:,.0f}" for p, h in
+                            sorted(v['poblacion_por_parroquia'].items(), key=lambda x: -x[1]) if h >= 100)
+        info = next((f for f in R['filas'] if f['zona'] == z), None)
+        dias = info['dias'] if info else ""
+        tz = v['kg'] / 1000
+        esq = (f"<td>{v['esquinas']:,}</td><td>{v['kg_esquina']:.2f}</td>" if v['esquinas'] else "")
+        fz.append(f"<tr><td>{z}</td><td>{dias}</td><td class='partes'>{partes}</td><td><b>{v['poblacion']:,.0f}</b></td>"
+                  f"<td><b>{tz:.2f}</b></td>{esq}<td>{tz * 3:.1f}</td><td>{tz * 2:.1f}</td></tr>")
+    cab_esq = "<th><i>Q</i><sub>z</sub> (esquinas)</th><th><i>B</i><sub>e</sub> (kg/día)</th>" if con_esq else ""
+    tot_esq = f"<td>{dc['esquinas']:,}</td><td></td>" if con_esq else ""
+    zonas = (f"<table class='calc pzonas'><tr><th>Zona</th><th>Días</th><th>Habitantes de cada parroquia</th>"
+             f"<th><i>P</i><sub>z</sub> (hab)</th><th><i>B</i><sub>z</sub> (t/día)</th>{cab_esq}<th>Primer día (×3, t)</th>"
+             f"<th>Otros días (×2, t)</th></tr>{''.join(fz)}"
+             f"<tr class='total'><td>Total</td><td></td><td></td><td>{sum(v['poblacion'] for v in pz.values()):,.0f}</td>"
+             f"<td><b>{total_kg / 1000:.1f}</b></td>{tot_esq}<td></td><td></td></tr></table>")
+    aviso = ("" if con_esq else
+             "<p class='aviso'>Las esquinas de cada zona (<i>Q</i><sub>z</sub>) necesitan el grafo de la ciudad "
+             "(data/grafo_urbano_cuenca.graphml).</p>")
+    return f'''<h2>Basura de cada esquina</h2>
+<p class="nota">La basura se calcula por zona de recolección: primero los habitantes de cada zona, a partir de la población de las parroquias y del área de cada parroquia que cae en la zona; después la basura de la zona, que se reparte en partes iguales entre sus esquinas. Así se llega a la cantidad de cada parada de las rutas.</p>
+{ecs}
+<h2>Una parroquia, paso a paso</h2>
+<label class="selector">Parroquia <select id="sel-par">{opciones}</select></label>
+{''.join(bloques)}
+<h2>Las 15 parroquias</h2>
+{tabla}
+<h2>Habitantes y basura de cada zona</h2>
+<p class="nota">En la lista se omiten los aportes de menos de 100 habitantes. Las corridas usan estas cantidades; la parada que junta esquinas a ≤ {FUSION_M} m suma su basura.</p>
+{zonas}
+{aviso}'''
+
+
 # ---------------------------------------------------------------------------
 # Pestaña de parámetros
 # ---------------------------------------------------------------------------
@@ -231,10 +325,9 @@ def _parametros(R):
             ("Población urbana", f"{pob_urb:,.0f} hab", f"{POBLACION_CANTON_2022:,} × {PROPORCION_URBANA:.4f}."),
             ("Basura por habitante (GPC)", f"{GPC_URBANA_KG} kg/hab/día", "EMAC, línea base 2023 de la zona urbana."),
             ("Basura generada", f"{B:,.1f} t/día", f"{pob_urb:,.0f} hab × {GPC_URBANA_KG} kg ÷ 1,000."),
-            ("Reparto entre parroquias", "población × GPC",
-             "Población de cada parroquia = población urbana × (densidad × área) ÷ Σ (densidad × área); densidades de la Dirección de Planificación (2024)."),
-            ("Reparto dentro de la parroquia", "partes iguales por esquina",
-             "La basura de cada parroquia se divide en partes iguales entre sus esquinas (nodos con 3 o más calles). No hay dato público por calle."),
+            ("Población de cada parroquia", "población urbana × (densidad × área) ÷ Σ (densidad × área)",
+             "Densidades de la Dirección de Planificación (2024)."),
+            *_filas_reparto(R),
             ("Paradas", f"esquinas a ≤ {FUSION_M} m", f"Las esquinas de una misma calle a {FUSION_M} m o menos por la red, en ambos sentidos, se atienden en una sola parada."),
         ]),
         ("Zonas y calendario", [
@@ -265,6 +358,9 @@ def _parametros(R):
         ]),
         ("Costos", [
             ("Diésel", f"{C['FUEL_PRICE_PER_GALLON']:.3f} USD/gal", "Decreto 531, noviembre de 2026."),
+            ("CO2 por galón", f"{C['CO2_KG_PER_GALLON']:g} kg", "EPA, factores de emisión para inventarios de gases de efecto invernadero (2022)."),
+            ("CO por galón", f"{C['CO_KG_PER_GALLON'] * 1000:.1f} g",
+             "EMEP/EEA 2023, tabla 3-5: camiones pesados diésel, 6.10 g por kg de diésel (rango 2.79–13.80) × 3.21 kg de diésel por galón."),
             ("Rendimiento", f"{C['KM_PER_GALLON']:g} km/gal", "Chofer: 35–60 gal/día para 95–120 km/día."),
             ("Combustible por km", f"{costo_combustible_km():.3f} USD/km", f"{C['FUEL_PRICE_PER_GALLON']:.3f} ÷ {C['KM_PER_GALLON']:g}."),
             ("Mantenimiento y llantas", f"{C['MAINTENANCE_USD_PER_KM']:.3f} USD/km", "0.454 USD/mi (ATRI 2026) ÷ 1.609."),
@@ -291,6 +387,17 @@ def _parametros(R):
     ]
 
 
+def _filas_reparto(R):
+    if (R.get('repartos') or ['zona']) == ['parroquia']:
+        return [("Reparto", "por parroquia, partes iguales por esquina",
+                 "La basura de cada parroquia (población × GPC) se divide en partes iguales entre sus esquinas.")]
+    return [("Habitantes de cada zona", "por área de las parroquias",
+             "Cada parroquia reparte su población entre las zonas según el área que cae en cada una (polígonos "
+             "oficiales). Pedido del ingeniero (decisión D11); coincide con la tabla común de zonas."),
+            ("Reparto dentro de la zona", "partes iguales por esquina",
+             "La basura de la zona (habitantes × GPC) se divide en partes iguales entre sus esquinas. No hay dato público por calle.")]
+
+
 def _html_parametros(R):
     out = []
     for titulo, filas in _parametros(R):
@@ -310,10 +417,10 @@ def _por_zona(R, campo, d=0, unidad=""):
     for z in zonas:
         p = next((f for f in R['filas'] if f['zona'] == z and f['dia'] == 'primero'), None)
         o = next((f for f in R['filas'] if f['zona'] == z and f['dia'] == 'otro'), None)
-        vp = (p or {}).get(campo) or 0
-        vo = (o or {}).get(campo) or 0
-        sem = vp + 2 * vo
-        tot = [tot[0] + vp, tot[1] + vo, tot[2] + sem]
+        vp = (p or {}).get(campo)
+        vo = (o or {}).get(campo)
+        sem = None if vp is None or vo is None else vp + 2 * vo
+        tot = [None if a is None or b is None else a + b for a, b in zip(tot, (vp, vo, sem))]
         dias = (p or o)['dias']
         filas.append(f"<tr><td>{z}</td><td>{dias}</td><td>{_n(vp, d)}</td><td>{_n(vo, d)}</td>"
                      f"<td>{_n(vp, d)} + 2 × {_n(vo, d)}</td><td><b>{_n(sem, d)}</b></td></tr>")
@@ -393,13 +500,40 @@ def _cifras(R):
 <p class="nota">Cada zona se recoge tres veces por semana: el primer día con 3 días de basura y los otros dos con 2; en total, 3 + 2 + 2 = 7 días. Así se recoge toda la basura generada en la semana, incluido el domingo. Suma de las corridas:</p>
 {_por_zona(R, 'toneladas', 1, 't')}'''
 
+    nuevas = []
+    if s.get('horas') is not None:
+        horas = f'''
+<p class="formula">Horas de la semana = Σ zonas (horas del primer día + 2 × horas del otro día)</p>
+<p class="nota">Horas en ruta de cada ruta: del garaje a la zona, la recolección, los viajes al relleno con {C['LANDFILL_TIME_H'] * 60:g} min de pesaje y descarga cada uno, y el regreso. No incluyen el {C['OFF_ROUTE_FRACTION'] * 100:g} % de tiempo improductivo del turno. De recolección: {_n(s['horas_recoleccion'], 1)} h, de la primera a la última parada de cada ruta ({s['horas_recoleccion'] / s['horas'] * 100:.0f} %). Por ruta, en promedio: {s['horas'] / s['rutas']:.1f} h.</p>
+{_por_zona(R, 'horas', 1, 'h')}'''
+        nuevas.append(('horas', _n(s['horas'], 0), 'h', f"en ruta ({s['horas'] / s['rutas']:.1f} h por ruta)", horas))
+    if s.get('galones') is not None:
+        diesel = f'''
+<p class="formula">Diésel = km ÷ rendimiento</p>
+<table class="cuenta">
+<tr><td>Diésel de la semana</td><td>{_n(s['km'], 1)} km ÷ {C['KM_PER_GALLON']:g} km/gal</td><td>{_n(s['galones'], 0)} gal</td></tr>
+<tr><td>Costo del diésel</td><td>{_n(s['galones'], 0)} gal × {C['FUEL_PRICE_PER_GALLON']:.3f} USD/gal</td><td>{_n(s['galones'] * C['FUEL_PRICE_PER_GALLON'], 2)} USD</td></tr>
+</table>
+{_por_zona(R, 'galones', 0, 'gal')}'''
+        nuevas.append(('diesel', _n(s['galones'], 0), 'gal', "de diésel en la semana", diesel))
+    if s.get('co2_kg') is not None and s.get('co_kg') is not None:
+        emis = f'''
+<p class="formula">Emisiones = galones × factor de emisión</p>
+<table class="cuenta">
+<tr><td>CO2 (dióxido de carbono)</td><td>{_n(s['galones'], 0)} gal × {C['CO2_KG_PER_GALLON']:g} kg/gal</td><td>{_n(s['co2_kg'] / 1000, 2)} t</td></tr>
+<tr><td>CO (monóxido de carbono)</td><td>{_n(s['galones'], 0)} gal × {C['CO_KG_PER_GALLON'] * 1000:.1f} g/gal</td><td>{_n(s['co_kg'], 1)} kg</td></tr>
+</table>
+<p class="nota">CO2: EPA (2022), 10.21 kg por galón de diésel. CO: guía EMEP/EEA 2023, camiones pesados diésel, 6.10 g por kg de diésel; el rango de la guía (2.79–13.80 g/kg) da {_n(s['co_kg'] * 2.79 / 6.10, 0)}–{_n(s['co_kg'] * 13.80 / 6.10, 0)} kg en la semana. El CO depende del motor y de su mantenimiento; es una referencia, no una medición.</p>
+{_por_zona(R, 'co2_kg', 0, 'kg CO2')}'''
+        nuevas.append(('emisiones', _n(s['co2_kg'] / 1000, 1), 't CO2', f"y {_n(s['co_kg'], 0)} kg de CO en la semana", emis))
+
     return [
         ('costo', _n(s['costo_usd'], 0), 'USD', f"costo de la semana ({s['costo_usd'] / s['toneladas']:.1f} USD/t)", costo),
         ('rutas', str(s['rutas']), 'rutas', "en la semana (turnos de una tripulación)", rutas),
         ('camiones', str(cam_max), 'camiones', f"el día de más trabajo, de {C['MAX_TRUCKS']}", camiones),
         ('km', _n(s['km'], 0), 'km', "recorridos en la semana", km),
         ('toneladas', _n(s['toneladas'], 0), 't', "de basura recogida", t),
-    ]
+    ] + nuevas
 
 
 def pagina(R, zonas, carpeta, dc=None):
@@ -418,7 +552,9 @@ def pagina(R, zonas, carpeta, dc=None):
         etq_limite=f"flota de {CONFIG['MAX_TRUCKS']}", d=0, alto_fila=30)
     filas_dia = "".join(
         f"<tr><td>{DIA_LARGO[d['dia']]}</td><td>{d['grupo']}</td><td>{d['rutas']}</td><td>{_n(d['camiones'])}</td>"
-        f"<td>{_n(d['km'], 1)}</td><td>{_n(d['toneladas'], 1)}</td><td>{_n(d['costo_usd'], 2)}</td></tr>" for d in dias)
+        f"<td>{_n(d['km'], 1)}</td><td>{_n(d['toneladas'], 1)}</td><td>{_n(d.get('horas'), 1)}</td>"
+        f"<td>{_n(d.get('galones'), 0)}</td><td>{_n(d.get('co2_kg'), 0)}</td><td>{_n(d.get('co_kg'), 1)}</td>"
+        f"<td>{_n(d['costo_usd'], 2)}</td></tr>" for d in dias)
 
     def enlace(x):
         nom = nombre_reporte(x['zona'], x['dia'], x['semilla'])
@@ -428,8 +564,10 @@ def pagina(R, zonas, carpeta, dc=None):
 
     filas_zona = "".join(
         f"<tr><td>{x['zona']}</td><td>{x['dias']}</td><td>{x['hora_inicio']:02d}–{x['hora_fin']:02d}</td>"
-        f"<td>{'primero (×3)' if x['dia'] == 'primero' else 'otro (×2)'}</td><td>{_n(x['toneladas'], 1)}</td>"
+        f"<td>{'primero (×3)' if x['dia'] == 'primero' else 'otro (×2)'}</td><td>{_n(x.get('habitantes'))}</td>"
+        f"<td>{_n(x['toneladas'], 1)}</td>"
         f"<td>{x['rutas']}</td><td>{_n(x.get('rutas_min'))}</td><td>{_n(x['km'], 1)}</td>"
+        f"<td>{_n(x.get('horas'), 1)}</td><td>{_n(x.get('horas_recoleccion'), 1)}</td><td>{_n(x.get('galones'), 0)}</td>"
         f"<td>{_n(x['costo_usd'], 2)}</td><td>{enlace(x)}</td></tr>" for x in R['filas'])
 
     contraste = [
@@ -453,6 +591,12 @@ def pagina(R, zonas, carpeta, dc=None):
              'garaje': [LAT_ESTACION, LON_ESTACION], 'relleno': [LAT_RELLENO, LON_RELLENO]}
     aviso = ("" if R['completo'] else
              f'<p class="aviso">Faltan corridas: {_e(", ".join(R["faltan"]))}. Las cifras están incompletas.</p>')
+    if len(R.get('repartos') or []) > 1:
+        aviso += ('<p class="aviso">Las corridas mezclan repartos de la basura (por zona y por parroquia): '
+                  'las cifras no son comparables. Repita las corridas con un solo reparto.</p>')
+    if R['semana'].get('horas') is None:
+        aviso += ('<p class="aviso">Algunas corridas no guardaron las horas ni el CO (son anteriores a esta versión): '
+                  'esas cifras quedan en blanco.</p>')
     resumen_mapa = (f"{_n(s['costo_usd'], 0)} USD · {s['rutas']} rutas · {cam_max} camiones el día de más trabajo · "
                     f"{_n(s['km'], 0)} km · {_n(s['toneladas'], 0)} t")
 
@@ -493,11 +637,11 @@ def pagina(R, zonas, carpeta, dc=None):
 
 <h2>Por día</h2>
 <figure>{barras_cam}</figure>
-<table><tr><th>Día</th><th>Grupo</th><th>Rutas</th><th>Camiones</th><th>km</th><th>t</th><th>Costo (USD)</th></tr>{filas_dia}</table>
+<table><tr><th>Día</th><th>Grupo</th><th>Rutas</th><th>Camiones</th><th>km</th><th>t</th><th>Horas</th><th>Diésel (gal)</th><th>CO2 (kg)</th><th>CO (kg)</th><th>Costo (USD)</th></tr>{filas_dia}</table>
 
 <h2>Por zona y tipo de día</h2>
 <p class="nota">Primer día de la semana (lunes o martes): 3 días de basura acumulada; otros días: 2. «Mín.» es el mínimo de rutas por capacidad (toneladas / {CONFIG['MAX_CAPACITY']:g} t).</p>
-<table><tr><th>Zona</th><th>Días</th><th>Horario</th><th>Día</th><th>t</th><th>Rutas</th><th>Mín.</th><th>km</th><th>Costo (USD)</th><th>Rutas en el mapa</th></tr>{filas_zona}</table>
+<table><tr><th>Zona</th><th>Días</th><th>Horario</th><th>Día</th><th>Habitantes</th><th>t</th><th>Rutas</th><th>Mín.</th><th>km</th><th>Horas</th><th>Horas de recolección</th><th>Diésel (gal)</th><th>Costo (USD)</th><th>Rutas en el mapa</th></tr>{filas_zona}</table>
 
 <h2>Contraste con datos de la EMAC</h2>
 <p class="nota">Cifras que el modelo no usa como dato y sirven para comprobar que los resultados son razonables (fuentes en docs/parametros.md).</p>
@@ -549,7 +693,7 @@ td:nth-child(n+3) { text-align:right; } .izq td, .param td { text-align:left !im
 .param { table-layout:fixed; } .param th:nth-child(1) { width:25%; } .param th:nth-child(2) { width:25%; } .param td:first-child { font-weight:600; } .param td.como { color:var(--tenue); }
 .tenue, .nota { color:var(--tenue); } .nota { font-size:14px; max-width:80ch; }
 .aviso { background:#FBF3E2; border-left:3px solid var(--ocre); padding:8px 12px; }
-.cifras { display:grid; grid-template-columns:repeat(5, minmax(0,1fr)); gap:10px; border-top:3px solid var(--tinta); padding-top:14px; }
+.cifras { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px,1fr)); gap:10px; border-top:3px solid var(--tinta); padding-top:14px; }
 .cifra { display:flex; flex-direction:column; align-items:flex-start; text-align:left; font:inherit; color:inherit; background:var(--blanco); border:1px solid var(--linea); padding:12px 14px; cursor:pointer; }
 .cifra:hover { border-color:var(--domo); }
 .cifra[aria-expanded="true"] { border-color:var(--domo); box-shadow:inset 0 -3px 0 var(--domo); }
@@ -575,7 +719,6 @@ svg .ref { stroke:var(--ocre); stroke-width:2; stroke-dasharray:4 3; } svg .tick
 @media (max-width: 900px) {
   header { flex-direction:column; align-items:flex-start; } :root { --alto-cab:120px; }
   #p-mapa { grid-template-columns:1fr; grid-template-rows:65vh auto; height:auto; } #panel { border-left:0; }
-  .cifras { grid-template-columns:repeat(2, minmax(0,1fr)); }
 }
 </style></head><body>
 '''
@@ -639,8 +782,10 @@ if (D.limite) L.geoJSON(D.limite, { style: { color: '#1C2B36', weight: 1.2, opac
 const fmt = (x, d) => x.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 function ficha(p) {
   const fila = (d, et) => p[d] ? `<p class="linea"><b>${et}</b><br>${fmt(p[d].t,1)} t · ${p[d].rutas} rutas · ` +
-     `${fmt(p[d].km,0)} km · ${fmt(p[d].costo,0)} USD<br><a href="${p[d].reporte}">Ver las rutas en el mapa</a></p>` : '';
-  return `<h3>Zona ${p.zona}</h3><p>${p.dias === 'LMV' ? 'Lunes, miércoles y viernes' : 'Martes, jueves y sábado'}, de ${p.horario} h.</p>` +
+     `${fmt(p[d].km,0)} km · ${fmt(p[d].costo,0)} USD` +
+     (p[d].horas != null ? `<br>${fmt(p[d].horas,1)} h en ruta · ${fmt(p[d].gal,0)} gal de diésel` : '') + `<br><a href="${p[d].reporte}">Ver las rutas en el mapa</a></p>` : '';
+  return `<h3>Zona ${p.zona}</h3><p>${p.dias === 'LMV' ? 'Lunes, miércoles y viernes' : 'Martes, jueves y sábado'}, de ${p.horario} h.` +
+    (p.habitantes ? `<br>${fmt(p.habitantes, 0)} habitantes` : '') + `</p>` +
     fila('primero', 'Primer día de la semana (3 días de basura)') + fila('otro', 'Otros días (2 días de basura)');
 }
 const capa = L.geoJSON(D.zonas, {
@@ -670,12 +815,18 @@ def generar(R, carpeta="resultados", zonas=None):
     nombre = (f"semana_seed{sem[0]}.html" if len(sem) == 1 else "semana_seeds" + "-".join(map(str, sem)) + ".html")
     ruta = os.path.join(carpeta, nombre)
     with open(ruta, "w", encoding="utf-8") as f:
-        f.write(pagina(R, Z, carpeta, dc=_demanda_para_pagina(Z)))
+        f.write(pagina(R, Z, carpeta, dc=_demanda_para_pagina(Z, reparto_de(R))))
     return ruta
 
 
-def _demanda_para_pagina(Z):
-    """Basura por parroquia para la pestaña Basura; con el grafo si existe."""
+def reparto_de(R):
+    """Reparto de las corridas del resumen; si no hay o están mezcladas, el de config.py."""
+    rep = R.get('repartos') or []
+    return rep[0] if len(rep) == 1 else CONFIG['REPARTO']
+
+
+def _demanda_para_pagina(Z, reparto="parroquia"):
+    """Basura para la pestaña Basura, con el reparto de las corridas; con el grafo si existe."""
     import geopandas as gpd
     try:
         limite = gpd.read_file(CONFIG['POLIGONO_ZONA_PATH'])
@@ -687,4 +838,4 @@ def _demanda_para_pagina(Z):
         import osmnx as ox
         print("[portada] Calculando la basura por parroquia y por zona con el grafo...")
         G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
-    return demanda_ciudad(limite, Z, G)
+    return demanda_ciudad(limite, Z, G, reparto)

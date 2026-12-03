@@ -652,12 +652,7 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 
 <section id="m-demanda">
 <h3>Demanda</h3>
-<p>Reparto equitativo: la basura domiciliaria de cada parroquia es su población por la generación per cápita de la EMAC, {GPC_URBANA_KG} kg/hab/día {_ref('censo', 'cvc', 'emac_gpc')}, y se reparte en partes iguales entre sus esquinas. Los grandes generadores tienen un servicio aparte.</p>
-<div class="ficha"><div class="ecs">
-{_ec('<i>B</i><sub>p</sub>', '<i>P</i><sub>p</sub> × GPC', '', 'P: población de la parroquia (censo 2022, repartido por densidad × área)')}
-{_ec('<i>B</i><sub>A</sub>', '<i>B</i><sub>p</sub> / <i>Q</i><sub>p</sub> × días', '', 'Q: esquinas de la parroquia; días: días de basura que recoge cada visita')}
-</div></div>
-<p>La zona de cada esquina es la del polígono de la EMAC que la contiene (o la más cercana): decide cuándo se recoge, no cuánta basura hay. Esta corrida: {kg_tot / 1000:,.2f} t en {D['clientes']:,} paradas, con {cor.get('dias_acumulados', 1.0):g} día(s) acumulado(s). El cálculo está en docs/02_demanda.md.</p>
+{_demanda_html(cor, kg_tot, D['clientes'])}
 </section>
 
 <section id="m-repr">
@@ -1254,6 +1249,25 @@ def generar(vrp, rutas, corrida, salida, verbose=True):
     return D
 
 
+
+def _demanda_html(cor, kg_tot, n_paradas):
+    """Explicación de la demanda según el reparto de la corrida (docs/02_demanda.md)."""
+    pie = (f"Esta corrida: {kg_tot / 1000:,.2f} t en {n_paradas:,} paradas, con "
+           f"{cor.get('dias_acumulados', 1.0):g} día(s) acumulado(s). El cálculo está en docs/02_demanda.md.")
+    if cor.get('reparto', 'parroquia') == 'zona':
+        return f"""<p>Reparto por zona: los habitantes de cada parroquia se reparten entre las zonas de la EMAC según el área de la parroquia que cae en cada una; la basura de la zona es sus habitantes por la generación per cápita de la EMAC, {GPC_URBANA_KG} kg/hab/día {_ref('censo', 'cvc', 'emac_gpc')}, y se reparte en partes iguales entre sus esquinas. Los grandes generadores tienen un servicio aparte.</p>
+<div class="ficha"><div class="ecs">
+{_ec('<i>P</i><sub>z</sub>', 'Σ<sub>p</sub> <i>P</i><sub>p</sub> × <i>A</i>(p ∩ z) / <i>A</i>(p ∩ zonas)', '', 'P<sub>p</sub>: población de la parroquia (censo 2022, repartido por densidad × área); A: área')}
+{_ec('<i>B</i><sub>A</sub>', '<i>P</i><sub>z</sub> × GPC / <i>Q</i><sub>z</sub> × días', '', 'Q: esquinas de la zona; días: días de basura que recoge cada visita')}
+</div></div>
+<p>La zona de cada esquina es la del polígono de la EMAC que la contiene (o la más cercana). {pie}</p>"""
+    return f"""<p>Reparto por parroquia: la basura domiciliaria de cada parroquia es su población por la generación per cápita de la EMAC, {GPC_URBANA_KG} kg/hab/día {_ref('censo', 'cvc', 'emac_gpc')}, y se reparte en partes iguales entre sus esquinas. Los grandes generadores tienen un servicio aparte.</p>
+<div class="ficha"><div class="ecs">
+{_ec('<i>B</i><sub>p</sub>', '<i>P</i><sub>p</sub> × GPC', '', 'P: población de la parroquia (censo 2022, repartido por densidad × área)')}
+{_ec('<i>B</i><sub>A</sub>', '<i>B</i><sub>p</sub> / <i>Q</i><sub>p</sub> × días', '', 'Q: esquinas de la parroquia; días: días de basura que recoge cada visita')}
+</div></div>
+<p>La zona de cada esquina es la del polígono de la EMAC que la contiene (o la más cercana): decide cuándo se recoge, no cuánta basura hay. {pie}</p>"""
+
 def nombre_html(ruta_plan):
     """reporte_rutas_<...>.html junto al JSON de la corrida."""
     base = os.path.basename(ruta_plan).replace(".json", ".html")
@@ -1269,7 +1283,9 @@ def reconstruir(plan):
     from src.vrp_problem import VRPSystem
     args = argparse.Namespace(fusion_m=plan.get('fusion_m', 80.0),
                               dias_acumulados=plan.get('dias_acumulados', 1.0),
-                              zona=plan.get('zona'), dia=plan.get('dia'))
+                              zona=plan.get('zona'), dia=plan.get('dia'),
+                              # Las corridas anteriores a D11 no guardaban el reparto: eran por parroquia.
+                              reparto=plan.get('reparto', 'parroquia'))
     programa.completar_args(args)
     G, clientes, demandas, mapa, _ = programa.preparar_instancia(args)
     garaje = next(n for n, d in G.nodes(data=True) if d.get('tipo_nodo') == 'estacion')

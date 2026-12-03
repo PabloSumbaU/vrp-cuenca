@@ -33,7 +33,9 @@ generaciones y al final. Contiene:
 |---|---|
 | `generacion`, `fitness`, `camiones`, `rutas` | La mejor solución: cada ruta es una lista de IDs de nodo, en texto, con el relleno intercalado en las descargas |
 | `desglose` | `costos.desglose()` de la mejor solución |
-| `semilla`, `poblacion`, `generaciones`, `reparar`, `fusion_m`, `dias_acumulados` | Los argumentos de la corrida, para poder reconstruir la instancia |
+| `semilla`, `poblacion`, `generaciones`, `reparar`, `fusion_m`, `dias_acumulados`, `zona`, `dia`, `reparto` | Los argumentos de la corrida, para poder reconstruir la instancia. Un JSON sin `reparto` es anterior a D11 y se reconstruye por parroquia |
+| `toneladas` | Basura de la instancia |
+| `horas` | `simulacion.resumen_horas()`: horas en ruta, de recolección y en el relleno (sumadas), la ruta más larga y `[horas, horas de recolección]` de cada ruta |
 | `historial` | `[generación, mejor aptitud, camiones, km]` por generación |
 | `minutos` | Tiempo transcurrido |
 
@@ -148,6 +150,14 @@ volver a correr el algoritmo:
 ```
 python -X utf8 semana.py --solo-resumen --reportes --semillas 1 2 3 --carpeta resultados/final
 ```
+
+**Cifras nuevas (Hito 6).** El resumen (`.md` y `.json`) y la portada traen, por zona
+y tipo de día, por día y por semana: habitantes de la zona (toneladas ÷ (GPC ×
+días)), horas en ruta y de recolección, diésel, CO2 y CO. La pestaña Resultados
+agrega las cifras "horas", "diésel" y "emisiones" con su cálculo, y la pestaña
+Basura muestra el reparto de las corridas (por zona: *P<sub>p,z</sub>*,
+*P<sub>z</sub>*, *B<sub>z</sub>*, *Q<sub>z</sub>*). Si las corridas mezclan repartos,
+o alguna no guardó las horas, la portada lo avisa.
 
 ## 5. Exportación (`--export`, `src/exporters.py`)
 

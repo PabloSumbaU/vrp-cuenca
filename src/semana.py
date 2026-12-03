@@ -20,6 +20,11 @@ sus rutas, km, toneladas y costo. Aquí se combinan:
   - Con varias semillas, para cada zona y día se toma la corrida de menor costo.
   - Mínimo de rutas por capacidad: techo(toneladas / MAX_CAPACITY). Sirve para ver
     qué tan cerca está la solución de lo mínimo posible.
+  - Habitantes de la zona: toneladas / (GPC x días acumulados). Con los dos
+    repartos (src/demanda.py) cada esquina recoge habitantes x GPC x días.
+  - Diésel, CO2 y CO salen del desglose de cada corrida (src/costos.py); las horas,
+    de src/simulacion.resumen_horas. Las corridas anteriores a esta versión no
+    guardaban las horas ni el CO: quedan en blanco.
 """
 
 import json
@@ -27,6 +32,7 @@ import math
 import os
 
 from src.config import CONFIG
+from src.parametros_demanda import GPC_URBANA_KG
 from src.zonas import cargar_zonas, CALENDARIO
 
 DIAS_SEMANA = ['L', 'M', 'X', 'J', 'V', 'S']
@@ -65,7 +71,13 @@ def resumir(carpeta="resultados", semillas=(42,), zonas=None):
             c, sem = min(corridas, key=lambda x: x[0]['fitness'])
             d = c.get('desglose') or {}
             t = c.get('toneladas')
-            filas.append({'zona': int(z['zona']), 'dias': z['dias'], 'dia': dia,
+            h = c.get('horas') or {}
+            dias_ac = c.get('dias_acumulados')
+            filas.append({'reparto': c.get('reparto', 'parroquia'),
+                          'habitantes': t * 1000 / (GPC_URBANA_KG * dias_ac) if t and dias_ac else None,
+                          'galones': d.get('galones'), 'co2_kg': d.get('co2_kg'), 'co_kg': d.get('co_kg'),
+                          'horas': h.get('total'), 'horas_recoleccion': h.get('recoleccion'),
+                          'horas_max_ruta': h.get('max_ruta'),'zona': int(z['zona']), 'dias': z['dias'], 'dia': dia,
                           'hora_inicio': int(z['hora_inicio']), 'hora_fin': int(z['hora_fin']),
                           'rutas': c['camiones'], 'km': d.get('km'), 'toneladas': t,
                           'rutas_min': math.ceil(t / CONFIG['MAX_CAPACITY'] - 1e-9) if t else None,
@@ -88,10 +100,29 @@ def resumir(carpeta="resultados", semillas=(42,), zonas=None):
                         'dentro_de_flota': cam is not None and cam <= CONFIG['MAX_TRUCKS'],
                         'km': sum(f['km'] or 0 for f in fs),
                         'toneladas': sum(f['toneladas'] or 0 for f in fs),
-                        'costo_usd': sum(f['costo_usd'] or 0 for f in fs)})
+                        'costo_usd': sum(f['costo_usd'] or 0 for f in fs),
+                        **{k: _suma(fs, k) for k in SUMABLES}})
     semana = {k: sum(d[k] for d in por_dia) for k in ('rutas', 'km', 'toneladas', 'costo_usd')}
+    semana.update({k: (None if any(d[k] is None for d in por_dia) else sum(d[k] for d in por_dia))
+                   for k in SUMABLES})
+    # Habitantes por zona (una vez por zona: la del día 'primero', o la que haya).
+    hab = {}
+    for f in filas:
+        if f['habitantes'] is not None and (f['zona'] not in hab or f['dia'] == 'primero'):
+            hab[f['zona']] = f['habitantes']
     return {'semillas': list(semillas), 'filas': filas, 'por_dia': por_dia, 'semana': semana,
+            'habitantes_zona': hab, 'repartos': sorted({f['reparto'] for f in filas}),
             'completo': not faltan, 'faltan': faltan, 'max_trucks': CONFIG['MAX_TRUCKS']}
+
+
+# Cifras que se suman por día y por semana; None si falta en alguna corrida.
+SUMABLES = ('galones', 'co2_kg', 'co_kg', 'horas', 'horas_recoleccion')
+
+
+def _suma(fs, k):
+    if any(f[k] is None for f in fs):
+        return None
+    return sum(f[k] for f in fs)
 
 
 def _n(x, d=0):
@@ -105,27 +136,42 @@ def tabla_md(R):
          f"# Resumen de la semana (mejor de las semillas {', '.join(map(str, sem))})", ""]
     if R['faltan']:
         L += [f"**Incompleto:** faltan {len(R['faltan'])} corridas.", ""]
+    rep = R.get('repartos') or []
+    L += [f"Reparto de la basura: {', '.join(rep) or '—'}"
+          + (" (**mezclado**: las corridas no son comparables)" if len(rep) > 1 else ""), ""]
     L += ["## Por zona y tipo de día", "",
-          "| Zona | Días | Horario | Día | Rutas | Mín. por capacidad | km | t | Costo (USD) | Semilla |",
-          "|---|---|---|---|---|---|---|---|---|---|"]
+          "| Zona | Días | Horario | Día | Habitantes | Rutas | Mín. por capacidad | km | t | Horas | "
+          "Horas de recolección | Diésel (gal) | CO2 (kg) | CO (kg) | Costo (USD) | Semilla |",
+          "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for f in R['filas']:
         L.append(f"| {f['zona']} | {f['dias']} | {f['hora_inicio']:02d}–{f['hora_fin']:02d} | {f['dia']} | "
-                 f"{f['rutas']} | {_n(f['rutas_min'])} | {_n(f['km'], 1)} | {_n(f['toneladas'], 1)} | "
+                 f"{_n(f['habitantes'])} | {f['rutas']} | {_n(f['rutas_min'])} | {_n(f['km'], 1)} | "
+                 f"{_n(f['toneladas'], 1)} | {_n(f['horas'], 1)} | {_n(f['horas_recoleccion'], 1)} | "
+                 f"{_n(f['galones'], 1)} | {_n(f['co2_kg'], 0)} | {_n(f['co_kg'], 2)} | "
                  f"{_n(f['costo_usd'], 2)} | {f['semilla']} |")
     L += ["", "## Por día", "",
-          "| Día | Grupo | Rutas | Camiones | ≤ flota | km | t | Costo (USD) |",
-          "|---|---|---|---|---|---|---|---|"]
+          "| Día | Grupo | Rutas | Camiones | ≤ flota | km | t | Horas | Diésel (gal) | CO2 (kg) | "
+          "CO (kg) | Costo (USD) |",
+          "|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for d in R['por_dia']:
         ok = ("—" if d['camiones'] is None else "incompleto" if not d['completo']
               else "sí" if d['dentro_de_flota'] else "no")
         L.append(f"| {d['dia']} | {d['grupo']} | {d['rutas']} | {_n(d['camiones'])} | {ok} | "
-                 f"{_n(d['km'], 1)} | {_n(d['toneladas'], 1)} | {_n(d['costo_usd'], 2)} |")
+                 f"{_n(d['km'], 1)} | {_n(d['toneladas'], 1)} | {_n(d['horas'], 1)} | "
+                 f"{_n(d['galones'], 1)} | {_n(d['co2_kg'], 0)} | {_n(d['co_kg'], 2)} | "
+                 f"{_n(d['costo_usd'], 2)} |")
     s = R['semana']
+    hab = R.get('habitantes_zona') or {}
     L += ["", "## Semana", "",
           f"- Rutas: {s['rutas']:,}",
           f"- km: {s['km']:,.1f}",
           f"- Toneladas: {s['toneladas']:,.1f}",
+          f"- Horas en ruta: {_n(s['horas'], 1)} (de recolección: {_n(s['horas_recoleccion'], 1)})",
+          f"- Diésel: {_n(s['galones'], 1)} gal",
+          f"- Emisiones: {_n(s['co2_kg'] / 1000 if s['co2_kg'] is not None else None, 2)} t CO2; "
+          f"{_n(s['co_kg'], 1)} kg CO",
           f"- Costo: {s['costo_usd']:,.2f} USD",
+          f"- Habitantes atendidos: {_n(sum(hab.values()) if hab else None)}",
           f"- Camiones por día: máx(rutas de la mañana, rutas de tarde y noche); flota de {R['max_trucks']}.",
           ""]
     return "\n".join(L)

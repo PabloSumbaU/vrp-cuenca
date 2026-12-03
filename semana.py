@@ -9,6 +9,7 @@ main.py y arma el resumen (src/semana.py, docs/propuesta_zonas.md).
     python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/final --servir
     python -X utf8 semana.py --zonas 1 2 --dias primero
     python -X utf8 semana.py --population 20 --generations 5000 --sin-mejora 1000 --semillas 1 2 3
+    python -X utf8 semana.py --reparto parroquia --carpeta resultados/parroquia ...
 
 Cada corrida es un proceso de main.py; su resultado queda en
 resultados/zonaZ_D_seedN.json (y su reporte HTML, salvo con --sin-reporte). Las
@@ -45,6 +46,8 @@ def main():
                     help="Varias semillas por zona y día; el resumen toma la de menor costo")
     ap.add_argument("--sin-mejora", type=int, default=0,
                     help="Pasa a main.py: parar tras tantas generaciones sin mejorar")
+    ap.add_argument("--reparto", choices=["zona", "parroquia"], default=None,
+                    help="Pasa a main.py el reparto de la basura (por defecto, el de src/config.py)")
     ap.add_argument("--zonas", type=int, nargs="+", default=list(range(1, 9)))
     ap.add_argument("--dias", nargs="+", choices=["primero", "otro"], default=["primero", "otro"])
     ap.add_argument("--rehacer", action="store_true", help="Repetir las corridas que ya existen")
@@ -72,6 +75,8 @@ def main():
                    "--seed", str(sem), "--carpeta", a.carpeta]
             if a.sin_mejora:
                 cmd += ["--sin-mejora", str(a.sin_mejora)]
+            if a.reparto:
+                cmd += ["--reparto", a.reparto]
             if a.population:
                 cmd += ["--population", str(a.population)]
             if a.generations:

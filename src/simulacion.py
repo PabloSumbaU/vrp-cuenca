@@ -6,6 +6,7 @@ sección 1).
 
   velocidad(...)       velocidad de un tramo según de dónde sale y a dónde va.
   servicio_h(q)        tiempo de servicio de una parada con q toneladas.
+  resumen_horas(...)   horas de todas las rutas de una solución (JSON y resumen).
   jornada_efectiva_h() horas disponibles por ruta: MAX_SHIFT_TIME x (1 - OFF_ROUTE_FRACTION).
   LANDFILL_TIME_H      (config) se suma en cada llegada al relleno.
   simular_camion(...)  recorrido completo de un camión, tramo por tramo: es la
@@ -166,3 +167,20 @@ def simular_camion(vrp, ruta):
         tramo(r, g, 0)
     s.update(tramos=tramos, paradas=paradas, viajes=viajes)
     return s
+
+
+def resumen_horas(vrp, rutas):
+    """Horas de una solución, sumadas sobre sus rutas (src/semana.py las suma por día).
+
+      total        horas en ruta: del garaje al regreso, con el tiempo en el relleno
+      recoleccion  de la llegada al primer cliente al fin del último, por ruta
+      relleno      tiempo en el relleno (pesaje, espera y descarga)
+      max_ruta     la ruta más larga (debe caber en jornada_efectiva_h())
+      por_ruta     [horas, horas_recoleccion] de cada ruta
+    """
+    sims = [simular_camion(vrp, r) for r in rutas]
+    return {'total': sum(x['horas'] for x in sims),
+            'recoleccion': sum(x['horas_recoleccion'] for x in sims),
+            'relleno': sum(x['horas_relleno'] for x in sims),
+            'max_ruta': max((x['horas'] for x in sims), default=0.0),
+            'por_ruta': [[round(x['horas'], 4), round(x['horas_recoleccion'], 4)] for x in sims]}

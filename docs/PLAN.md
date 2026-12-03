@@ -64,7 +64,7 @@ alternativas.
 | 3 | Parámetros con fuentes (`docs/parametros.md`) | Hecho |
 | 4 | Modelo de la operación real: zonas, días y turnos | Hecho |
 | 5 | Calidad del algoritmo: convergencia | Hecho |
-| 6 | Presentación de resultados (sensibilidad opcional) | En curso |
+| 6 | Presentación de resultados y reparto por zona (D11) | En curso: faltan las corridas en local |
 | 7 | Propuesta de parámetros y datos comunes | Pendiente |
 
 ### Hito 0. Decisiones iniciales — hecho
@@ -85,6 +85,12 @@ alternativas.
   el que se usa (Hito 4). La agrupación por parroquias queda como alternativa.
 - **D5. Turnos.** Resuelto en el Hito 3: una ruta es una tripulación en un turno,
   con una ventana de 4 h; un camión hace hasta 2 rutas al día.
+- **D11. Reparto por zona** (Hito 6, diciembre de 2026). Lo pidió el ingeniero: la
+  basura se calcula primero por zona y después se reparte entre las esquinas.
+  *P<sub>z</sub>* = Σ<sub>p</sub> *P<sub>p</sub>* × *A*(p ∩ z) / *A*(p ∩ zonas), con
+  los polígonos oficiales; *B<sub>e</sub>* = *P<sub>z</sub>* × GPC / *Q<sub>z</sub>*
+  × días. Da la tabla común de `propuesta_zonas.md`. Reemplaza a D2 como reparto por
+  defecto; D2 queda como `--reparto parroquia`.
 
 ### Hito 1. Dejar solo el reparto equitativo — hecho
 

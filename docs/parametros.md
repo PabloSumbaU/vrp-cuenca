@@ -45,6 +45,7 @@ No son parámetros del modelo, pero lo acotan y sirven para contrastar resultado
 | Población urbana | 361,476 hab (596,101 × 0.6064) | INEC, Censo 2022 ([02_demanda.md](02_demanda.md)) | A |
 | *B* (basura generada por día) | 204.6 t/día | Población × GPC | A |
 | Días acumulados | 3 el primer día de la semana (L o M), 2 los demás | Frecuencias de [1] | A |
+| Reparto entre esquinas | Por zona (D11): habitantes de la zona por área de las parroquias, partes iguales entre las esquinas de la zona. Antes: por parroquia | Pedido del ingeniero; coincide con la tabla común de [propuesta_zonas.md](propuesta_zonas.md). Contraste con WorldPop en [02_demanda.md](02_demanda.md) | B |
 
 ### 2.2 Vehículo
 
@@ -81,6 +82,7 @@ No son parámetros del modelo, pero lo acotan y sirven para contrastar resultado
 | `FUEL_PRICE_PER_GALLON` | 3.063 USD | 3.063 USD | Decreto 531 ([05_costos.md](05_costos.md)). Revisar cada mes | A |
 | `KM_PER_GALLON` | 4.5 km/gal | **2.5 km/gal** | Entrevista [14]: 35–60 gal/día para 95–120 km/día [2][3] = 1.6–3.4 km/gal. En EE. UU. se midieron 3.1–3.9 km/gal [05_costos.md, fuente 2] | B |
 | `MAINTENANCE_USD_PER_KM` | 0.282 | 0.282 | ATRI 2026 ([05_costos.md](05_costos.md)) | C |
+| `CO_KG_PER_GALLON` (nuevo, solo se reporta) | No existía | **0.0196 kg CO/gal** | EMEP/EEA 2023, camiones pesados diésel: 6.10 g/kg de diésel (rango 2.79–13.80) × 3.21 kg/gal ([05_costos.md](05_costos.md)) | C |
 | `SALARY_DRIVER` | 801 USD/mes | **722.44 USD/mes** | Salario mínimo sectorial de chofer de camiones pesados, C1 [9], que sigue vigente en 2026 [10] | B |
 | `SALARY_COLLECTOR` | 665 USD/mes | **482 USD/mes** | Salario básico unificado 2026 (piso legal) ([05_costos.md](05_costos.md)) | B |
 | Cargas del empleador, décimo cuarto, días laborables | sin cambio | sin cambio | Código del Trabajo e IESS ([05_costos.md](05_costos.md)) | A |
@@ -117,6 +119,7 @@ La alternativa queda para el análisis de sensibilidad (Hito 6).
 | D8 | Tripulación y salarios | 1 + 4 (cambió con D10), con pisos legales | 1 + 5; salarios heredados |
 | D9 | Tiempos nuevos | Agregarlos: relleno 20 min por viaje y 15 % improductivo | Relleno 15 o 30 min; sin tiempo improductivo |
 | D10 | Entrevista al chofer [14] | Por confirmar: capacidad 12 t, tripulación 1 + 4, ruta = un turno de 8 h con una ventana, 2.5 km/gal | Los valores anteriores (10 t, 1 + 5, 12 h por camión, 3.5 km/gal) |
+| D11 | Reparto de la basura | Por zona: habitantes de la zona por área (polígonos oficiales), partes iguales entre sus esquinas. Lo pidió el ingeniero | Por parroquia (`--reparto parroquia`); WorldPop como contraste |
 
 ## 5. Cifras para contrastar los resultados
 

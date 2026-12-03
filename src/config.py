@@ -13,6 +13,11 @@ CONFIG = {
     'POLIGONO_ZONA_PATH': "data/limite_urbano_oficial.json",
     # Zonas de recolección de la EMAC (mapa público; docs/propuesta_zonas.md).
     'ZONAS_PATH': "data/zonas_emac.geojson",
+    # Reparto de la basura entre esquinas (docs/02_demanda.md, decisión D11):
+    # 'zona' = habitantes de cada zona por área de las parroquias (pedido del
+    # ingeniero; coincide con la tabla común de docs/propuesta_zonas.md);
+    # 'parroquia' = el reparto anterior, para comparar.
+    'REPARTO': 'zona',
 
     # --- Capacidad, jornada y flota (docs/parametros.md) ---
     # Una "ruta" (un camión de la evaluación) es una tripulación en un turno.
@@ -71,6 +76,12 @@ CONFIG = {
     # EPA, "Emission Factors for Greenhouse Gas Inventories" (2022), Tabla 2:
     # diésel, 10.21 kg CO2 por galón.
     'CO2_KG_PER_GALLON': 10.21,
+    # Monóxido de carbono (solo se reporta). EMEP/EEA, "Air pollutant emission
+    # inventory guidebook 2023" (act. 2024), 1.A.3.b, Tier 1, tabla 3-5: camiones
+    # pesados diésel, 6.10 g CO por kg de diésel (rango 2.79-13.80). Por galón:
+    # 10.21 kg CO2/gal / 3.180 kg CO2/kg diésel (tabla 3-12) = 3.21 kg de diésel/gal;
+    # 6.10 g/kg x 3.21 kg/gal = 19.6 g/gal.
+    'CO_KG_PER_GALLON': 0.0196,
     # Precio del carbono (USD por kg CO2) sumado a la aptitud. 0: las emisiones se
     # reportan pero no se ponderan aparte (son proporcionales al combustible).
     'CO2_PRICE_USD_PER_KG': 0.0,
