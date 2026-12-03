@@ -64,7 +64,7 @@ alternativas.
 | 3 | Parámetros con fuentes (`docs/parametros.md`) | Hecho |
 | 4 | Modelo de la operación real: zonas, días y turnos | Hecho |
 | 5 | Calidad del algoritmo: convergencia | Hecho |
-| 6 | Presentación de resultados (sensibilidad opcional) | En curso |
+| 6 | Presentación de resultados y reparto por zona (D11) | En curso: faltan las corridas en local |
 | 7 | Propuesta de parámetros y datos comunes | Pendiente |
 
 ### Hito 0. Decisiones iniciales — hecho
@@ -85,6 +85,12 @@ alternativas.
   el que se usa (Hito 4). La agrupación por parroquias queda como alternativa.
 - **D5. Turnos.** Resuelto en el Hito 3: una ruta es una tripulación en un turno,
   con una ventana de 4 h; un camión hace hasta 2 rutas al día.
+- **D11. Reparto por zona** (Hito 6, diciembre de 2026). Lo pidió el ingeniero: la
+  basura se calcula primero por zona y después se reparte entre las esquinas.
+  *P<sub>z</sub>* = Σ<sub>p</sub> *P<sub>p</sub>* × *A*(p ∩ z) / *A*(p ∩ zonas), con
+  los polígonos oficiales; *B<sub>e</sub>* = *P<sub>z</sub>* × GPC / *Q<sub>z</sub>*
+  × días. Da la tabla común de `propuesta_zonas.md`. Reemplaza a D2 como reparto por
+  defecto; D2 queda como `--reparto parroquia`.
 
 ### Hito 1. Dejar solo el reparto equitativo — hecho
 
@@ -269,8 +275,31 @@ Los parámetros compartidos con los demás grupos **no se cambian**.
 - [x] **Portada de la semana** (`src/pagina_semana.py`, generada por `semana.py`):
   mapa de las 8 zonas, cifras por día y por zona, contraste con datos de la EMAC,
   modelo en breve y enlaces a las 16 páginas de rutas.
-- [ ] Regenerar en local la portada y las páginas de rutas de `resultados/final`
-  (`semana.py --solo-resumen --reportes --semillas 1 2 3 --carpeta resultados/final`).
+- [x] **Reparto por zona (D11)** (PR `hito-6-reparto-zona-cifras`):
+  - `src/demanda.py`: `poblacion_por_zona` y `calcular_demanda(reparto='zona')`;
+    `main.py` y `semana.py --reparto` (por defecto `zona`, en `CONFIG['REPARTO']`);
+  - el JSON de cada corrida guarda el reparto; uno sin reparto se reconstruye por
+    parroquia, así que `resultados/final` sigue sirviendo para comparar;
+  - se revisó el método de otro grupo (área con envolventes convexas de los nodos,
+    zona 7 con +55 %): mismo esquema, pero las envolventes se solapan; aquí se usan
+    los polígonos oficiales (zona 7: +32 %);
+  - contraste con WorldPop 2022 (`diagnostico_poblacion.py`, tabla en
+    [02_demanda.md](02_demanda.md)): el área sobrestima la zona 7 (+18 %) y subestima
+    la 1 (−9 %); queda documentado como límite.
+- [x] **Habitantes por zona** en el resumen y la portada (toneladas ÷ (GPC × días));
+  pestaña Basura con *P<sub>p,z</sub>*, *P<sub>z</sub>*, *B<sub>z</sub>* y
+  *Q<sub>z</sub>*.
+- [x] **Horas, diésel, CO2 y CO** por zona, día y semana:
+  - `simulacion.resumen_horas` (horas en ruta, de recolección y en el relleno) se
+    guarda en el JSON;
+  - parámetro nuevo `CO_KG_PER_GALLON` = 0.0196 kg/gal (EMEP/EEA 2023, confianza C;
+    solo se reporta);
+  - cifras nuevas en la pestaña Resultados, con su cálculo.
+- [x] Pruebas: 157 verificaciones (`test_zonas.py` 39, `test_costos.py` 12).
+- [ ] **Corridas finales con el reparto por zona**, en una carpeta nueva:
+  `semana.py --population 20 --generations 5000 --sin-mejora 1000 --semillas 1 2 3
+  --carpeta resultados/zona` (~2.5 h), y después `semana.py --solo-resumen --reportes
+  --semillas 1 2 3 --carpeta resultados/zona`.
 
 **Sensibilidad (opcional).** Sirve para mostrar qué tanto cambiarían las conclusiones
 si un dato estuviera mal; no cambia los parámetros. Opciones:
@@ -418,3 +447,10 @@ Estudios de velocidad que hay que revisar en el Hito 3:
   o fuente) y Resultados (cada cifra de la semana abre cómo se calculó: costo =
   c<sub>km</sub> × km + c<sub>ruta</sub> × rutas, Σ zonas de primer día + 2 × otro día,
   camiones = máx(mañana, tarde + noche) por día y la cadena población → toneladas).
+- **Hito 6, reparto por zona y cifras nuevas** (PR `hito-6-reparto-zona-cifras`):
+  - D11: la basura sale de los habitantes de cada zona, por área de las parroquias.
+    Toneladas por día frente al reparto anterior: de −14 % (zona 1) a +32 % (zona 7).
+  - Se buscó población oficial por zona: no la hay (la EMAC no la publica; el INEC
+    no publica 2022 por sector). WorldPop sirve de contraste, no de dato.
+  - Resumen y portada con habitantes, horas, diésel, CO2 y CO.
+  - Cambia la demanda: hay que repetir las 48 corridas en `resultados/zona`.

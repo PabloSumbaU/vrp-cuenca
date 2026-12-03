@@ -29,18 +29,18 @@ la población urbana es la misma que en el grafo común, porque usa el mismo lí
 
 | Script | Verificaciones | Qué cubre |
 |---|---|---|
-| `test_demanda.py` | 25 | Clasificación de nodos y calles; esquina que atiende a cada punto; casos de borde; *B* = *P<sub>u</sub>* × GPC; *B<sub>p</sub>* por parroquia; partes iguales entre esquinas; días acumulados; igualdad con el reparto equitativo anterior escalado a la GPC nueva; fusión de esquinas |
+| `test_demanda.py` | 24 | Clasificación de nodos y calles; esquina que atiende a cada punto; casos de borde; *B* = *P<sub>u</sub>* × GPC; *B<sub>p</sub>* por parroquia; partes iguales entre esquinas; días acumulados; igualdad con el reparto equitativo anterior escalado a la GPC nueva; fusión de esquinas |
 | `test_compactacion.py` | 12 | Fusión de esquinas con búsqueda acotada igual a Dijkstra completo por par; variante de un sentido; entrega dividida; nodos virtuales; aristas paralelas; matriz de scipy igual a networkx; cobertura |
-| `test_costos.py` | 11 | Parámetros de costo calculados a mano; aptitud igual a la fórmula exacta; km del recorrido completo; exceso de flota; precio del carbono; desglose |
+| `test_costos.py` | 12 | Parámetros de costo calculados a mano; aptitud igual a la fórmula exacta; km del recorrido completo; exceso de flota; precio del carbono; desglose; diésel, CO2 y CO |
 | `test_reparacion.py` | 14 | La reparación devuelve una permutación, baja los eventos de deadheading y el costo, y reordena todo el cromosoma (un reloj por camión); élite y padres proporcionales; ninguna constante de negocio escrita en el código; la reparación compilada, el vecino más cercano, el cruce y las mutaciones con numpy dan lo mismo que sus versiones en Python |
 | `test_split.py` | 11 | Factibilidad (jornada efectiva, ventana de recolección, capacidad), km y horas según `simulacion.simular_camion`; km y costo exactos; nunca peor que llenar el camión mientras quepa; óptimo frente a la fuerza bruta en instancias pequeñas |
 | `test_cw_numba.py` | 7 | Clarke & Wright compilado da el mismo cromosoma que la versión en Python; reproducibilidad con la semilla |
 | `test_simulacion.py` | 15 | Reglas de velocidad; tiempo de servicio; tiempo en el relleno; `simular_camion` igual a un simulador independiente (km, horas, horas de recolección, carga por viaje), también con otros parámetros; `metrics.py` y el JSON de `--export` salen de la simulación |
-| `test_zonas.py` | 21 | Archivo de zonas; zona de cada nodo (polígono o la más cercana); reparto de esquinas entre zonas sin perder basura; días acumulados 3 y 2; `main.py --zona` (solo clientes de la zona, la fusión no cruza zonas, reconstrucción en `reporte_rutas`); camiones por día y costo semanal; con varias semillas, la de menor costo; mínimo de rutas por capacidad; portada de la semana |
+| `test_zonas.py` | 39 | Archivo de zonas; zona de cada nodo (polígono o la más cercana); reparto de esquinas entre zonas sin perder basura; días acumulados 3 y 2; `main.py --zona` (solo clientes de la zona, la fusión no cruza zonas, reconstrucción en `reporte_rutas`); camiones por día y costo semanal; con varias semillas, la de menor costo; mínimo de rutas por capacidad; portada de la semana. Reparto por zona: habitantes por área iguales a la tabla común, partes iguales por esquina, mismo total, `--reparto`, reconstrucción de corridas viejas (por parroquia) y nuevas; horas, diésel, CO2, CO y habitantes en el resumen y la portada |
 | `test_convergencia.py` | 5 | Costo en cada corte de generaciones según el historial; última generación con mejora; promedio y rango entre semillas; tabla |
 | `test_reporte_rutas.py` | 18 | Cifras por camión de la página iguales a `metrics.py` (km por sección, horas, carga); codificación de la geometría; pestañas de la página; reconstrucción desde el JSON |
 
-En total son 139 verificaciones; cada script tarda segundos o pocos minutos.
+En total son 157 verificaciones; cada script tarda segundos o pocos minutos.
 
 `test_demanda.py`, prueba 4, compara con `src/demanda.py` del commit `05d9cba`
 leyéndolo con `git show`. En un clon superficial que no tenga ese commit, la prueba

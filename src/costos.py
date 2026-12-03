@@ -50,12 +50,13 @@ def costo_tripulacion_jornada():
 
 
 def desglose(km, camiones, eventos=0):
-    """Componentes del costo de una solución (USD, galones y kg de CO2).
+    """Componentes del costo de una solución (USD, galones, kg de CO2 y de CO).
 
     `eventos` (deadheading) solo se informa: no tiene costo propio."""
     galones = km / CONFIG['KM_PER_GALLON']
     co2 = km * emisiones_kg_km()
     d = {
+        'co_kg': galones * CONFIG['CO_KG_PER_GALLON'],
         'km': km,
         'camiones': camiones,
         'eventos_deadheading': eventos,
@@ -89,6 +90,7 @@ def imprimir_desglose(d, titulo="COSTO DE LA OPERACIÓN"):
     print(f"  Distancia:                 {d['km']:>12,.2f} km")
     print(f"  Diésel:                    {d['galones']:>12,.2f} gal")
     print(f"  Emisiones:                 {d['co2_kg'] / 1000:>12,.3f} t CO2")
+    print(f"                             {d['co_kg']:>12,.2f} kg CO")
     print(f"  Eventos de deadheading:    {d['eventos_deadheading']:>12,d}")
     print(f"  {'-' * 50}")
     print(f"  Combustible:               {d['combustible_usd']:>12,.2f} USD")

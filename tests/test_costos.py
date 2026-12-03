@@ -115,6 +115,12 @@ check("desglose: el total es la suma de sus partes y coincide con la aptitud sin
       and abs(d['costo_usd'] - (d['combustible_usd'] + d['mantenimiento_usd']
                                 + d['tripulacion_usd'])) < 1e-6)
 
+check("desglose: diésel = km / rendimiento; CO2 y CO = galones × su factor",
+      abs(d['galones'] - info['km'] / CONFIG['KM_PER_GALLON']) < 1e-9
+      and abs(d['co2_kg'] - d['galones'] * CONFIG['CO2_KG_PER_GALLON']) < 1e-9
+      and abs(d['co_kg'] - d['galones'] * CONFIG['CO_KG_PER_GALLON']) < 1e-9
+      and abs(CONFIG['CO_KG_PER_GALLON'] - 6.10e-3 * CONFIG['CO2_KG_PER_GALLON'] / 3.180) < 1e-4,
+      f"{d['galones']:.1f} gal, {d['co2_kg']:.1f} kg CO2, {d['co_kg']:.3f} kg CO")
 costos.imprimir_desglose(d, titulo="Ejemplo: Clarke & Wright reparado (grafo sintético)")
 
 print(f"\n{'TODO OK' if all(OK) else 'HAY FALLAS'}: {sum(OK)}/{len(OK)} pruebas")
