@@ -64,8 +64,8 @@ alternativas.
 | 3 | Parámetros con fuentes (`docs/parametros.md`) | Hecho |
 | 4 | Modelo de la operación real: zonas, días y turnos | Hecho |
 | 5 | Calidad del algoritmo: convergencia | Hecho |
-| 6 | Presentación de resultados y reparto por zona (D11) | En curso: faltan las corridas en local |
-| 7 | Propuesta de parámetros y datos comunes | Pendiente |
+| 6 | Presentación de resultados | Hecho (23 de noviembre de 2026) |
+| 7 | Observaciones de la presentación | En curso: reparto por zona y cifras hechos; falta Clarke & Wright |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -85,7 +85,7 @@ alternativas.
   el que se usa (Hito 4). La agrupación por parroquias queda como alternativa.
 - **D5. Turnos.** Resuelto en el Hito 3: una ruta es una tripulación en un turno,
   con una ventana de 4 h; un camión hace hasta 2 rutas al día.
-- **D11. Reparto por zona** (Hito 6, diciembre de 2026). Lo pidió el ingeniero: la
+- **D11. Reparto por zona** (Hito 7, diciembre de 2026). Lo pidió el ingeniero: la
   basura se calcula primero por zona y después se reparte entre las esquinas.
   *P<sub>z</sub>* = Σ<sub>p</sub> *P<sub>p</sub>* × *A*(p ∩ z) / *A*(p ∩ zonas), con
   los polígonos oficiales; *B<sub>e</sub>* = *P<sub>z</sub>* × GPC / *Q<sub>z</sub>*
@@ -264,9 +264,8 @@ varía entre semillas.
 
 Los parámetros compartidos con los demás grupos **no se cambian**.
 
-- [x] **Toneladas por zona:** se mantiene el reparto por esquinas (lo que pidió el
-  profesor). La tabla por área de `propuesta_zonas.md` es solo una referencia; allí
-  se agregó una nota sobre la diferencia.
+- [x] **Toneladas por zona:** para la presentación se mantuvo el reparto por
+  esquinas. Después el ingeniero pidió el reparto por zona (D11, Hito 7).
 - [x] **Alternativas de zona:** descartadas. Se trabaja solo la zona urbana, con el
   mapa oficial de la EMAC.
 - [x] **Página de rutas** actualizada para las corridas por zona: título con zona,
@@ -296,7 +295,7 @@ si un dato estuviera mal; no cambia los parámetros. Opciones:
   - rendimiento: 2.0 a 3.5 km/gal;
   - velocidad hacia el relleno y de regreso: 20.4 a 30 km/h.
 
-### Hito 7. Observaciones de la presentación — por hacer
+### Hito 7. Observaciones de la presentación — en curso
 
 Observaciones del profesor y datos que se pidieron en la presentación. Los parámetros
 compartidos con los demás grupos **no se cambian**.
@@ -311,31 +310,33 @@ definir con el profesor qué espera; opciones:
 - reportar en la portada el costo de Clarke & Wright solo frente al genético, para
   mostrar cuánto mejora la búsqueda.
 
-**2. Reparto por zonas (población por zona).** Calcular por zona los habitantes, la
-basura y la basura por nodo, con la misma asignación de zonas que las corridas:
-- *P*<sub>e</sub> = *P*<sub>p</sub> ÷ *Q*<sub>p</sub> (habitantes por esquina) y
-  *B*<sub>e</sub> = *P*<sub>e</sub> × GPC;
-- *P*<sub>z</sub> = Σ *P*<sub>e</sub> y *B*<sub>z</sub> = *P*<sub>z</sub> × GPC = Σ *B*<sub>e</sub>
-  de las esquinas de la zona; primer día × 3, otros × 2;
-- mostrar tabla por zona (nodos, habitantes, t/día, kg por nodo), el detalle por
-  parroquia y un mapa de nodos coloreados por zona.
-Con los datos actuales da lo mismo que por parroquia (el total sigue en 361,476 hab y
-204.6 t/día). Una versión más precisa usaría el censo 2022 por sector o manzana (INEC)
-o una malla de población (WorldPop o GHSL). Durante la presentación se hizo un script
-de prueba (`reparto_zonas.py`, fuera del repositorio) que sirve de punto de partida.
+**2. Reparto por zonas — hecho** (PR #23, decisión D11).
+- La basura se calcula primero por zona: *P<sub>z</sub>* = Σ<sub>p</sub>
+  *P<sub>p</sub>* × *A*(p ∩ z) / *A*(p ∩ zonas), con los polígonos oficiales, y
+  *B<sub>e</sub>* = *P<sub>z</sub>* × GPC / *Q<sub>z</sub>* × días. Da la tabla común
+  de `propuesta_zonas.md`. El reparto por parroquia queda como `--reparto parroquia`.
+- El script de la presentación (`reparto_zonas.py`) no cambiaba el reparto: sumaba
+  *P<sub>e</sub>* = *P<sub>p</sub>* ÷ *Q<sub>p</sub>* por zona. Se usó como base de la
+  pestaña Basura.
+- Se revisó el método de otro grupo (área con envolventes convexas de los nodos; zona
+  7 con +55 %): es el mismo esquema, pero las envolventes se solapan. Con los
+  polígonos oficiales, la zona 7 sube +32 %.
+- No hay población oficial por zona ni censo 2022 por sector publicado. WorldPop 2022
+  (`diagnostico_poblacion.py`, tabla en [02_demanda.md](02_demanda.md)) sirve de
+  contraste: el área sobrestima la zona 7 (+18 %) y subestima la 1 (−9 %).
+- [x] Corridas finales con el reparto por zona en `resultados/zona` (registro de
+  avance).
 
-**3. Cifras que se pidieron y hay que calcular siempre** (en el resumen de
-`semana.py` y en la pestaña Resultados, con su cálculo, sin comandos sueltos):
-
-| Cifra | Cálculo | Nota |
-|---|---|---|
-| Horas de recorrido por semana | Σ zonas (horas del primer día + 2 × otro día); horas de una ruta = traslados + recolección + descargas (20 min c/u) + regreso | Hoy las horas por ruta solo están en las páginas de rutas; hay que guardarlas en el JSON de cada corrida (`main.py`). Tope: 137 rutas × 6.8 h = 932 h |
-| Galones de diésel | km ÷ 2.5 km/gal | Semana final: 8,756 km → unos 3,502 gal |
-| Costo del diésel | galones × 3.063 USD/gal | Unos 10,727 USD por semana (parte del costo por km) |
-| CO₂ (dióxido de carbono) | galones × 10.21 kg/gal (EPA; `CO2_KG_PER_GALLON`) = 4.08 kg/km | Unas 35.8 t por semana |
-| CO (monóxido de carbono) | km × 7.4 g/km | Factor medido por el JRC de la Comisión Europea en un recolector diésel Euro V en Milán; es una estimación, depende de la norma de los motores de la EMAC. Unos 65 kg por semana |
-
-Las tres últimas también por día y por zona.
+**3. Cifras — hecho** (PR #23). Habitantes, horas en ruta y de recolección, diésel,
+CO₂ y CO por zona, día y semana, en el resumen de `semana.py` y en la pestaña
+Resultados, con su cálculo. Las horas se guardan en el JSON de cada corrida
+(`simulacion.resumen_horas`).
+- CO: `CO_KG_PER_GALLON` = 19.6 g/gal (EMEP/EEA 2023, camiones pesados diésel, 6.10
+  g/kg de diésel; confianza C). Equivale a 7.8 g/km con 2.5 km/gal, cerca de los
+  7.4 g/km del JRC que se usaron en la presentación.
+- La columna "Mín. por capacidad" (techo de t ÷ 12) es una referencia, no un mínimo:
+  una ruta puede hacer más de un viaje al relleno (zona 2, primer día: 7 rutas para
+  84.5 t). Se renombró a "Rutas de un viaje".
 
 ### Después de esta etapa
 
@@ -470,3 +471,25 @@ Estudios de velocidad que hay que revisar en el Hito 3:
   comandos; quedan como tarea en el Hito 7) y el reparto por zonas con habitantes.
   Observaciones del profesor: mejorar con Clarke & Wright y hacer el reparto por
   zonas (Hito 7).
+- **Hito 7, corridas con el reparto por zona** (`resultados/zona`, población 20,
+  hasta 5000 generaciones, `--sin-mejora 1000`, mejor de las semillas 1, 2 y 3):
+
+  | Indicador | Por parroquia (`resultados/final`) | Por zona (D11) |
+  |---|---|---|
+  | Rutas en la semana | 137 | 138 |
+  | Rutas por día | 20–28 | 19–29 |
+  | Camiones por día | 15–20 | 15–21 (≤ 28) |
+  | km en la semana | 8,755.9 | 8,836.1 (+0.9 %) |
+  | Costo de la semana | 36,754 USD | 37,047 USD (+0.8 %); 25.9 USD/t |
+  | Horas en ruta | — | 744.9 h (5.4 h por ruta); 402.1 h de recolección |
+  | Diésel | — | 3,534 gal (10,826 USD) |
+  | Emisiones | — | 36.09 t CO₂; 69.3 kg CO |
+
+  - El total casi no cambia: la basura se mueve entre zonas (sube la 7, baja la 1),
+    pero la ciudad es la misma.
+  - Por encima de las rutas de un viaje quedan los días `otro` de las zonas 3 (7 de
+    6), 5 (6 de 5) y 8 (5 de 3). Allí limitan las 4 h de recolección: la zona 8 usa
+    las mismas 5 rutas y casi los mismos km los dos días, y su día `otro` sale 2 USD
+    más caro que el primero, con menos basura. El algoritmo no encontró la solución
+    del primer día, que también sirve para el otro. Es el punto de partida del
+    trabajo con Clarke & Wright.

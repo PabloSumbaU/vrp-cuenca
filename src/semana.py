@@ -18,8 +18,8 @@ sus rutas, km, toneladas y costo. Aquí se combinan:
     Debe ser <= MAX_TRUCKS.
   - Costo de la semana: por zona, día 'primero' + 2 x día 'otro'.
   - Con varias semillas, para cada zona y día se toma la corrida de menor costo.
-  - Mínimo de rutas por capacidad: techo(toneladas / MAX_CAPACITY). Sirve para ver
-    qué tan cerca está la solución de lo mínimo posible.
+  - Rutas de un viaje: techo(toneladas / MAX_CAPACITY). Es una referencia, no un
+    mínimo: una ruta puede hacer más de un viaje al relleno.
   - Habitantes de la zona: toneladas / (GPC x días acumulados). Con los dos
     repartos (src/demanda.py) cada esquina recoge habitantes x GPC x días.
   - Diésel, CO2 y CO salen del desglose de cada corrida (src/costos.py); las horas,
@@ -140,7 +140,7 @@ def tabla_md(R):
     L += [f"Reparto de la basura: {', '.join(rep) or '—'}"
           + (" (**mezclado**: las corridas no son comparables)" if len(rep) > 1 else ""), ""]
     L += ["## Por zona y tipo de día", "",
-          "| Zona | Días | Horario | Día | Habitantes | Rutas | Mín. por capacidad | km | t | Horas | "
+          "| Zona | Días | Horario | Día | Habitantes | Rutas | Rutas de un viaje | km | t | Horas | "
           "Horas de recolección | Diésel (gal) | CO2 (kg) | CO (kg) | Costo (USD) | Semilla |",
           "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for f in R['filas']:
