@@ -16,6 +16,7 @@ src/semana.py y main.py --zona). Detalle: docs/propuesta_zonas.md.
      docs/propuesta_zonas.md, partes iguales por esquina dentro de la zona,
      main.py --reparto, reconstrucción de corridas viejas y nuevas, y las cifras
      nuevas del resumen (habitantes, horas, diésel, CO2, CO).
+  7. Arranque en caliente del día 'otro' con la solución del primer día.
 
     python -X utf8 tests\\test_zonas.py
 """
@@ -121,7 +122,7 @@ check("día 'otro' = 2/3 del día 'primero'",
 check("nombre del resultado", main.nombre_corrida(a) == "zona3_primero_seed1")
 
 from src.vrp_problem import VRPSystem  # noqa: E402
-from src.operators_genetic import evaluate_chromosome  # noqa: E402
+from src.operators_genetic import evaluate_chromosome, repair_chromosome  # noqa: E402
 from src.reporte_rutas import reconstruir, nombre_html  # noqa: E402
 vrp = VRPSystem(Gz, cl, dz, s['garaje'], s['relleno'])
 _, rutas = evaluate_chromosome(list(cl), vrp)
@@ -275,6 +276,35 @@ check("portada con reparto por zona: P_z, cifras de horas, diésel y emisiones",
       "<i>P</i><sub>p,z</sub>" in txt6 and "Habitantes y basura de cada zona" in txt6
       and 'data-c="horas"' in txt6 and 'data-c="diesel"' in txt6 and 'data-c="emisiones"' in txt6
       and abs(sum(v['poblacion'] for v in dcz['por_zona'].values()) - sum(pob_p.values())) < 1)
+
+# ---------------------------------------------------------------------------
+print("\n7. Arranque en caliente del día 'otro'")
+import semana as semana_cli  # noqa: E402
+tmp7 = tempfile.mkdtemp()
+ap_ = argparse.Namespace(zona=7, dia='primero', dias_acumulados=None, fusion_m=80.0, seed=1, reparto='zona',
+                         population=8, generations=1, reparar='si')
+main.completar_args(ap_)
+Gp, clp, dp, _, _ = main.preparar_instancia(ap_)
+vrp_p = VRPSystem(Gp, clp, dp, s['garaje'], s['relleno'])
+fit_p, rutas_p = evaluate_chromosome(repair_chromosome(list(clp), vrp_p), vrp_p)
+main.guardar_checkpoint(semana.ruta_resultado(tmp7, 7, 'primero', 1), 0, fit_p, rutas_p, ap_)
+ao_ = argparse.Namespace(zona=7, dia='otro', dias_acumulados=None, fusion_m=80.0, seed=1, reparto='zona')
+main.completar_args(ao_)
+Go, clo, do_, _, _ = main.preparar_instancia(ao_)
+vrp_o = VRPSystem(Go, clo, do_, s['garaje'], s['relleno'])
+ind, n_plan, n_falt = main.individuo_inicial(semana.ruta_resultado(tmp7, 7, 'primero', 1), vrp_o.customers)
+check("el individuo inicial tiene todas las paradas del día 'otro', una vez",
+      sorted(map(str, ind)) == sorted(map(str, vrp_o.customers)) and n_falt == 0, f"{n_plan:,} paradas")
+fit_o, _ = evaluate_chromosome(repair_chromosome(ind, vrp_o), vrp_o)
+check("con esa solución el día 'otro' no cuesta más que el primero",
+      fit_o <= fit_p + 1e-6, f"{fit_o:,.2f} ≤ {fit_p:,.2f} USD")
+ind2, n2, f2 = main.individuo_inicial(semana.ruta_resultado(tmp7, 7, 'primero', 1), vrp_o.customers[:-3])
+check("las paradas que no son de la instancia se saltan",
+      len(ind2) == len(vrp_o.customers) - 3 and f2 == 0)
+main.guardar_checkpoint(semana.ruta_resultado(tmp7, 7, 'primero', 2), 0, fit_p - 1, rutas_p, ap_)
+check("semana.py arranca desde la semilla de menor costo del primer día",
+      semana_cli.mejor_primero(tmp7, 7, [1, 2, 3]) == semana.ruta_resultado(tmp7, 7, 'primero', 2)
+      and semana_cli.mejor_primero(tmp7, 5, [1, 2]) is None)
 
 print(f"\n{'TODO OK' if all(OK) else 'HAY FALLAS'}: {sum(OK)}/{len(OK)} pruebas")
 sys.exit(0 if all(OK) else 1)

@@ -35,6 +35,7 @@ generaciones y al final. Contiene:
 | `desglose` | `costos.desglose()` de la mejor solución |
 | `semilla`, `poblacion`, `generaciones`, `reparar`, `fusion_m`, `dias_acumulados`, `zona`, `dia`, `reparto` | Los argumentos de la corrida, para poder reconstruir la instancia. Un JSON sin `reparto` es anterior a D11 y se reconstruye por parroquia |
 | `toneladas` | Basura de la instancia |
+| `inicial` | Archivo del arranque en caliente (`--inicial`), o `null` |
 | `horas` | `simulacion.resumen_horas()`: horas en ruta, de recolección y en el relleno (sumadas), la ruta más larga y `[horas, horas de recolección]` de cada ruta |
 | `historial` | `[generación, mejor aptitud, camiones, km]` por generación |
 | `minutos` | Tiempo transcurrido |

@@ -97,6 +97,7 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 | `--fusion-m` | 80 | Distancia máxima (m) para unir dos esquinas de la misma calle en una parada. Con 0, cada esquina es un cliente |
 | `--zona` | ninguna | Zona de la EMAC (1 a 8). Solo entran las esquinas de esa zona; el camión puede usar todas las calles. Sin `--zona`, la ciudad entera |
 | `--dia` | `primero` | Con `--zona`: `primero` de la semana (lunes o martes, 3 días acumulados) u `otro` (2 días) |
+| `--inicial` | ninguno | JSON de una corrida anterior de la misma zona: su recorrido entra en la población inicial (arranque en caliente; `semana.py` lo usa en el día `otro`) |
 | `--reparto` | `zona` | Reparto de la basura: `zona` (habitantes de la zona por área, decisión D11) o `parroquia` (el anterior) ([docs/02_demanda.md](docs/02_demanda.md)) |
 | `--dias-acumulados` | 3 o 2 con `--zona`; 1 sin ella | Días de basura que recoge cada visita ([docs/02_demanda.md](docs/02_demanda.md), sección 4) |
 | `--reparar` | `si` | `no` apaga la reparación ("recoger al pasar"). Úsalo solo para experimentos |

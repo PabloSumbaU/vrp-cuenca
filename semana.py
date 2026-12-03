@@ -18,6 +18,11 @@ resultados/semana_seedN.md y .json, y la portada para presentar en
 resultados/semana_seedN.html (con --reportes, también se regeneran las páginas de
 rutas de cada zona y día). Con --semillas, cada zona y día se corre con
 cada semilla y el resumen toma la de menor costo (semana_seeds1-2-3.md).
+
+Arranque en caliente: el día 'otro' de cada zona recibe con --inicial la mejor
+solución del primer día de esa zona que haya en la carpeta (--sin-arranque lo
+apaga). Para repetir solo los días 'otro':
+    python -X utf8 semana.py --dias otro --rehacer --semillas 1 2 3 --carpeta resultados/zona_cw ...
 """
 
 import argparse
@@ -30,6 +35,24 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from src.semana import resumir, guardar, ruta_resultado, tabla_md
 from src.pagina_semana import generar as generar_pagina, nombre_reporte
+
+
+def mejor_primero(carpeta, zona, semillas):
+    """JSON de menor costo del primer día de la zona, entre las semillas; None si no hay.
+
+    Arranque en caliente del día 'otro' (docs/04_algoritmo.md): las paradas son las
+    mismas y hay menos basura, así que esas rutas también sirven el otro día.
+    """
+    import json
+    mejor = None
+    for s in semillas:
+        ruta = ruta_resultado(carpeta, zona, 'primero', s)
+        if os.path.exists(ruta):
+            with open(ruta, encoding="utf-8") as f:
+                fit = json.load(f).get('fitness', float('inf'))
+            if mejor is None or fit < mejor[0]:
+                mejor = (fit, ruta)
+    return mejor[1] if mejor else None
 
 
 def main():
@@ -50,6 +73,8 @@ def main():
                     help="Pasa a main.py el reparto de la basura (por defecto, el de src/config.py)")
     ap.add_argument("--zonas", type=int, nargs="+", default=list(range(1, 9)))
     ap.add_argument("--dias", nargs="+", choices=["primero", "otro"], default=["primero", "otro"])
+    ap.add_argument("--sin-arranque", action="store_true",
+                    help="No arrancar el día 'otro' desde la mejor solución del primer día")
     ap.add_argument("--rehacer", action="store_true", help="Repetir las corridas que ya existen")
     ap.add_argument("--sin-reporte", action="store_true", help="No generar el HTML de cada corrida")
     ap.add_argument("--solo-resumen", action="store_true", help="No correr nada: solo resumir")
@@ -83,6 +108,13 @@ def main():
                 cmd += ["--generations", str(a.generations)]
             if a.sin_reporte:
                 cmd.append("--sin-reporte")
+            if d == 'otro' and not a.sin_arranque:
+                ini = mejor_primero(a.carpeta, z, semillas)
+                if ini:
+                    cmd += ["--inicial", ini]
+                else:
+                    print(f"[semana] zona {z}: no hay corridas del primer día en {a.carpeta}; "
+                          f"el día 'otro' arranca sin solución previa")
             print(f"\n[semana] zona {z}, día {d}, semilla {sem}: {' '.join(cmd[3:])}")
             r = subprocess.run(cmd)
             if r.returncode != 0:

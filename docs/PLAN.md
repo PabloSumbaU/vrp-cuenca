@@ -65,7 +65,7 @@ alternativas.
 | 4 | Modelo de la operación real: zonas, días y turnos | Hecho |
 | 5 | Calidad del algoritmo: convergencia | Hecho |
 | 6 | Presentación de resultados | Hecho (23 de noviembre de 2026) |
-| 7 | Observaciones de la presentación | En curso: reparto por zona y cifras hechos; falta Clarke & Wright |
+| 7 | Observaciones de la presentación | En curso: falta repetir los días `otro` con el arranque en caliente |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -300,15 +300,21 @@ si un dato estuviera mal; no cambia los parámetros. Opciones:
 Observaciones del profesor y datos que se pidieron en la presentación. Los parámetros
 compartidos con los demás grupos **no se cambian**.
 
-**1. Mejorar el algoritmo con Clarke & Wright.** Hoy Clarke & Wright solo aporta
-`CW_INDIVIDUALS` = 5 individuos a la población inicial (`src/config.py`). Hay que
-definir con el profesor qué espera; opciones:
-- más peso de Clarke & Wright en la población inicial (más individuos, variantes con
-  otras métricas de ahorro o con perturbación);
-- usar Clarke & Wright como solución de partida de cada zona y día, y que el genético
-  la mejore; comparar contra la versión actual con las mismas semillas;
-- reportar en la portada el costo de Clarke & Wright solo frente al genético, para
-  mostrar cuánto mejora la búsqueda.
+**1. Mejorar el algoritmo con Clarke & Wright — revisado** (PR
+`hito-7-clarke-wright`; detalle en [04_algoritmo.md](04_algoritmo.md), sección 4).
+- C&W ya está implementado: 5 de los 20 individuos iniciales (1 determinista y 4
+  con azar), en la versión numba validada. Es el uso habitual con split (Prins).
+- No hay margen para más: 13 de 16 instancias usan las rutas de un viaje y las 3
+  restantes (días `otro` de las zonas 3, 5 y 8) limitan por las 4 h. El piso por
+  tiempo, techo(horas de recolección ÷ 4), deja como mucho una ruta de más en la
+  zona 3 (< 1 % de la semana). Un C&W con tiempo no ayuda porque el split ya
+  controla el tiempo, y unir rutas no cabe en la ventana de 4 h.
+- No se compara "C&W solo" con el genético: otro grupo trabaja con C&W puro.
+- [x] **Arranque en caliente del día `otro`** con la mejor solución del primer día
+  de la zona (`main.py --inicial`, `semana.py` lo hace solo). El día `otro` ya no
+  puede salir más caro que el primero (la zona 8 salía 2 USD más cara).
+- [ ] Repetir los días `otro` de las 8 zonas (24 corridas) en `resultados/zona_cw`,
+  con las 48 corridas de `resultados/zona` copiadas.
 
 **2. Reparto por zonas — hecho** (PR #23, decisión D11).
 - La basura se calcula primero por zona: *P<sub>z</sub>* = Σ<sub>p</sub>
