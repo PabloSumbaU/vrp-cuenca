@@ -97,6 +97,7 @@ Con 4,255 clientes, las distancias ocupan unos 4,257 × 10,652 valores de 8 byte
 | 5 | **Clarke & Wright** (`clarke_wright_numba.generate_cw_chromosome_numba`). Uno es determinista y 4 ignoran al azar el 15 % de los ahorros | `CW_INDIVIDUALS`, `CW_RANDOMNESS` |
 | 40 % de la población | **Vecino más cercano** (`create_nearest_neighbor_individual`): desde el garaje, ir a un cliente elegido al azar entre el 20 % más cercano de los no visitados | `NN_FRACTION`, `NN_RANDOMNESS` |
 | El resto | **Aleatorios** (`create_individual`) | — |
+| 1 (opcional) | **Arranque en caliente** (`main.individuo_inicial`, `--inicial`): las paradas de una solución guardada, en su orden; reemplaza al último individuo | `semana.py` lo usa en el día `otro` (abajo) |
 
 ### Clarke & Wright
 
@@ -119,6 +120,39 @@ Con 4,255 clientes, las distancias ocupan unos 4,257 × 10,652 valores de 8 byte
 - **Memoria:** el pico es de ~0.7–1 GB (estimado).
 - **Acoplamiento:** `_distance_arrays()` lee atributos internos de `VRPSystem`
   (`_dist_matrix`, `_interest_pos`, `_node_to_idx`).
+
+**Por qué solo en la población inicial (Hito 7).** El profesor pidió mejorar el
+algoritmo con Clarke & Wright. Se revisó dónde más podría ayudar:
+- En un genético con split, C&W solo aporta el **orden** de las paradas: el split
+  vuelve a cortar el recorrido en rutas respetando la capacidad y las 4 h. Por eso
+  un C&W que controle el tiempo, o que calcule los ahorros contra el relleno,
+  cambiaría poco: ese control ya lo hace el split.
+- **Unir rutas al estilo C&W** como búsqueda local tampoco sirve donde quedan rutas
+  de más: son zonas que limitan por tiempo, y dos rutas de ~3.5 h de recolección no
+  caben en una ventana de 4 h.
+- **Cuánto margen hay.** Con las corridas por zona (D11), 13 de 16 instancias usan
+  las rutas de un viaje (techo de t ÷ 12). Las otras 3 son días `otro` que limitan
+  por tiempo, con un piso aproximado de techo(horas de recolección ÷ 4): zona 5,
+  6 rutas (20.6 h → 6); zona 8, 5 (16.5 h → 5); zona 3, 7 (23.4 h → 6). Como mucho
+  sobra una ruta en la zona 3, unos 350 USD por semana (< 1 %).
+- Conclusión: C&W se queda como semilla de la población inicial, que es el uso
+  habitual en este esquema (Prins, 2004). No se reporta "C&W solo" frente al
+  genético: otro grupo trabaja con C&W puro, y esa comparación le corresponde.
+
+### Arranque en caliente del día `otro`
+
+Las paradas de una zona son las mismas todos los días; el día `otro` solo tiene
+menos basura (2 días acumulados en vez de 3). La mejor solución del primer día
+(`semana.mejor_primero`, la semilla de menor costo) entra como un individuo de la
+población inicial del día `otro` (`main.py --inicial`):
+- El split la vuelve a cortar con la basura del día `otro`. Los cortes del primer
+  día siguen siendo factibles (menos carga, mismas calles), así que el día `otro`
+  no puede costar más que el primero (`tests/test_zonas.py`, sección 7).
+- Corrige el caso de la zona 8, cuyo día `otro` salía 2 USD más caro que el primero
+  con las mismas 5 rutas, y le da al genético un buen punto de partida para la
+  zona 3.
+- `semana.py --sin-arranque` lo apaga. El JSON de la corrida guarda el archivo de
+  partida en `inicial`.
 
 ## 5. Reparación (`repair_chromosome`)
 

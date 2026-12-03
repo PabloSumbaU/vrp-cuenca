@@ -73,6 +73,10 @@ def parse_args():
     parser.add_argument("--sin-mejora", type=int, default=0,
                          help="Parar si pasan tantas generaciones sin mejorar la mejor solución "
                               "(0 = correr todas las generaciones)")
+    parser.add_argument("--inicial", default=None,
+                         help="JSON de una corrida anterior de la misma zona (por ejemplo, su "
+                              "primer día): su recorrido entra como un individuo de la población "
+                              "inicial (arranque en caliente; docs/04_algoritmo.md)")
     parser.add_argument("--carpeta", default="resultados",
                          help="Carpeta de los resultados (JSON y reporte HTML)")
     parser.add_argument("--export", action="store_true",
@@ -98,6 +102,29 @@ def completar_args(args):
         args.dia = None
     if getattr(args, 'reparto', None) is None:
         args.reparto = CONFIG['REPARTO']
+
+
+def individuo_inicial(ruta_json, clientes):
+    """Recorrido gigante con las paradas de una solución guardada, en su orden.
+
+    Las rutas del JSON se leen una tras otra, sin el relleno; las paradas que no son
+    clientes de esta instancia se saltan y los clientes que faltan van al final. El
+    split vuelve a cortar el recorrido en rutas con la basura de esta instancia.
+    Devuelve (individuo, en_el_plan, faltan).
+    """
+    import json
+    with open(ruta_json, encoding="utf-8") as f:
+        plan = json.load(f)
+    por_str = {str(n): n for n in clientes}
+    tour, vistos = [], set()
+    for r in plan['rutas']:
+        for x in r:
+            n = por_str.get(x)
+            if n is not None and n not in vistos:
+                tour.append(n)
+                vistos.add(n)
+    faltan = [n for n in clientes if n not in vistos]
+    return tour + faltan, len(tour), len(faltan)
 
 
 def nombre_corrida(args):
@@ -168,6 +195,8 @@ def guardar_checkpoint(ruta, gen, fitness, rutas, args, desglose_costo=None, his
                    'fusion_m': args.fusion_m, 'dias_acumulados': args.dias_acumulados,
                    'zona': args.zona, 'dia': args.dia if args.zona is not None else None,
                    'reparto': args.reparto, 'toneladas': toneladas, 'horas': horas,
+                   'inicial': (os.path.basename(args.inicial)
+                               if getattr(args, 'inicial', None) else None),
                    'minutos': minutos, 'historial': historial or [],
                    'rutas': [[str(n) for n in r] for r in rutas]},
                   f, ensure_ascii=False)
@@ -260,6 +289,12 @@ def main():
         pop.append(create_nearest_neighbor_individual(vrp, randomness=CONFIG['NN_RANDOMNESS']))
     for _ in range(random_count):
         pop.append(create_individual(vrp.customers))
+    if getattr(args, 'inicial', None):
+        # Arranque en caliente: reemplaza al último individuo (aleatorio si los hay).
+        ind, n_plan, n_faltan = individuo_inicial(args.inicial, vrp.customers)
+        pop[-1] = ind
+        print(f"  -> Arranque en caliente desde {args.inicial}: {n_plan:,} paradas en su orden"
+              + (f", {n_faltan:,} al final (no estaban en el plan)" if n_faltan else ""))
 
     marcar("población inicial")
     best_fitness = float('inf')
