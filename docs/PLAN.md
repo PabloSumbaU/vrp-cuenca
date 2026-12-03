@@ -254,7 +254,7 @@ varía entre semillas.
   allí limitan las 4 h y no el algoritmo. Falta confirmarlo en los reportes HTML
   (horas de recolección por ruta).
 
-### Hito 6. Presentación de resultados — en curso
+### Hito 6. Presentación de resultados — cerrado (presentado el 23 de noviembre de 2026)
 
 Los parámetros compartidos con los demás grupos **no se cambian**.
 
@@ -266,11 +266,11 @@ Los parámetros compartidos con los demás grupos **no se cambian**.
 - [x] **Página de rutas** actualizada para las corridas por zona: título con zona,
   días y horario; explicación de zonas y días acumulados; toneladas de la visita;
   supuestos al día.
-- [x] **Portada de la semana** (`src/pagina_semana.py`, generada por `semana.py`):
-  mapa de las 8 zonas, cifras por día y por zona, contraste con datos de la EMAC,
-  modelo en breve y enlaces a las 16 páginas de rutas.
-- [ ] Regenerar en local la portada y las páginas de rutas de `resultados/final`
-  (`semana.py --solo-resumen --reportes --semillas 1 2 3 --carpeta resultados/final`).
+- [x] **Portada de la semana** (`src/pagina_semana.py`, generada por `semana.py`), en
+  cuatro pestañas: Mapa, Basura, Parámetros y Resultados (cada cifra muestra cómo se
+  calculó), con enlaces a las 16 páginas de rutas.
+- [x] Presentación hecha. El informe en LaTeX se entregó aparte y no se guarda en el
+  repositorio (PR #19 cerrado sin unir).
 
 **Sensibilidad (opcional).** Sirve para mostrar qué tanto cambiarían las conclusiones
 si un dato estuviera mal; no cambia los parámetros. Opciones:
@@ -289,6 +289,47 @@ si un dato estuviera mal; no cambia los parámetros. Opciones:
   - tripulación 1 + 5 y salarios heredados;
   - rendimiento: 2.0 a 3.5 km/gal;
   - velocidad hacia el relleno y de regreso: 20.4 a 30 km/h.
+
+### Hito 7. Observaciones de la presentación — por hacer
+
+Observaciones del profesor y datos que se pidieron en la presentación. Los parámetros
+compartidos con los demás grupos **no se cambian**.
+
+**1. Mejorar el algoritmo con Clarke & Wright.** Hoy Clarke & Wright solo aporta
+`CW_INDIVIDUALS` = 5 individuos a la población inicial (`src/config.py`). Hay que
+definir con el profesor qué espera; opciones:
+- más peso de Clarke & Wright en la población inicial (más individuos, variantes con
+  otras métricas de ahorro o con perturbación);
+- usar Clarke & Wright como solución de partida de cada zona y día, y que el genético
+  la mejore; comparar contra la versión actual con las mismas semillas;
+- reportar en la portada el costo de Clarke & Wright solo frente al genético, para
+  mostrar cuánto mejora la búsqueda.
+
+**2. Reparto por zonas (población por zona).** Calcular por zona los habitantes, la
+basura y la basura por nodo, con la misma asignación de zonas que las corridas:
+- *P*<sub>e</sub> = *P*<sub>p</sub> ÷ *Q*<sub>p</sub> (habitantes por esquina) y
+  *B*<sub>e</sub> = *P*<sub>e</sub> × GPC;
+- *P*<sub>z</sub> = Σ *P*<sub>e</sub> y *B*<sub>z</sub> = *P*<sub>z</sub> × GPC = Σ *B*<sub>e</sub>
+  de las esquinas de la zona; primer día × 3, otros × 2;
+- mostrar tabla por zona (nodos, habitantes, t/día, kg por nodo), el detalle por
+  parroquia y un mapa de nodos coloreados por zona.
+Con los datos actuales da lo mismo que por parroquia (el total sigue en 361,476 hab y
+204.6 t/día). Una versión más precisa usaría el censo 2022 por sector o manzana (INEC)
+o una malla de población (WorldPop o GHSL). Durante la presentación se hizo un script
+de prueba (`reparto_zonas.py`, fuera del repositorio) que sirve de punto de partida.
+
+**3. Cifras que se pidieron y hay que calcular siempre** (en el resumen de
+`semana.py` y en la pestaña Resultados, con su cálculo, sin comandos sueltos):
+
+| Cifra | Cálculo | Nota |
+|---|---|---|
+| Horas de recorrido por semana | Σ zonas (horas del primer día + 2 × otro día); horas de una ruta = traslados + recolección + descargas (20 min c/u) + regreso | Hoy las horas por ruta solo están en las páginas de rutas; hay que guardarlas en el JSON de cada corrida (`main.py`). Tope: 137 rutas × 6.8 h = 932 h |
+| Galones de diésel | km ÷ 2.5 km/gal | Semana final: 8,756 km → unos 3,502 gal |
+| Costo del diésel | galones × 3.063 USD/gal | Unos 10,727 USD por semana (parte del costo por km) |
+| CO₂ (dióxido de carbono) | galones × 10.21 kg/gal (EPA; `CO2_KG_PER_GALLON`) = 4.08 kg/km | Unas 35.8 t por semana |
+| CO (monóxido de carbono) | km × 7.4 g/km | Factor medido por el JRC de la Comisión Europea en un recolector diésel Euro V en Milán; es una estimación, depende de la norma de los motores de la EMAC. Unos 65 kg por semana |
+
+Las tres últimas también por día y por zona.
 
 ### Después de esta etapa
 
@@ -418,3 +459,8 @@ Estudios de velocidad que hay que revisar en el Hito 3:
   o fuente) y Resultados (cada cifra de la semana abre cómo se calculó: costo =
   c<sub>km</sub> × km + c<sub>ruta</sub> × rutas, Σ zonas de primer día + 2 × otro día,
   camiones = máx(mañana, tarde + noche) por día y la cadena población → toneladas).
+- **Hito 6, presentación** (23 de noviembre de 2026): se pidieron en vivo las horas
+  totales de recorrido, los galones de diésel, el CO₂ y el CO (se calcularon con
+  comandos; quedan como tarea en el Hito 7) y el reparto por zonas con habitantes.
+  Observaciones del profesor: mejorar con Clarke & Wright y hacer el reparto por
+  zonas (Hito 7).
