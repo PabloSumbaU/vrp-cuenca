@@ -332,5 +332,22 @@ check("horario de un primer día: las 8 zonas con su ventana y sus rutas",
       len(re.findall(r'Zona \d: ventana de recolección', svg8)) == 8 and "07:15" in svg8)
 check("la portada muestra el horario en Resultados", "Horario de un primer día" in txt8)
 
+E8 = ps.estadisticas_zonas(R6, rs)
+e1 = E8[0]
+check("estadísticas por zona: semana = primer día + 2 × otro y USD/t = costo / t",
+      len(E8) == 8 and abs(e1['t'] - (30.0 + 2 * 20.0)) < 1e-9 and e1['rutas'] == 6
+      and abs(e1['usd_t'] - e1['costo'] / e1['t']) < 1e-9 and e1['km_tipo'] is None)
+check("costo por zona = tripulación + diésel + mantenimiento",
+      abs(e1['tripulacion'] + e1['diesel'] + e1['mantenimiento']
+          - (6 * ps.costo_tripulacion_jornada() + e1['km'] * ps.costo_variable_km())) < 1e-6)
+check("pestaña Zonas con sus gráficos, fórmulas y variables",
+      'id="p-zonas"' in txt8 and "Costo por tonelada" in txt8 and "Qué es cada variable" in txt8
+      and "USD por habitante al mes" in txt8)
+check("Basura: las zonas primero, las parroquias al final (desplegable)",
+      txt8.index("Habitantes y basura de cada zona") < txt8.index("Detalle por parroquia")
+      and "<details class=\"detalle\">" in txt8 and "Qué es cada variable" in txt8)
+check("Resultados: costo de la semana por zona y la tabla plegada",
+      "Costo de la semana por zona" in txt8 and "Ver la tabla completa por zona" in txt8)
+
 print(f"\n{'TODO OK' if all(OK) else 'HAY FALLAS'}: {sum(OK)}/{len(OK)} pruebas")
 sys.exit(0 if all(OK) else 1)
