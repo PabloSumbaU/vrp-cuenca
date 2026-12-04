@@ -145,6 +145,24 @@ check("exporta las rutas para la portada (.rutas.json)",
       and all(r['l'] and abs(r['h'][0] - (15 - (c['primera_h'] - c['viajes'][0]['inicio_h']))) < 1e-3
               for r, c in zip(RJ['rutas'], Dz['camiones'])))
 
+pista, estados, cargas = rr.pista_ruta(vrp, rutas[0])
+sim0 = simular_camion(vrp, rutas[0])
+check("animación: el tiempo de la pista avanza y termina con la jornada",
+      all(b[2] >= a[2] - 1e-9 for a, b in zip(pista, pista[1:])) and abs(pista[-1][2] - sim0['horas']) < 1e-9
+      and pista[0][:2] == tuple(D['garaje']))
+subidas = sum(max(0.0, b[1] - a[1]) for a, b in zip([(0, 0.0)] + cargas, cargas))
+check("animación: la carga sube en cada parada y se vacía en el relleno",
+      cargas[-1][1] == 0.0 and abs(subidas - sim0['carga_t'] * 1000) < 1e-6
+      and max(c[1] for c in cargas) <= CONFIG['MAX_CAPACITY'] * 1000 + 1e-6)
+check("animación: estados en orden, de la salida al garaje",
+      rr.ESTADOS[estados[0][1]] == 'salida' and rr.ESTADOS[estados[-1][1]] == 'fin'
+      and sum(1 for _, e in estados if rr.ESTADOS[e] == 'descarga') == len(sim0['viajes']))
+cod = rr.codificar_pista(pista)
+check("animación: la pista codificada guarda segundos y 1e-5 grados",
+      len(cod) == 3 * len(pista) and abs(sum(cod[2::3]) - round(sim0['horas'] * 3600)) <= 1)
+check("la ficha de una ruta define sus horas antes de usarlas (sin error de JavaScript)",
+      H.index("const hv = h =>") < H.index("const filasV ="))
+
 print("\n4. Reconstruir una corrida guardada")
 CONFIG['MAX_CAPACITY'] = 12.0
 ruta_g = os.path.join(tempfile.mkdtemp(), "grafo_sintetico.graphml")

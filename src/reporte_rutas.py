@@ -29,7 +29,7 @@ if __name__ == "__main__":
 from src.config import CONFIG
 from src import costos
 from src.parametros_demanda import GPC_URBANA_KG
-from src.simulacion import simular_camion, TIPOS, jornada_efectiva_h
+from src.simulacion import simular_camion, TIPOS, jornada_efectiva_h, servicio_h
 
 ETQ_CORTA = {'salida': 'Garaje → zona', 'recoleccion': 'Recolección', 'al_relleno': 'Zona → relleno',
              'desde_relleno': 'Relleno → zona', 'regreso': 'Relleno → garaje'}
@@ -100,6 +100,74 @@ def _decodificar(cod):
     return out
 
 
+# Estados de una ruta en la animación (índices de la pista).
+ESTADOS = TIPOS + ['descarga', 'fin']
+TOL_PISTA = {'recoleccion': 6e-5}        # ~6 m; los traslados, ~20 m
+TOL_PISTA_TRASLADO = 2e-4
+
+
+def pista_ruta(vrp, ruta, sim=None):
+    """Recorrido de una ruta en el tiempo, para animarlo.
+
+    Devuelve (pista, estados, cargas), con el tiempo en segundos desde la salida del
+    garaje (como la simulación):
+      pista    [x, y, t] por las calles: cada tramo con su forma, el tiempo repartido
+               según la distancia; en cada parada y en el relleno, el camión se queda
+               el tiempo de servicio o de descarga.
+      estados  [t, i]: desde t, la ruta está en ESTADOS[i].
+      cargas   [t, kg]: carga del camión desde t (sube en cada parada, 0 al descargar).
+    """
+    sim = sim or simular_camion(vrp, ruta)
+    G, r = vrp.city_graph, vrp.landfill
+    nodos = G.nodes
+    pista, estados, cargas = [], [], []
+    fin_prev, carga = 0.0, 0.0
+    for tipo, _, a, b, _, llegada in sim['tramos']:
+        inicio = fin_prev
+        estados.append((inicio, ESTADOS.index(tipo)))
+        cs = coords_camino(G, vrp.get_path(a, b))
+        if len(cs) > 2:
+            from shapely.geometry import LineString
+            cs = list(LineString(cs).simplify(TOL_PISTA.get(tipo, TOL_PISTA_TRASLADO),
+                                              preserve_topology=False).coords)
+        largos = [0.0]
+        for (x1, y1), (x2, y2) in zip(cs, cs[1:]):
+            largos.append(largos[-1] + math.hypot(x2 - x1, (y2 - y1)))
+        tot = largos[-1] or 1.0
+        for (x, y), l in zip(cs, largos):
+            pista.append((x, y, inicio + (llegada - inicio) * l / tot))
+        if b == r:
+            estados.append((llegada, ESTADOS.index('descarga')))
+            fin_prev = llegada + CONFIG['LANDFILL_TIME_H']
+            carga = 0.0
+            cargas.append((fin_prev, 0.0))
+        elif b == vrp.garage:
+            fin_prev = llegada
+        else:
+            q = nodos[b].get('demand', 0.0)
+            carga += q * 1000.0
+            cargas.append((llegada, carga))
+            fin_prev = llegada + servicio_h(q)
+        pista.append((cs[-1][0], cs[-1][1], fin_prev))
+    estados.append((fin_prev, ESTADOS.index('fin')))
+    return pista, estados, cargas
+
+
+def codificar_pista(pista):
+    """[x, y, t] -> enteros con diferencias: 1e-5 grados y segundos."""
+    out, px, py, pt = [], 0, 0, 0
+    for x, y, t in pista:
+        ix, iy, it = round(x * 1e5), round(y * 1e5), round(t * 3600)
+        out += [ix - px, iy - py, it - pt]
+        px, py, pt = ix, iy, it
+    return out
+
+
+def _seg(pares):
+    """[(t_h, v)] -> [t_s, v, ...] (enteros)."""
+    return [int(round(x)) for t, v in pares for x in (t * 3600, v)]
+
+
 def nombre_rutas_json(salida_html):
     """Archivo liviano con las rutas para la portada de la semana, junto al HTML."""
     return salida_html[:-5] + ".rutas.json" if salida_html.endswith(".html") else salida_html + ".rutas.json"
@@ -113,11 +181,17 @@ def exportar_rutas(D, salida_html):
     rutas = []
     for c in D['camiones']:
         ts = tiempos_ruta(c, desfase_h(D, c))
+        des = desfase_h(D, c)
         rutas.append({'id': c['id'], 'h': [round(ts[0][1], 3), round(ts[-1][2], 3)] if ts else None,
-                      'l': [_codificar(_decodificar(l[2]), tol=6e-5) for l in c['lineas'] if l[0] == rec]})
+                      'l': [_codificar(_decodificar(l[2]), tol=6e-5) for l in c['lineas'] if l[0] == rec],
+                      'd': round(des * 3600) if des is not None else 0,
+                      'p': c['pista'], 'e': c['estados'], 'c': c['cargas'],
+                      'km': {t: round(v, 3) for t, v in c['km'].items()}, 'kg': round(c['kg'], 1),
+                      'v': len(c['viajes']), 'costo': round(c['costo'], 2)})
     ruta = nombre_rutas_json(salida_html)
     with open(ruta, "w", encoding="utf-8") as f:
         json.dump({'zona': cor.get('zona'), 'dia': cor.get('dia'), 'semilla': cor.get('semilla'),
+                   'estados': ESTADOS,
                    'con_hora': bool(D['camiones']) and desfase_h(D, D['camiones'][0]) is not None,
                    'rutas': rutas}, f, separators=(',', ':'))
     return ruta
@@ -157,7 +231,9 @@ def datos_reporte(vrp, rutas, corrida):
                 lineas.append(actual)
         horas = sim['horas']
         regreso = tramos[-1][5] - (viajes[-1]['fin_h'] if viajes else 0.0) if tramos else 0.0
+        pista, estados, cargas = pista_ruta(vrp, ruta, sim)
         camiones.append(dict(
+            pista=codificar_pista(pista), estados=_seg(estados), cargas=_seg(cargas),
             id=k, clientes=len(paradas), kg=sum(p[1] for p in paradas), horas=horas,
             horas_regreso=regreso,
             km=km,
@@ -910,10 +986,10 @@ def pagina(D):
     datos_js = dict(
         camiones=[dict(id=c['id'], color=color_camion(c['id']), trazo=trazo_camion(c['id']),
                        clientes=c['clientes'], kg=round(c['kg'], 1), horas=round(c['horas'], 4),
-                       desfase=desfase_h(D, c),
+                       desfase=desfase_h(D, c), pista=c['pista'], estados=c['estados'], cargas=c['cargas'],
                        km={t: round(v, 3) for t, v in c['km'].items()}, costo=round(c['costo'], 2), viajes=c['viajes'], paradas=c['paradas'],
                        lineas=c['lineas']) for c in D['camiones']],
-        garaje=D['garaje'], relleno=D['relleno'], tipos=TIPOS, nombre_tipo=NOMBRE_TIPO,
+        garaje=D['garaje'], relleno=D['relleno'], tipos=TIPOS, nombre_tipo=NOMBRE_TIPO, estados=ESTADOS,
         cap_kg=CONFIG['MAX_CAPACITY'] * 1000, jornada=round(jornada_efectiva_h(), 2),
         c_km=D['c_km'], c_cam=D['c_cam'], km_gal=CONFIG['KM_PER_GALLON'], limite=D.get('limite'))
     cuerpo = f'''
@@ -948,7 +1024,7 @@ def pagina(D):
 </aside>
 <div class="zona-mapa"><div id="mapa" class="mapa-grande" tabindex="0" aria-label="Mapa de rutas"></div>
 <div class="info" id="info" aria-live="polite"><h4>Cómo leer el mapa</h4>
-<p>Cada color es una ruta: un camión con su tripulación en este turno. Elija una en la lista o haga clic en su recorrido para ver sus viajes, su carga y su jornada, y para reproducir su recorrido en orden.</p>
+<p>Cada color es una ruta: un camión con su tripulación en este turno. Elija una en la lista o haga clic en su recorrido para ver sus viajes, su carga y su jornada, y para reproducir su recorrido con su horario.</p>
 <p class="vacio">Clic en una parada: su orden, su basura y la hora de llegada.</p></div></div>
 </section>
 <section class="panel" id="p-resumen" role="tabpanel" aria-labelledby="t-resumen" hidden>{panel_resumen(D)}</section>
@@ -1112,6 +1188,13 @@ svg .ref { stroke: var(--tinta); stroke-dasharray: 4 3; stroke-width: 1.5; }
 .barra-j i { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--tinta); }
 .reproducir { margin: 6px 0; background: var(--domo); color: #fff; border-color: var(--domo); }
 .reproducir:hover { background: #244C8C; }
+.anim { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; margin-top: 6px; font-size: 13px; }
+.anim:empty { display: none; }
+.anim .reloj { font: 700 26px "Public Sans", sans-serif; font-variant-numeric: tabular-nums; grid-row: span 2; }
+.anim .carga { grid-column: 1 / -1; height: 8px; background: var(--linea); border-radius: 4px; overflow: hidden; }
+.anim .carga i { display: block; height: 100%; width: 0; background: #C08A22; }
+.anim .ctl { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; }
+.anim .ctl button, .anim .ctl select { font: inherit; }
 .leaflet-container { font: 400 13px/1.4 "Public Sans", sans-serif; }
 @media (max-width: 860px) {
   .modelo { grid-template-columns: minmax(0, 1fr); }
@@ -1242,9 +1325,9 @@ function enfocar(id) {
   mapa.fitBounds(limitesCamion(c), { paddingTopLeft: [30, 30], paddingBottomRight: [ancho ? 420 : 30, ancho ? 30 : 260], maxZoom: 16 });
   const kmRec = c.km.recoleccion, kmTot = c.km.total;
   const anchoJ = Math.min(100, c.horas / D.jornada * 100);
+  const hv = h => c.desfase === null ? hm(h) : reloj(h + c.desfase);
   const filasV = c.viajes.map((v, j) => `<tr><td>${j + 1}</td><td>${v.clientes}</td><td>${fmt(v.kg, 0)}</td>` +
     `<td>${fmt(v.kg / D.cap_kg * 100, 0)} %</td><td>${fmt(v.km, 1)}</td><td>${hv(v.rec_inicio_h)}–${hv(v.rec_fin_h)}</td></tr>`).join('');
-  const hv = h => c.desfase === null ? hm(h) : reloj(h + c.desfase);
   verInfo(`<h4>${muestraLinea(c)} Ruta ${c.id}</h4>` + filas([
     ['Paradas', c.clientes.toLocaleString('en-US')], ['Basura', fmt(c.kg / 1000, 2) + ' t'],
     ['Distancia', `${fmt(kmTot, 1)} km <small>(${fmt(kmRec, 1)} recolectando)</small>`],
@@ -1255,7 +1338,7 @@ function enfocar(id) {
     `<p class="vacio" style="font-size:12px;margin:0">Jornada usada: ${fmt(c.horas / D.jornada * 100, 0)} % de ${D.jornada} h</p>` +
     `<table><thead><tr><th>Viaje</th><th>Paradas</th><th>kg</th><th>Cap.</th><th>km</th><th>Recolección</th></tr></thead><tbody>${filasV}</tbody></table>` +
     `<p style="font-size:12px" class="vacio">Costo: ${fmt(kmTot, 1)} km × ${fmt(D.c_km, 3)} USD/km + ${fmt(D.c_cam, 2)} USD de tripulación.</p>` +
-    `<button type="button" class="reproducir" id="btn-anim">Reproducir el recorrido en orden</button> <span id="estado-anim" class="vacio" style="font-size:12px"></span>`);
+    `<button type="button" class="reproducir" id="btn-anim">Reproducir el recorrido con su horario</button><div id="estado-anim" class="anim"></div>`);
   document.getElementById('btn-anim').addEventListener('click', () => reproducir(c));
 }
 function desenfocar() { pararAnim(); enfocado = null; restyle(); info.innerHTML = AYUDA;
@@ -1267,31 +1350,46 @@ function clicParada(c, i) {
     `<b>Ruta ${c.id}, parada ${i + 1} de ${c.paradas.length}</b><br>Viaje ${p[3]}<br>${fmt(p[2], 1)} kg<br>` +
     (c.desfase === null ? `Llega a las ${hm(p[4])} de jornada` : `Llega a las ${reloj(p[4] + c.desfase)}`)).openOn(mapa);
 }
-// Animación: un punto recorre el camino del camión en el orden de la ruta.
-function pararAnim() { if (anim) { cancelAnimationFrame(anim.raf); mapa.removeLayer(anim.m); anim = null; } }
+// Animación: la ruta recorre las calles con el tiempo de la simulación, con reloj y carga.
+const TEXTO_ESTADO = { salida: 'Del garaje a la zona', recoleccion: 'Recolectando', al_relleno: 'Hacia el relleno',
+  desde_relleno: 'Del relleno a la zona', regreso: 'Regreso al garaje', descarga: 'Descargando en Pichacay', fin: 'En el garaje' };
+function decodPista(c) { const o = []; let x = 0, y = 0, t = 0;
+  for (let i = 0; i < c.length; i += 3) { x += c[i]; y += c[i + 1]; t += c[i + 2]; o.push([y / 1e5, x / 1e5, t]); } return o; }
+function pares(a) { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i], a[i + 1]]); return o; }
+function buscar(arr, t, k) { let lo = 0, hi = arr.length - 1;   // último índice con arr[i][k] <= t
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (arr[m][k] <= t) lo = m; else hi = m - 1; } return lo; }
+function posicion(p, t) { const i = buscar(p, t, 2), a = p[i], b = p[Math.min(i + 1, p.length - 1)];
+  const u = b[2] > a[2] ? Math.min(1, Math.max(0, (t - a[2]) / (b[2] - a[2]))) : 0;
+  return [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, i]; }
+const relojTxt = s => reloj(s / 3600);
+function pararAnim() { if (anim) { cancelAnimationFrame(anim.raf); mapa.removeLayer(anim.m); if (anim.estela) mapa.removeLayer(anim.estela); anim = null; } }
 function reproducir(c) {
   pararAnim();
-  // Avance proporcional a la distancia; los traslados se recorren 3 veces más rápido.
-  const pts = [], tramoViaje = [], acum = [];
-  let total = 0;
-  c.lineas.forEach(l => l.pts.forEach((p, k) => {
-    if (pts.length) { const q = pts[pts.length - 1];
-      total += Math.hypot(p[0] - q[0], (p[1] - q[1]) * Math.cos(p[0] * Math.PI / 180)) * (ES_TRASLADO(l[0]) ? 0.33 : 1); }
-    pts.push(p); tramoViaje.push([l[0], l[1]]); acum.push(total); }));
+  const p = decodPista(c.pista), est = pares(c.estados), car = pares(c.cargas);
+  const t1 = p[p.length - 1][2], des = c.desfase === null ? null : c.desfase * 3600;
   const reducido = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const m = L.circleMarker(pts[0], { radius: 8, color: '#fff', weight: 3, fillColor: TINTA, fillOpacity: 1 }).addTo(mapa);
-  const est = document.getElementById('estado-anim');
-  const dur = reducido ? 1 : 25000, t0 = performance.now();
-  anim = { m, raf: 0 };
+  const m = L.circleMarker(p[0], { radius: 8, color: '#fff', weight: 3, fillColor: TINTA, fillOpacity: 1 }).addTo(mapa);
+  const estela = L.polyline([p[0]], { color: TINTA, weight: 3, opacity: .7, interactive: false }).addTo(mapa);
+  const caja = document.getElementById('estado-anim');
+  let vel = Math.max(60, t1 / 40), t = 0, previo = performance.now(), pausa = false, ultimo = 0;
+  caja.innerHTML = `<span class="reloj" id="a-reloj"></span><span id="a-estado"></span>
+    <span class="carga"><i id="a-carga"></i></span><span id="a-kg" class="vacio"></span>
+    <span class="ctl"><button type="button" id="a-pausa">Pausa</button>
+    <label>Velocidad <select id="a-vel"><option value="auto">toda la ruta en 40 s</option><option value="60">×60</option><option value="300">×300</option><option value="900">×900</option></select></label></span>`;
+  document.getElementById('a-pausa').onclick = e => { pausa = !pausa; e.target.textContent = pausa ? 'Seguir' : 'Pausa'; };
+  document.getElementById('a-vel').onchange = e => { vel = e.target.value === 'auto' ? Math.max(60, t1 / 40) : +e.target.value; };
+  anim = { m, estela, raf: 0 };
   const paso = ahora => {
-    const f = Math.min(1, (ahora - t0) / dur), meta = f * total;
-    let lo = 0, hi = pts.length - 1;
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (acum[mid] < meta) lo = mid + 1; else hi = mid; }
-    const i = lo, a = pts[Math.max(0, i - 1)], b = pts[i];
-    const seg = acum[i] - acum[Math.max(0, i - 1)], u = seg > 0 ? (meta - acum[i - 1]) / seg : 1;
-    m.setLatLng([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]); const [t, v] = tramoViaje[i];
-    if (est) est.textContent = D.tipos[t] === 'regreso' ? 'Regreso al garaje' : `Viaje ${v}: ${D.nombre_tipo[D.tipos[t]].toLowerCase()}`;
-    if (f < 1) anim.raf = requestAnimationFrame(paso); else if (est) est.textContent = 'Fin de la jornada';
+    const dt = (ahora - previo) / 1000; previo = ahora;
+    if (!pausa) t = reducido ? t1 : Math.min(t1, t + dt * vel);
+    const [la, lo, i] = posicion(p, t); m.setLatLng([la, lo]);
+    while (ultimo < i) { ultimo++; estela.addLatLng([p[ultimo][0], p[ultimo][1]]); }
+    const e = D.estados[est[buscar(est, t, 0)][1]], kg = car.length && t >= car[0][0] ? car[buscar(car, t, 0)][1] : 0;
+    document.getElementById('a-reloj').textContent = des === null ? hm(t / 3600) : relojTxt(t + des);
+    document.getElementById('a-estado').textContent = TEXTO_ESTADO[e];
+    document.getElementById('a-carga').style.width = Math.min(100, kg / D.cap_kg * 100) + '%';
+    document.getElementById('a-kg').textContent = `${fmt(kg / 1000, 1)} de ${fmt(D.cap_kg / 1000, 0)} t`;
+    if (t < t1) anim.raf = requestAnimationFrame(paso);
   };
   anim.raf = requestAnimationFrame(paso);
 }

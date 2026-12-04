@@ -367,6 +367,19 @@ corridas). PR `hito-8-presentacion`.
   sin mejora, generaciones corridas, supuestos nuevos (reparto por área, hora del
   día, CO).
 - [x] Pruebas: 173 verificaciones.
+- [x] PR #27 unido. Revisión del usuario con los datos reales: pidió las zonas
+  primero en Basura, más gráficos y animaciones (PR `hito-8-visual`):
+  - Basura: gráfico de habitantes por zona dividido por parroquia, fórmulas con la
+    tabla de variables (valor y fuente) y el detalle por parroquia al final;
+  - Resultados: costo de la semana por zona (gráfico) y la tabla plegada; llegadas
+    al relleno por hora;
+  - pestaña nueva **Zonas**: costo por tonelada (tripulación, diésel,
+    mantenimiento), km por tonelada por tipo, indicadores con fórmulas y variables;
+  - animación de cada ruta con reloj, estado y carga; animación de un día completo
+    en la portada, con contadores;
+  - corrige un error de JavaScript del PR #27 (la ficha de una ruta no abría) y el
+    mapa de la portada cuando se abre en otra pestaña.
+- [x] Pruebas: 183 verificaciones.
 - [ ] Regenerar en local: `semana.py --solo-resumen --reportes --semillas 1 2 3
   --carpeta resultados/zona_cw`.
 

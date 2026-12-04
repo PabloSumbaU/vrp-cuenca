@@ -300,23 +300,97 @@ def _html_basura(dc, R):
 {zonas}'''
 
 
+def svg_habitantes_zona(dc, R, ancho=760, alto_fila=34):
+    """Habitantes de cada zona, divididos por la parroquia de la que vienen; a la
+    derecha, la basura por día."""
+    pz = dc['por_zona']
+    zonas = sorted(pz)
+    hmax = max(v['poblacion'] for v in pz.values()) or 1
+    izq, der, top = 70, 175, 6
+    w = ancho - izq - der
+    out = [f'<svg viewBox="0 0 {ancho} {top + len(zonas) * alto_fila + 24}" role="img" '
+           f'aria-label="Habitantes de cada zona por parroquia" class="svg-hab">']
+    for k, z in enumerate(zonas):
+        v = pz[z]
+        y = top + k * alto_fila
+        info = next((f for f in R['filas'] if f['zona'] == z), None)
+        dias = info['dias'] if info else 'LMV'
+        tonos = COLOR[dias][:3]
+        x = izq
+        out.append(f'<text x="{izq - 10}" y="{y + alto_fila / 2 + 4:.1f}" text-anchor="end" font-size="13" '
+                   f'font-weight="600" fill="#1C2B36">Zona {z}</text>')
+        partes = sorted(v['poblacion_por_parroquia'].items(), key=lambda kv: -kv[1])
+        for n, (p, h) in enumerate(partes):
+            ww = h / hmax * w
+            out.append(f'<rect x="{x:.1f}" y="{y + 5}" width="{ww:.1f}" height="{alto_fila - 10}" fill="{tonos[n % 3]}" '
+                       f'stroke="#fff" stroke-width="1"><title>{_e(_titulo(p))}: {h:,.0f} habitantes en la zona {z} '
+                       f'({h / v["poblacion"] * 100:.0f} % de la zona)</title></rect>')
+            if ww > 78:
+                nombre = _titulo(p)
+                nombre = nombre if len(nombre) * 6.6 < ww - 8 else nombre[:max(3, int((ww - 8) / 6.6)) - 1] + '…'
+                out.append(f'<text x="{x + 5:.1f}" y="{y + alto_fila / 2 + 4:.1f}" font-size="11" fill="#fff" '
+                           f'pointer-events="none">{_e(nombre)}</text>')
+            x += ww
+        out.append(f'<text x="{x + 8:.1f}" y="{y + alto_fila / 2 + 4:.1f}" font-size="13" fill="#1C2B36">'
+                   f'<tspan font-weight="600">{v["poblacion"]:,.0f} hab</tspan>'
+                   f'<tspan fill="#5B6B76"> · {v["kg"] / 1000:.1f} t/día</tspan></text>')
+    out.append('</svg>')
+    return "".join(out)
+
+
+def _tabla_variables(filas):
+    f = "".join(f"<tr><td class='sim'>{a}</td><td>{b}</td><td class='valor'>{c}</td><td class='como'>{d}</td></tr>"
+                for a, b, c, d in filas)
+    return (f"<table class='vars'><tr><th>Símbolo</th><th>Qué es</th><th>Valor</th><th>Fuente</th></tr>{f}</table>")
+
+
 def _html_basura_zona(dc, R):
-    """Pestaña Basura con el reparto por zona (decisión D11)."""
+    """Pestaña Basura con el reparto por zona (decisión D11): primero las zonas, al
+    final el detalle de las parroquias."""
     par, pz = dc['parroquias'], dc['por_zona']
     pu, sda = dc['poblacion_urbana'], dc['suma_densidad_area']
     orden = sorted(par, key=lambda p: -par[p]['poblacion'])
     total_kg = sum(v['kg'] for v in pz.values())
+    total_hab = sum(v['poblacion'] for v in pz.values())
     con_esq = dc['esquinas'] is not None
-    ecs = f'''
+    ecs = f"""
 <div class="ecs">
-<div class="ec"><span class="lhs"><i>P</i><sub>u</sub></span> = <i>P</i><sub>cantón</sub> × 60.64 % = {POBLACION_CANTON_2022:,} × {PROPORCION_URBANA:.4f} = <b>{pu:,.0f} hab</b><span class="dice">población urbana (censo 2022; Cuenca Cómo Vamos)</span></div>
-<div class="ec"><span class="lhs"><i>P</i><sub>p</sub></span> = <i>P</i><sub>u</sub> × <i>ρ</i><sub>p</sub> <i>A</i><sub>p</sub> ÷ Σ <i>ρ</i> <i>A</i><span class="dice">población de la parroquia p: densidad (hab/ha, Dirección de Planificación 2024) × área (ha), reescalada al censo. Σ <i>ρ A</i> = {sda:,.0f}</span></div>
-<div class="ec"><span class="lhs"><i>P</i><sub>p,z</sub></span> = <i>P</i><sub>p</sub> × <i>A</i>(p ∩ z) ÷ <i>A</i>(p ∩ zonas)<span class="dice">habitantes de la parroquia p que viven en la zona z: se reparten por el área de la parroquia que cae en cada zona (polígonos oficiales de las parroquias y mapa de la EMAC). Solo cuenta la parte de la parroquia que tiene zona</span></div>
-<div class="ec"><span class="lhs"><i>P</i><sub>z</sub></span> = Σ<sub>p</sub> <i>P</i><sub>p,z</sub><span class="dice">habitantes de la zona. Σ <i>P</i><sub>z</sub> = {sum(v['poblacion'] for v in pz.values()):,.0f} hab</span></div>
-<div class="ec"><span class="lhs"><i>B</i><sub>z</sub></span> = <i>P</i><sub>z</sub> × GPC, con GPC = {GPC_URBANA_KG} kg/hab/día<span class="dice">basura domiciliaria de la zona por día (GPC: EMAC, 2023). Σ <i>B</i><sub>z</sub> = {total_kg / 1000:,.1f} t/día</span></div>
-<div class="ec"><span class="lhs"><i>B</i><sub>e</sub></span> = <i>B</i><sub>z</sub> ÷ <i>Q</i><sub>z</sub> × <i>d</i><span class="dice">basura de cada esquina e de la zona: Q<sub>z</sub> esquinas (nodos con 3 o más calles) que caen en la zona o, fuera de los polígonos, en la más cercana; d = días acumulados (3 el primer día, 2 los demás)</span></div>
-</div>'''
-    # Una parroquia, paso a paso: su población y cómo se reparte entre zonas
+<div class="ec"><span class="lhs"><i>P</i><sub>u</sub></span> = <i>P</i><sub>cantón</sub> × <i>u</i> = {POBLACION_CANTON_2022:,} × {PROPORCION_URBANA:.4f} = <b>{pu:,.0f} hab</b><span class="dice">población urbana</span></div>
+<div class="ec"><span class="lhs"><i>P</i><sub>p</sub></span> = <i>P</i><sub>u</sub> × <i>ρ</i><sub>p</sub> <i>A</i><sub>p</sub> ÷ Σ<sub>q</sub> <i>ρ</i><sub>q</sub> <i>A</i><sub>q</sub><span class="dice">población de la parroquia p: su densidad por su área, reescalada para que las 15 sumen <i>P</i><sub>u</sub> (Σ <i>ρ A</i> = {sda:,.0f})</span></div>
+<div class="ec"><span class="lhs"><i>P</i><sub>p,z</sub></span> = <i>P</i><sub>p</sub> × <i>A</i>(p ∩ z) ÷ <i>A</i>(p ∩ zonas)<span class="dice">habitantes de la parroquia p que viven en la zona z: la parroquia reparte su población según el área que cae en cada zona</span></div>
+<div class="ec"><span class="lhs"><i>P</i><sub>z</sub></span> = Σ<sub>p</sub> <i>P</i><sub>p,z</sub><span class="dice">habitantes de la zona; las 8 zonas suman {total_hab:,.0f} hab</span></div>
+<div class="ec"><span class="lhs"><i>B</i><sub>z</sub></span> = <i>P</i><sub>z</sub> × GPC<span class="dice">basura de la zona por día; las 8 suman {total_kg / 1000:,.1f} t/día</span></div>
+<div class="ec"><span class="lhs"><i>B</i><sub>e</sub></span> = <i>B</i><sub>z</sub> ÷ <i>Q</i><sub>z</sub> × <i>d</i><span class="dice">basura que recoge cada visita a una esquina e de la zona</span></div>
+</div>"""
+    variables = _tabla_variables([
+        ("<i>P</i><sub>cantón</sub>", "Población del cantón Cuenca", f"{POBLACION_CANTON_2022:,} hab", "Censo de Población y Vivienda 2022 (INEC)"),
+        ("<i>u</i>", "Proporción de la población que vive en la zona urbana", f"{PROPORCION_URBANA * 100:.2f} %", "Cuenca Cómo Vamos 2025, eje de demografía"),
+        ("<i>ρ</i><sub>p</sub>", "Densidad de la parroquia p", "hab/ha (tabla al final)", "Dirección de Planificación del GAD de Cuenca, 2024"),
+        ("<i>A</i><sub>p</sub>", "Área de la parroquia p", "ha (tabla al final)", "Polígonos oficiales del límite urbano (data/limite_urbano_oficial.json)"),
+        ("<i>A</i>(p ∩ z)", "Área de la parroquia p que cae dentro de la zona z", "m²", "Intersección de los polígonos de parroquias y de zonas"),
+        ("<i>A</i>(p ∩ zonas)", "Área de la parroquia que tiene zona; el 6.4 % del límite urbano (cerros y parques) no tiene", "m²", "Mapa de zonas de recolección de la EMAC"),
+        ("GPC", "Basura domiciliaria por habitante y día", f"{GPC_URBANA_KG} kg/hab/día", "EMAC, línea base 2023 de la zona urbana"),
+        ("<i>Q</i><sub>z</sub>", "Esquinas de la zona: nodos de la red con 3 o más calles", f"{dc['esquinas']:,} en total" if con_esq else "requiere el grafo",
+         "Red vial de OpenStreetMap; cada esquina toma la zona que la contiene o la más cercana"),
+        ("<i>d</i>", "Días de basura acumulada que recoge cada visita", "3 el primer día · 2 los demás", "Calendario de la EMAC: día por medio y sin recolección el domingo"),
+    ])
+    grafico = svg_habitantes_zona(dc, R)
+    # Tabla por zona
+    fz = []
+    for z, v in pz.items():
+        info = next((f for f in R['filas'] if f['zona'] == z), None)
+        dias = info['dias'] if info else ""
+        tz = v['kg'] / 1000
+        esq = (f"<td>{v['esquinas']:,}</td><td>{v['kg_esquina']:.2f}</td>" if v['esquinas'] else "")
+        fz.append(f"<tr><td>{z}</td><td>{dias}</td><td><b>{v['poblacion']:,.0f}</b></td><td>{v['poblacion'] / total_hab * 100:.1f} %</td>"
+                  f"<td><b>{tz:.2f}</b></td>{esq}<td>{tz * 3:.1f}</td><td>{tz * 2:.1f}</td></tr>")
+    cab_esq = "<th><i>Q</i><sub>z</sub> (esquinas)</th><th><i>B</i><sub>e</sub> por día (kg)</th>" if con_esq else ""
+    tot_esq = f"<td>{dc['esquinas']:,}</td><td></td>" if con_esq else ""
+    tabla_z = (f"<table class='calc'><tr><th>Zona</th><th>Días</th><th><i>P</i><sub>z</sub> (hab)</th><th>% de la ciudad</th>"
+               f"<th><i>B</i><sub>z</sub> (t/día)</th>{cab_esq}<th>Primer día, <i>d</i> = 3 (t)</th><th>Otros días, <i>d</i> = 2 (t)</th></tr>"
+               f"{''.join(fz)}<tr class='total'><td>Total</td><td></td><td>{total_hab:,.0f}</td><td>100 %</td>"
+               f"<td><b>{total_kg / 1000:.1f}</b></td>{tot_esq}<td>{total_kg / 1000 * 3:.1f}</td><td>{total_kg / 1000 * 2:.1f}</td></tr></table>")
+    # Detalle: una parroquia paso a paso y las 15 parroquias
     bloques = []
     for p in orden:
         v = par[p]
@@ -329,46 +403,263 @@ def _html_basura_zona(dc, R):
         bloques.append(f"<div class='bloque-par' data-p='{_e(p)}' hidden><h3>{_e(_titulo(p))}</h3>"
                        f"<table class='cuenta'>{''.join(lin)}</table></div>")
     opciones = "".join(f"<option value='{_e(p)}'>{_e(_titulo(p))}</option>" for p in orden)
-    # Las 15 parroquias
     filas = [f"<tr><td>{_e(_titulo(p))}</td><td>{par[p]['densidad']}</td><td>{par[p]['area_ha']:,.1f}</td>"
              f"<td>{par[p]['poblacion']:,.0f}</td></tr>" for p in orden]
     filas.append(f"<tr class='total'><td>Total</td><td></td><td>{sum(v['area_ha'] for v in par.values()):,.1f}</td>"
                  f"<td>{sum(v['poblacion'] for v in par.values()):,.0f}</td></tr>")
-    tabla = (f"<table class='calc'><tr><th>Parroquia</th><th><i>ρ</i><sub>p</sub> (hab/ha)</th><th><i>A</i><sub>p</sub> (ha)</th>"
-             f"<th><i>P</i><sub>p</sub> (hab)</th></tr>{''.join(filas)}</table>")
-    # Las zonas
-    fz = []
-    for z, v in pz.items():
-        partes = " + ".join(f"{_e(_titulo(p))} {h:,.0f}" for p, h in
-                            sorted(v['poblacion_por_parroquia'].items(), key=lambda x: -x[1]) if h >= 100)
-        info = next((f for f in R['filas'] if f['zona'] == z), None)
-        dias = info['dias'] if info else ""
-        tz = v['kg'] / 1000
-        esq = (f"<td>{v['esquinas']:,}</td><td>{v['kg_esquina']:.2f}</td>" if v['esquinas'] else "")
-        fz.append(f"<tr><td>{z}</td><td>{dias}</td><td class='partes'>{partes}</td><td><b>{v['poblacion']:,.0f}</b></td>"
-                  f"<td><b>{tz:.2f}</b></td>{esq}<td>{tz * 3:.1f}</td><td>{tz * 2:.1f}</td></tr>")
-    cab_esq = "<th><i>Q</i><sub>z</sub> (esquinas)</th><th><i>B</i><sub>e</sub> (kg/día)</th>" if con_esq else ""
-    tot_esq = f"<td>{dc['esquinas']:,}</td><td></td>" if con_esq else ""
-    zonas = (f"<table class='calc pzonas'><tr><th>Zona</th><th>Días</th><th>Habitantes de cada parroquia</th>"
-             f"<th><i>P</i><sub>z</sub> (hab)</th><th><i>B</i><sub>z</sub> (t/día)</th>{cab_esq}<th>Primer día (×3, t)</th>"
-             f"<th>Otros días (×2, t)</th></tr>{''.join(fz)}"
-             f"<tr class='total'><td>Total</td><td></td><td></td><td>{sum(v['poblacion'] for v in pz.values()):,.0f}</td>"
-             f"<td><b>{total_kg / 1000:.1f}</b></td>{tot_esq}<td></td><td></td></tr></table>")
+    tabla_p = (f"<table class='calc'><tr><th>Parroquia</th><th><i>ρ</i><sub>p</sub> (hab/ha)</th><th><i>A</i><sub>p</sub> (ha)</th>"
+               f"<th><i>P</i><sub>p</sub> (hab)</th></tr>{''.join(filas)}</table>")
     aviso = ("" if con_esq else
              "<p class='aviso'>Las esquinas de cada zona (<i>Q</i><sub>z</sub>) necesitan el grafo de la ciudad "
              "(data/grafo_urbano_cuenca.graphml).</p>")
-    return f'''<h2>Basura de cada esquina</h2>
-<p class="nota">La basura se calcula por zona de recolección: primero los habitantes de cada zona, a partir de la población de las parroquias y del área de cada parroquia que cae en la zona; después la basura de la zona, que se reparte en partes iguales entre sus esquinas. Así se llega a la cantidad de cada parada de las rutas.</p>
+    return f"""<h2>Habitantes y basura de cada zona</h2>
+<p class="nota">La basura se calcula por zona de recolección: primero cuántos habitantes tiene cada zona, después cuánta basura generan, y esa basura se reparte en partes iguales entre las esquinas de la zona. Cada barra muestra los habitantes de una zona, divididos por la parroquia de la que vienen (pase el mouse sobre una parte).</p>
+<figure>{grafico}</figure>
+<h2>Cómo se calcula</h2>
 {ecs}
-<h2>Una parroquia, paso a paso</h2>
+<h3>Qué es cada variable</h3>
+{variables}
+<h2>Tabla por zona</h2>
+{tabla_z}
+<p class="nota">La parada que junta esquinas de una misma calle a ≤ {FUSION_M} m suma su basura.</p>
+{aviso}
+<details class="detalle"><summary>Detalle por parroquia: población de cada parroquia y cómo se reparte entre zonas</summary>
+<h3>Una parroquia, paso a paso</h3>
 <label class="selector">Parroquia <select id="sel-par">{opciones}</select></label>
 {''.join(bloques)}
-<h2>Las 15 parroquias</h2>
-{tabla}
-<h2>Habitantes y basura de cada zona</h2>
-<p class="nota">En la lista se omiten los aportes de menos de 100 habitantes. Las corridas usan estas cantidades; la parada que junta esquinas a ≤ {FUSION_M} m suma su basura.</p>
-{zonas}
-{aviso}'''
+<h3>Las 15 parroquias</h3>
+{tabla_p}
+</details>"""
+
+
+
+# ---------------------------------------------------------------------------
+# Gráficos de barras apiladas y estadísticas por zona
+# ---------------------------------------------------------------------------
+def svg_apiladas(filas, series, unidad, d=1, ancho=760, alto_fila=30, izq=70, der=190, ref=None):
+    """filas: [(etiqueta, [valor por serie], texto a la derecha)]; series: [(nombre, color)].
+    ref: (valor, texto) dibuja una línea vertical de referencia."""
+    vmax = max((sum(v for v in vs if v) for _, vs, _ in filas), default=1) or 1
+    if ref:
+        vmax = max(vmax, ref[0])
+    w = ancho - izq - der
+    top = 8
+    alto = top + len(filas) * alto_fila + 34
+    out = [f'<svg viewBox="0 0 {ancho} {alto}" role="img" class="svg-apil">']
+    for k, (et, vs, txt) in enumerate(filas):
+        y = top + k * alto_fila
+        out.append(f'<text x="{izq - 10}" y="{y + alto_fila / 2 + 4:.1f}" text-anchor="end" font-size="13" '
+                   f'font-weight="600" fill="#1C2B36">{_e(et)}</text>')
+        x = izq
+        for (nombre, col), v in zip(series, vs):
+            if not v:
+                continue
+            ww = v / vmax * w
+            out.append(f'<rect x="{x:.1f}" y="{y + 5}" width="{ww:.1f}" height="{alto_fila - 10}" fill="{col}">'
+                       f'<title>{_e(et)}, {_e(nombre)}: {v:,.{d}f} {unidad}</title></rect>')
+            x += ww
+        out.append(f'<text x="{x + 8:.1f}" y="{y + alto_fila / 2 + 4:.1f}" font-size="12.5" fill="#1C2B36">{txt}</text>')
+    if ref:
+        xr = izq + ref[0] / vmax * w
+        out.append(f'<line x1="{xr:.1f}" x2="{xr:.1f}" y1="{top}" y2="{top + len(filas) * alto_fila}" '
+                   f'stroke="#1C2B36" stroke-dasharray="4 3"/><text x="{xr:.1f}" y="{top + len(filas) * alto_fila + 14}" '
+                   f'text-anchor="middle" font-size="11.5" fill="#1C2B36">{_e(ref[1])}</text>')
+    out.append('</svg>')
+    ley = "".join(f'<span><i style="background:{c}"></i>{_e(n)}</span>' for n, c in series)
+    return "".join(out) + f'<div class="leyenda-ap">{ley}</div>'
+
+
+def svg_costo_semana_zona(R):
+    """Costo de la semana por zona: el primer día y los otros días (× 2)."""
+    filas = []
+    for z in sorted({f['zona'] for f in R['filas']}):
+        p = next((f for f in R['filas'] if f['zona'] == z and f['dia'] == 'primero'), None)
+        o = next((f for f in R['filas'] if f['zona'] == z and f['dia'] == 'otro'), None)
+        cp, co = (p or {}).get('costo_usd') or 0, (o or {}).get('costo_usd') or 0
+        rp, ro = (p or {}).get('rutas') or 0, (o or {}).get('rutas') or 0
+        filas.append((f"Zona {z}", [cp, 2 * co], f"{cp + 2 * co:,.0f} USD · {rp} + 2 × {ro} rutas"))
+    return svg_apiladas(filas, [("Primer día (lunes o martes)", "#1F3F78"), ("Otros dos días", "#7A9DD6")], "USD", d=0)
+
+
+def estadisticas_zonas(R, rutas):
+    """Indicadores de la semana por zona (semana = primer día + 2 × otro día).
+
+    Con los .rutas.json de las páginas de rutas se agregan los km por tipo y los
+    viajes al relleno; sin ellos, esos campos quedan en None."""
+    C = CONFIG
+    c_cam = costo_tripulacion_jornada()
+    out = []
+    for z in sorted({f['zona'] for f in R['filas']}):
+        fs = {f['dia']: f for f in R['filas'] if f['zona'] == z}
+        if 'primero' not in fs or 'otro' not in fs:
+            continue
+        k = {'primero': 1, 'otro': 2}
+        sem = lambda campo: sum((fs[d].get(campo) or 0) * m for d, m in k.items())
+        e = {'zona': z, 'dias': fs['primero']['dias'], 'horario': f"{fs['primero']['hora_inicio']:02d}–{fs['primero']['hora_fin']:02d}",
+             'habitantes': fs['primero'].get('habitantes'), 't': sem('toneladas'), 'rutas': sem('rutas'),
+             'km': sem('km'), 'costo': sem('costo_usd'), 'horas': sem('horas'), 'galones': sem('galones'),
+             'co2': sem('co2_kg')}
+        e['tripulacion'] = c_cam * e['rutas']
+        e['diesel'] = e['km'] / C['KM_PER_GALLON'] * C['FUEL_PRICE_PER_GALLON']
+        e['mantenimiento'] = e['km'] * C['MAINTENANCE_USD_PER_KM']
+        kmt, viajes = {}, 0
+        ok = True
+        for d, m in k.items():
+            r = rutas.get(f"{z}_{d}")
+            if not r or not all('km' in x for x in r['rutas']):
+                ok = False
+                break
+            for x in r['rutas']:
+                for t, v in x['km'].items():
+                    kmt[t] = kmt.get(t, 0.0) + v * m
+                viajes += x.get('v', 0) * m
+        e['km_tipo'] = kmt if ok else None
+        e['viajes'] = viajes if ok else None
+        t = e['t'] or 1
+        e['usd_t'] = e['costo'] / t
+        e['km_t'] = e['km'] / t
+        e['t_ruta'] = e['t'] / e['rutas'] if e['rutas'] else None
+        e['usd_hab_mes'] = e['costo'] * 52 / 12 / e['habitantes'] if e['habitantes'] else None
+        e['co2_t'] = e['co2'] / t if e['co2'] else None
+        e['pct_rec'] = (kmt.get('recoleccion', 0) / e['km'] * 100) if ok and e['km'] else None
+        e['t_viaje'] = e['t'] / viajes if ok and viajes else None
+        out.append(e)
+    return out
+
+
+def _html_zonas(R, rutas):
+    """Pestaña Zonas: indicadores de eficiencia de cada zona, con su cálculo."""
+    E = estadisticas_zonas(R, rutas)
+    if not E:
+        return "<p class='aviso'>Faltan corridas para calcular los indicadores por zona.</p>"
+    C = CONFIG
+    c_cam = costo_tripulacion_jornada()
+    tot = {k: sum(e[k] for e in E) for k in ('t', 'rutas', 'km', 'costo', 'tripulacion', 'diesel', 'mantenimiento')}
+    hab_tot = sum(e['habitantes'] or 0 for e in E)
+    usd_t_ciudad = tot['costo'] / tot['t']
+    costo_t = svg_apiladas(
+        [(f"Zona {e['zona']}", [e['tripulacion'] / e['t'], e['diesel'] / e['t'], e['mantenimiento'] / e['t']],
+          f"<tspan font-weight='600'>{e['usd_t']:.1f} USD/t</tspan><tspan fill='#5B6B76'> · {e['dias']} {e['horario']}</tspan>")
+         for e in E],
+        [("Tripulación", "#1F3F78"), ("Diésel", "#C08A22"), ("Mantenimiento y llantas", "#B8C2CA")], "USD/t",
+        ref=(usd_t_ciudad, f"ciudad: {usd_t_ciudad:.1f} USD/t"))
+    con_km = all(e['km_tipo'] for e in E)
+    km_t = ''
+    if con_km:
+        km_t = svg_apiladas(
+            [(f"Zona {e['zona']}", [e['km_tipo'].get('recoleccion', 0) / e['t'],
+                                    (e['km_tipo'].get('salida', 0) + e['km_tipo'].get('desde_relleno', 0)) / e['t'],
+                                    e['km_tipo'].get('al_relleno', 0) / e['t'], e['km_tipo'].get('regreso', 0) / e['t']],
+              f"<tspan font-weight='600'>{e['km_t']:.1f} km/t</tspan><tspan fill='#5B6B76'> · {e['pct_rec']:.0f} % recolectando</tspan>")
+             for e in E],
+            [("Recolección", "#2F5DA8"), ("Hacia la zona (garaje o relleno)", "#B8C2CA"),
+             ("Hacia el relleno", "#C08A22"), ("Regreso al garaje", "#D5DDE2")], "km/t")
+
+    def n(x, dd=1):
+        return _n(x, dd) if x is not None else "—"
+    filas = "".join(
+        f"<tr><td>{e['zona']}</td><td style='white-space:nowrap'>{e['dias']} {e['horario']}</td><td>{n(e['habitantes'], 0)}</td><td>{n(e['t'], 1)}</td>"
+        f"<td>{e['rutas']}</td><td>{n(e['km'], 0)}</td><td>{n(e['costo'], 0)}</td><td><b>{n(e['usd_t'])}</b></td>"
+        f"<td>{n(e['km_t'], 2)}</td><td>{n(e['t_ruta'])}</td><td>{n(e['t_viaje'])}</td><td>{n(e['pct_rec'], 0)}</td>"
+        f"<td>{n(e['usd_hab_mes'], 2)}</td><td>{n(e['co2_t'])}</td></tr>" for e in E)
+    viajes_tot = sum(e['viajes'] for e in E) if con_km else None
+    kmrec_tot = sum(e['km_tipo'].get('recoleccion', 0) for e in E) if con_km else None
+    co2_tot = sum(e['co2'] or 0 for e in E)
+    filas += (f"<tr class='total'><td>Ciudad</td><td></td><td>{n(hab_tot, 0)}</td><td>{n(tot['t'], 1)}</td><td>{tot['rutas']}</td>"
+              f"<td>{n(tot['km'], 0)}</td><td>{n(tot['costo'], 0)}</td><td><b>{n(usd_t_ciudad)}</b></td>"
+              f"<td>{n(tot['km'] / tot['t'], 2)}</td><td>{n(tot['t'] / tot['rutas'])}</td>"
+              f"<td>{n(tot['t'] / viajes_tot if viajes_tot else None)}</td>"
+              f"<td>{n(kmrec_tot / tot['km'] * 100 if kmrec_tot is not None else None, 0)}</td>"
+              f"<td>{n(tot['costo'] * 52 / 12 / hab_tot if hab_tot else None, 2)}</td><td>{n(co2_tot / tot['t'] if co2_tot else None)}</td></tr>")
+    ecs = f"""<div class="ecs">
+<div class="ec"><span class="lhs">X<sub>sem</sub></span> = X<sub>primer día</sub> + 2 × X<sub>otro día</sub><span class="dice">cada cifra de la semana de una zona (toneladas, rutas, km, costo, horas, diésel, CO2): un primer día y dos días más</span></div>
+<div class="ec"><span class="lhs">Costo</span> = <i>c</i><sub>ruta</sub> × <i>R</i> + (<i>p</i> ÷ <i>r</i>) × <i>D</i> + <i>m</i> × <i>D</i><span class="dice">tripulación + diésel + mantenimiento; es la función de costo del algoritmo, sumada en la semana</span></div>
+<div class="ec"><span class="lhs">USD/t</span> = Costo<sub>sem</sub> ÷ <i>T</i><sub>sem</sub><span class="dice">cuánto cuesta recoger una tonelada en la zona</span></div>
+<div class="ec"><span class="lhs">km/t</span> = <i>D</i><sub>sem</sub> ÷ <i>T</i><sub>sem</sub><span class="dice">kilómetros por tonelada; sube en las zonas lejanas del relleno o con poca basura por calle</span></div>
+<div class="ec"><span class="lhs">t por ruta</span> = <i>T</i><sub>sem</sub> ÷ <i>R</i><sub>sem</sub> ;  <span class="lhs">t por viaje</span> = <i>T</i><sub>sem</sub> ÷ <i>V</i><sub>sem</sub><span class="dice">cuánto recoge cada turno y cada viaje al relleno (capacidad: {C['MAX_CAPACITY']:g} t)</span></div>
+<div class="ec"><span class="lhs">% recolectando</span> = <i>D</i><sup>rec</sup><sub>sem</sub> ÷ <i>D</i><sub>sem</sub> × 100<span class="dice">parte de los km que se hacen entre paradas; el resto son traslados</span></div>
+<div class="ec"><span class="lhs">USD por habitante al mes</span> = Costo<sub>sem</sub> × 52 ÷ 12 ÷ <i>P</i><sub>z</sub><span class="dice">costo mensual de la recolección por cada habitante de la zona</span></div>
+<div class="ec"><span class="lhs">kg CO<sub>2</sub>/t</span> = CO<sub>2,sem</sub> ÷ <i>T</i><sub>sem</sub><span class="dice">emisiones por tonelada recogida</span></div>
+</div>"""
+    variables = _tabla_variables([
+        ("<i>T</i>", "Toneladas recogidas", "por zona y día", "Pestaña Basura: <i>B</i><sub>z</sub> × días acumulados"),
+        ("<i>R</i>", "Rutas: un camión con su tripulación en un turno", "por zona y día", "Solución del algoritmo"),
+        ("<i>D</i>", "Kilómetros de todas las rutas, con traslados y regreso", "por zona y día", "Simulación de cada ruta"),
+        ("<i>D</i><sup>rec</sup>", "Kilómetros entre paradas (recolectando)", "por zona y día", "Simulación de cada ruta"),
+        ("<i>V</i>", "Viajes al relleno", "por zona y día", "Simulación de cada ruta"),
+        ("<i>c</i><sub>ruta</sub>", "Costo de la tripulación de una ruta", f"{c_cam:,.2f} USD", "Pestaña Parámetros (salarios y cargas de ley)"),
+        ("<i>p</i>", "Precio del diésel", f"{C['FUEL_PRICE_PER_GALLON']:.3f} USD/gal", "Decreto 531, noviembre de 2026"),
+        ("<i>r</i>", "Rendimiento del camión", f"{C['KM_PER_GALLON']:g} km/gal", "Chofer de la EMAC"),
+        ("<i>m</i>", "Mantenimiento y llantas", f"{C['MAINTENANCE_USD_PER_KM']:.3f} USD/km", "ATRI 2026"),
+        ("<i>P</i><sub>z</sub>", "Habitantes de la zona", "pestaña Basura", "Reparto por zona (D11)"),
+        ("CO<sub>2</sub>", "Emisiones: galones × 10.21 kg", "por zona y día", "EPA (2022)"),
+    ])
+    aviso = ("" if con_km else "<p class='aviso'>Los km por tipo, los viajes y el % recolectando salen de las páginas de "
+             "rutas: genérelas con <code>semana.py --reportes</code>.</p>")
+    return f"""<h2>Estadísticas por zona</h2>
+<p class="nota">Indicadores de la semana para comparar las zonas: qué cuesta recoger una tonelada en cada una y por qué. La semana de cada zona es un primer día (3 días de basura) y dos días más (2 días de basura cada uno).</p>
+<h3>Costo por tonelada</h3>
+<p class="nota">Cada barra se divide en lo que se paga: la tripulación (por ruta) y el diésel y el mantenimiento (por km). La línea punteada es el promedio de la ciudad.</p>
+<figure>{costo_t}</figure>
+{f'<h3>Kilómetros por tonelada</h3><p class="nota">Solo la parte azul se recorre recolectando; el resto son traslados. Las zonas lejanas del relleno de Pichacay hacen más km por cada tonelada.</p><figure>{km_t}</figure>' if km_t else ''}
+{aviso}
+<h3>Indicadores</h3>
+<div class="tabla-ancha"><table class="calc"><tr><th>Zona</th><th>Días y horario</th><th>Habitantes</th><th>t/semana</th><th>Rutas</th><th>km</th><th>Costo (USD)</th><th>USD/t</th><th>km/t</th><th>t por ruta</th><th>t por viaje</th><th>% recolectando</th><th>USD por hab. al mes</th><th>kg CO<sub>2</sub>/t</th></tr>{filas}</table></div>
+<h3>Cómo se calcula</h3>
+{ecs}
+<h3>Qué es cada variable</h3>
+{variables}"""
+
+
+def llegadas_relleno(R, rutas):
+    """Camiones que llegan a Pichacay en cada hora, por tipo de día: {(grupo, tipo): {hora: n}}."""
+    out = {}
+    for f in R['filas']:
+        r = rutas.get(f"{f['zona']}_{f['dia']}")
+        if not r or 'estados' not in r or not r.get('con_hora'):
+            continue
+        i_des = r['estados'].index('descarga')
+        clave = (f['dias'], f['dia'])
+        hs = out.setdefault(clave, {})
+        for x in r['rutas']:
+            e = x.get('e') or []
+            for t, est in zip(e[::2], e[1::2]):
+                if est == i_des:
+                    h = int(((t + x.get('d', 0)) / 3600) // 1)
+                    hs[h] = hs.get(h, 0) + 1
+    return out
+
+
+def svg_llegadas(ll, ancho=760):
+    if not ll:
+        return ''
+    orden = [('LMV', 'primero', 'Lunes'), ('MJS', 'primero', 'Martes'),
+             ('LMV', 'otro', 'Miércoles y viernes'), ('MJS', 'otro', 'Jueves y sábado')]
+    todas = [h for v in ll.values() for h in v]
+    h0, h1 = min(todas), max(todas) + 1
+    nmax = max(max(v.values()) for v in ll.values())
+    cols, alto_p, izq = 2, 130, 34
+    wp = (ancho - 20) / cols
+    out = [f'<svg viewBox="0 0 {ancho} {alto_p * 2 + 10}" role="img" aria-label="Llegadas al relleno por hora">']
+    for k, (g, t, nombre) in enumerate(orden):
+        v = ll.get((g, t), {})
+        ox, oy = (k % cols) * wp, (k // cols) * alto_p
+        w = wp - izq - 14
+        bw = w / (h1 - h0)
+        out.append(f'<text x="{ox + izq}" y="{oy + 14}" font-size="13" font-weight="600" fill="#1C2B36">{nombre}</text>')
+        base = oy + alto_p - 26
+        for h in range(h0, h1):
+            c = v.get(h, 0)
+            hh = c / nmax * (alto_p - 52)
+            if c:
+                out.append(f'<rect x="{ox + izq + (h - h0) * bw + 1:.1f}" y="{base - hh:.1f}" width="{bw - 2:.1f}" height="{hh:.1f}" '
+                           f'fill="{COLOR[g][0]}"><title>{nombre}, {h % 24:02d}:00–{(h + 1) % 24:02d}:00: {c} camiones</title></rect>'
+                           f'<text x="{ox + izq + (h - h0 + .5) * bw:.1f}" y="{base - hh - 3:.1f}" text-anchor="middle" font-size="10" fill="#5B6B76">{c}</text>')
+            if (h - h0) % 3 == 0:
+                out.append(f'<text x="{ox + izq + (h - h0) * bw:.1f}" y="{base + 14}" font-size="10" fill="#5B6B76">{h % 24:02d}h</text>')
+        out.append(f'<line x1="{ox + izq}" x2="{ox + izq + w}" y1="{base}" y2="{base}" stroke="#D5DDE2"/>')
+    out.append('</svg>')
+    return "".join(out)
 
 
 # ---------------------------------------------------------------------------
@@ -531,7 +822,12 @@ def _selector_dia(rutas):
                 '(semana.py --reportes).</span>')
     ops = "".join(f'<option value="{d}">{DIA_LARGO[d]}</option>' for d, _, _ in DIAS_SEMANA)
     return (f'<label for="dia-rutas">Rutas del día:</label> <select id="dia-rutas"><option value="">ninguno</option>{ops}</select>'
-            f'<span id="info-dia" class="tenue"></span>')
+            f'<span id="info-dia" class="tenue"></span>'
+            f'<span id="anim-dia" class="anim-dia" hidden><button type="button" id="ad-play">Reproducir el día</button>'
+            f'<label>Velocidad <select id="ad-vel"><option value="300">×300</option><option value="1000" selected>×1000</option>'
+            f'<option value="2500">×2500</option></select></label>'
+            f'<input type="range" id="ad-t" min="0" max="1000" value="0" aria-label="Hora del día">'
+            f'<span class="reloj" id="ad-reloj"></span><span id="ad-cont" class="cont"></span></span>')
 
 
 def _cifras(R):
@@ -674,6 +970,9 @@ def pagina(R, zonas, carpeta, dc=None):
     datos = {'zonas': _zonas_geojson(R, zonas), 'limite': _limite_geojson(),
              'garaje': [LAT_ESTACION, LON_ESTACION], 'relleno': [LAT_RELLENO, LON_RELLENO],
              'rutas': {k: [x['l'] for x in v['rutas']] for k, v in rutas.items()},
+             'anim': {k: [[x.get('d', 0), x['p'], x['e'], x['c']] for x in v['rutas'] if 'p' in x]
+                      for k, v in rutas.items() if v.get('con_hora')},
+             'estados': next((v['estados'] for v in rutas.values() if 'estados' in v), []),
              'calendario': {d: {'grupo': g, 'tipo': t} for d, g, t in DIAS_SEMANA}}
     horario_dia = svg_horario_dia(R, rutas)
     aviso = ("" if R['completo'] else
@@ -691,7 +990,7 @@ def pagina(R, zonas, carpeta, dc=None):
 <div class="titulo"><h1>Recolección de basura domiciliaria en Cuenca: la semana</h1>
 <p>8 zonas de la EMAC × 2 tipos de día · algoritmo genético · {_e(sub)}</p></div>
 <nav class="pestanas" role="tablist">
-<button role="tab" data-p="mapa">Mapa</button><button role="tab" data-p="basura">Basura</button><button role="tab" data-p="parametros">Parámetros</button><button role="tab" data-p="resultados">Resultados</button>
+<button role="tab" data-p="mapa">Mapa</button><button role="tab" data-p="basura">Basura</button><button role="tab" data-p="parametros">Parámetros</button><button role="tab" data-p="resultados">Resultados</button><button role="tab" data-p="zonas">Zonas</button>
 </nav></header>
 
 <section id="p-mapa" class="pestana">
@@ -717,6 +1016,10 @@ def pagina(R, zonas, carpeta, dc=None):
 {_html_parametros(R)}
 </section>
 
+<section id="p-zonas" class="pestana contenido" hidden>
+{_html_zonas(R, rutas)}
+</section>
+
 <section id="p-resultados" class="pestana contenido" hidden>
 {aviso}
 <p class="nota">Haga clic en una cifra para ver cómo se calculó.</p>
@@ -729,10 +1032,18 @@ def pagina(R, zonas, carpeta, dc=None):
 {(f"""<h3>Horario de un primer día (lunes y martes)</h3>
 <p class="nota">Cada ruta llega a su primera parada al inicio del horario de su zona; antes viaja desde el garaje y después va al relleno y regresa. Las rutas de la mañana (08–12) y las de la tarde y la noche usan turnos distintos; los turnos de tarde (13:00–21:30) y de noche (15:00–24:00) se cruzan, por eso sus rutas se suman al contar camiones.</p>
 <figure>{horario_dia}</figure>""") if horario_dia else ""}
+{(f"""<h3>Llegadas al relleno de Pichacay por hora</h3>
+<p class="nota">Camiones que llegan a descargar en cada hora del día. Cada descarga toma {CONFIG['LANDFILL_TIME_H'] * 60:g} min (pesaje, espera y descarga); muchas llegadas en la misma hora pueden formar cola, algo que el modelo no simula.</p>
+<figure>{svg_llegadas(llegadas_relleno(R, rutas))}</figure>""") if llegadas_relleno(R, rutas) else ""}
 
 <h2>Por zona y tipo de día</h2>
 <p class="nota">Primer día de la semana (lunes o martes): 3 días de basura acumulada; otros días: 2. «Rutas de un viaje» = techo(toneladas / {CONFIG['MAX_CAPACITY']:g} t): una referencia, no un mínimo, porque una ruta puede hacer más de un viaje al relleno.</p>
-<table><tr><th>Zona</th><th>Días</th><th>Horario</th><th>Día</th><th>Habitantes</th><th>t</th><th>Rutas</th><th>Rutas de un viaje</th><th>km</th><th>Horas</th><th>Horas de recolección</th><th>Diésel (gal)</th><th>Costo (USD)</th><th>Rutas en el mapa</th></tr>{filas_zona}</table>
+<h3>Costo de la semana por zona</h3>
+<figure>{svg_costo_semana_zona(R)}</figure>
+<p class="nota">Comparación de eficiencia entre zonas (USD por tonelada, km por tonelada y más) en la pestaña <a href="#zonas">Zonas</a>.</p>
+<details class="tabla"><summary>Ver la tabla completa por zona y tipo de día</summary>
+<div class="tabla-ancha"><table><tr><th>Zona</th><th>Días</th><th>Horario</th><th>Día</th><th>Habitantes</th><th>t</th><th>Rutas</th><th>Rutas de un viaje</th><th>km</th><th>Horas</th><th>Horas de recolección</th><th>Diésel (gal)</th><th>Costo (USD)</th><th>Rutas en el mapa</th></tr>{filas_zona}</table></div>
+</details>
 
 <h2>Contraste con datos de la EMAC</h2>
 <p class="nota">Cifras que el modelo no usa como dato y sirven para comprobar que los resultados son razonables (fuentes en docs/parametros.md).</p>
@@ -774,6 +1085,13 @@ header h1 { margin:0; font-size:21px; font-weight:800; line-height:1.25; } heade
 .dia-rutas { margin:0 0 12px; }
 .dia-rutas select { font:inherit; margin-left:4px; }
 .dia-rutas #info-dia { display:block; font-size:13px; margin-top:4px; }
+.anim-dia { display:grid; grid-template-columns:auto 1fr; gap:6px 10px; align-items:center; margin-top:10px; font-size:13px; }
+.anim-dia[hidden] { display:none; }
+.anim-dia #ad-play { grid-column:1 / -1; font:600 13px inherit; padding:6px 10px; background:var(--domo); color:#fff; border:0; border-radius:3px; cursor:pointer; }
+.anim-dia input[type=range] { grid-column:1 / -1; width:100%; }
+.anim-dia .reloj { font-size:28px; font-weight:700; font-variant-numeric:tabular-nums; }
+.anim-dia .cont { color:var(--tenue); line-height:1.4; grid-column:1 / -1; }
+.tabla-ancha { overflow-x:auto; }
 .fondo { margin:auto 0 0; color:var(--tenue); }
 .num-zona { font:800 15px "Public Sans",sans-serif; color:#1C2B36; text-shadow:0 0 3px #fff, 0 0 3px #fff; text-align:center; }
 .leaflet-interactive:focus { outline:none; }
@@ -797,6 +1115,15 @@ td:nth-child(n+3) { text-align:right; } .izq td, .param td { text-align:left !im
 .cifra .ver { display:block; font-size:13px; color:var(--domo); font-weight:600; margin-top:8px; }
 .calculo { scroll-margin-top:calc(var(--alto-cab) + 12px); background:var(--blanco); border:1px solid var(--domo); border-top-width:3px; padding:16px 18px; margin-top:10px; }
 .ecs { display:flex; flex-direction:column; gap:8px; }
+table.vars td, table.vars th { text-align:left !important; } table.vars td.sim { white-space:nowrap; font-weight:600; } table.vars td.como { color:var(--tenue); font-size:13px; }
+table.vars td.valor { white-space:nowrap; }
+details.detalle { margin:28px 0 8px; border-top:1px solid var(--linea); padding-top:10px; }
+details.detalle > summary { cursor:pointer; font-weight:600; font-size:17px; padding:6px 0; }
+.svg-hab { width:100%; display:block; } .svg-apil { width:100%; display:block; }
+.leyenda-ap { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:13px; color:var(--tenue); margin:4px 0 0 70px; }
+.leyenda-ap i { display:inline-block; width:11px; height:11px; margin-right:6px; vertical-align:-1px; }
+details.tabla > summary { cursor:pointer; color:var(--domo); margin:8px 0; }
+.contenido h3 { margin-top:28px; } .contenido figure { margin:12px 0 8px; }
 .ec { background:var(--blanco); border:1px solid var(--linea); border-left:3px solid var(--domo); padding:10px 14px; font-size:16px; }
 .ec .lhs { font-weight:700; } .ec .dice { display:block; font-size:13px; color:var(--tenue); margin-top:2px; }
 .selector { display:inline-block; font-weight:600; margin-bottom:10px; } .selector select { font:inherit; padding:4px 8px; margin-left:6px; }
@@ -822,7 +1149,7 @@ _GUION = '''<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/le
 <script>
 const D = __DATOS__;
 // ---- Pestañas (la dirección guarda la pestaña: #mapa, #basura, #parametros, #resultados) ----
-const PEST = ['mapa', 'basura', 'parametros', 'resultados'];
+const PEST = ['mapa', 'basura', 'parametros', 'resultados', 'zonas'];
 // ---- Selector de parroquia ----
 const selPar = document.getElementById('sel-par');
 function verPar() { document.querySelectorAll('.bloque-par').forEach(b => { b.hidden = b.dataset.p !== selPar.value; }); }
@@ -831,7 +1158,7 @@ function mostrar(p) {
   if (!PEST.includes(p)) p = 'mapa';
   PEST.forEach(k => { document.getElementById('p-' + k).hidden = k !== p; });
   document.querySelectorAll('.pestanas button').forEach(b => b.setAttribute('aria-selected', b.dataset.p === p));
-  if (p === 'mapa' && window.mapa) setTimeout(() => mapa.invalidateSize(), 0);
+  if (p === 'mapa' && window.mapa) setTimeout(() => { mapa.invalidateSize(); if (!window.mapaAjustado && window.ajustarMapa) ajustarMapa(); }, 0);
 }
 document.querySelectorAll('.pestanas button').forEach(b => b.addEventListener('click', () => { location.hash = b.dataset.p; }));
 window.addEventListener('hashchange', () => mostrar(location.hash.slice(1)));
@@ -913,11 +1240,93 @@ if (selDia) selDia.addEventListener('change', () => {
   capaRutas.addTo(mapa);
   info.textContent = `${n} rutas en las zonas ${zs.join(', ')} (${cal.tipo === 'primero' ? '3 días de basura' : '2 días de basura'}). Solo se dibuja la recolección.`;
 });
+
+// ---- Animación de un día: todas las rutas se mueven con un reloj común ----
+function decodPista(c, d) { const o = []; let x = 0, y = 0, t = 0;
+  for (let i = 0; i < c.length; i += 3) { x += c[i]; y += c[i + 1]; t += c[i + 2]; o.push([y / 1e5, x / 1e5, t + d]); } return o; }
+function paresT(a, d) { const o = []; for (let i = 0; i < a.length; i += 2) o.push([a[i] + d, a[i + 1]]); return o; }
+function ultimo(arr, t) { let lo = 0, hi = arr.length - 1; if (!arr.length || arr[0][0] > t) return -1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (arr[m][0] <= t) lo = m; else hi = m - 1; } return lo; }
+function ultimoP(p, t) { let lo = 0, hi = p.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (p[m][2] <= t) lo = m; else hi = m - 1; } return lo; }
+const hhmm = s => { let m = Math.round(s / 60) % 1440; if (m < 0) m += 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const lienzoDia = L.canvas({ padding: 0.3 });
+let AD = null;
+function prepararDia(d) {
+  if (AD) { cancelAnimationFrame(AD.raf); mapa.removeLayer(AD.capa); }
+  AD = null;
+  const panel = document.getElementById('anim-dia');
+  const cal = D.calendario[d];
+  const rs = [];
+  D.zonas.features.forEach(f => { const p = f.properties; if (p.dias !== cal.grupo) return;
+    (D.anim[p.zona + '_' + cal.tipo] || []).forEach(([des, pi, e, c]) => {
+      const pts = decodPista(pi, des), car = paresT(c, des), acum = []; let a = 0, prev = 0;
+      car.forEach(([t, kg]) => { if (kg > prev) a += kg - prev; prev = kg; acum.push([t, a]); });
+      rs.push({ zona: p.zona, color: p.color, pts, est: paresT(e, des), acum, ini: pts[0][2], fin: pts[pts.length - 1][2] }); }); });
+  if (!rs.length) { panel.hidden = true; return; }
+  panel.hidden = false;
+  const capa = L.layerGroup().addTo(mapa);
+  rs.forEach(r => { r.estela = L.polyline([], { color: r.color, weight: 2.4, opacity: .95, renderer: lienzoDia, interactive: false }).addTo(capa);
+    r.m = L.circleMarker(r.pts[0], { radius: 4.5, color: '#fff', weight: 1.5, fillColor: r.color, fillOpacity: 1, renderer: lienzoDia, interactive: false });
+    r.k = -1; });
+  const t0 = Math.min(...rs.map(r => r.ini)), t1 = Math.max(...rs.map(r => r.fin));
+  AD = { rs, capa, t0, t1, t: t0, play: false, raf: 0, previo: 0 };
+  document.getElementById('ad-play').textContent = 'Reproducir el día';
+  dibujarDia();
+}
+function dibujarDia() {
+  const A = AD, t = A.t, iDes = D.estados.indexOf('descarga');
+  let calle = 0, relleno = 0, kg = 0;
+  A.rs.forEach(r => {
+    if (t < r.ini) { if (r.k >= 0) { r.estela.setLatLngs([]); r.k = -1; } if (A.capa.hasLayer(r.m)) A.capa.removeLayer(r.m); return; }
+    const i = ultimoP(r.pts, t);
+    if (i < r.k) { r.estela.setLatLngs(r.pts.slice(0, i + 1).map(q => [q[0], q[1]])); r.k = i; }
+    while (r.k < i) { r.k++; r.estela.addLatLng([r.pts[r.k][0], r.pts[r.k][1]]); }
+    const a = r.pts[i], b = r.pts[Math.min(i + 1, r.pts.length - 1)];
+    const u = b[2] > a[2] ? Math.min(1, (t - a[2]) / (b[2] - a[2])) : 0;
+    r.m.setLatLng([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u]);
+    const enRuta = t < r.fin;
+    if (enRuta && !A.capa.hasLayer(r.m)) A.capa.addLayer(r.m); if (!enRuta && A.capa.hasLayer(r.m)) A.capa.removeLayer(r.m);
+    if (enRuta) { calle++; const e = ultimo(r.est, t); if (e >= 0 && r.est[e][1] === iDes) relleno++; }
+    const j = ultimo(r.acum, t); if (j >= 0) kg += r.acum[j][1];
+  });
+  document.getElementById('ad-reloj').textContent = hhmm(t);
+  document.getElementById('ad-cont').innerHTML = `${calle} rutas trabajando · ${relleno} descargando en Pichacay<br>${fmt(kg / 1000, 1)} t recogidas`;
+  document.getElementById('ad-t').value = Math.round((t - A.t0) / (A.t1 - A.t0) * 1000);
+}
+function pasoDia(ahora) {
+  const A = AD; if (!A || !A.play) return;
+  const dt = A.previo ? (ahora - A.previo) / 1000 : 0; A.previo = ahora;
+  A.t = Math.min(A.t1, A.t + dt * +document.getElementById('ad-vel').value);
+  dibujarDia();
+  if (A.t >= A.t1) { A.play = false; document.getElementById('ad-play').textContent = 'Reproducir de nuevo'; return; }
+  A.raf = requestAnimationFrame(pasoDia);
+}
+if (selDia) {
+  document.getElementById('ad-play').addEventListener('click', e => {
+    if (!AD) return;
+    if (AD.play) { AD.play = false; e.target.textContent = 'Seguir'; return; }
+    if (AD.t >= AD.t1) AD.t = AD.t0;
+    AD.play = true; AD.previo = 0; e.target.textContent = 'Pausa'; AD.raf = requestAnimationFrame(pasoDia);
+  });
+  document.getElementById('ad-t').addEventListener('input', e => { if (!AD) return;
+    AD.t = AD.t0 + (AD.t1 - AD.t0) * e.target.value / 1000; dibujarDia(); });
+  selDia.addEventListener('change', () => {
+    if (!selDia.value) { if (AD) { cancelAnimationFrame(AD.raf); mapa.removeLayer(AD.capa); AD = null; }
+      document.getElementById('anim-dia').hidden = true; return; }
+    prepararDia(selDia.value);
+    if (capaRutas) capaRutas.eachLayer(l => l.setStyle({ opacity: AD ? .3 : .9 }));
+  });
+}
 L.circleMarker(D.garaje, { radius: 8, color: '#fff', weight: 3, fillColor: '#1C2B36', fillOpacity: 1 }).bindTooltip('Garaje (Planta de Operaciones)', { permanent: true, direction: 'right' }).addTo(mapa);
 L.circleMarker(D.relleno, { radius: 8, color: '#fff', weight: 3, fillColor: '#A8455A', fillOpacity: 1 }).bindTooltip('Relleno de Pichacay', { permanent: true, direction: 'right' }).addTo(mapa);
+// El mapa se ajusta a las zonas cuando se ve por primera vez (si la página se abre en
+// otra pestaña, el contenedor está oculto y no tiene tamaño).
+window.ajustarMapa = () => { const el = document.getElementById('mapa');
+  if (!el.offsetWidth) return; mapa.invalidateSize();
+  mapa.fitBounds(capa.getBounds().extend(D.relleno), { padding: [10, 10] }); window.mapaAjustado = true; };
 mostrar(location.hash.slice(1));
-mapa.invalidateSize();
-mapa.fitBounds(capa.getBounds().extend(D.relleno), { padding: [10, 10] });
+ajustarMapa();
 </script>
 </body></html>
 '''
