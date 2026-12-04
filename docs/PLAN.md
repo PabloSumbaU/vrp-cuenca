@@ -65,7 +65,7 @@ alternativas.
 | 4 | Modelo de la operación real: zonas, días y turnos | Hecho |
 | 5 | Calidad del algoritmo: convergencia | Hecho |
 | 6 | Presentación de resultados | Hecho (23 de noviembre de 2026) |
-| 7 | Observaciones de la presentación | En curso: falta repetir los días `otro` con el arranque en caliente |
+| 7 | Observaciones de la presentación | Hecho (3 de diciembre de 2026); resultados finales en `resultados/zona_cw` |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -295,7 +295,7 @@ si un dato estuviera mal; no cambia los parámetros. Opciones:
   - rendimiento: 2.0 a 3.5 km/gal;
   - velocidad hacia el relleno y de regreso: 20.4 a 30 km/h.
 
-### Hito 7. Observaciones de la presentación — en curso
+### Hito 7. Observaciones de la presentación — hecho
 
 Observaciones del profesor y datos que se pidieron en la presentación. Los parámetros
 compartidos con los demás grupos **no se cambian**.
@@ -313,8 +313,9 @@ compartidos con los demás grupos **no se cambian**.
 - [x] **Arranque en caliente del día `otro`** con la mejor solución del primer día
   de la zona (`main.py --inicial`, `semana.py` lo hace solo). El día `otro` ya no
   puede salir más caro que el primero (la zona 8 salía 2 USD más cara).
-- [ ] Repetir los días `otro` de las 8 zonas (24 corridas) en `resultados/zona_cw`,
-  con las 48 corridas de `resultados/zona` copiadas.
+- [x] Días `otro` de las 8 zonas repetidos con arranque en caliente en
+  `resultados/zona_cw` (registro de avance). La semana baja 0.3 %; la zona 8 ya no
+  sale más cara el día `otro` y la zona 3 sigue con 7 rutas.
 
 **2. Reparto por zonas — hecho** (PR #23, decisión D11).
 - La basura se calcula primero por zona: *P<sub>z</sub>* = Σ<sub>p</sub>
@@ -499,3 +500,26 @@ Estudios de velocidad que hay que revisar en el Hito 3:
     más caro que el primero, con menos basura. El algoritmo no encontró la solución
     del primer día, que también sirve para el otro. Es el punto de partida del
     trabajo con Clarke & Wright.
+- **Hito 7, arranque en caliente del día `otro`** (`resultados/zona_cw`: días
+  `primero` de `resultados/zona`, días `otro` repetidos; mismos parámetros):
+
+  | Zona, día `otro` | Sin arranque (USD) | Con arranque (USD) | Diferencia |
+  |---|---|---|---|
+  | 1 | 1,051.45 | 1,055.00 | +3.55 |
+  | 2 | 1,292.62 | 1,284.75 | −7.87 |
+  | 3 | 1,960.01 | 1,957.57 | −2.44 (7 rutas) |
+  | 4 | 777.87 | 783.55 | +5.68 |
+  | 5 | 1,639.31 | 1,612.91 | −26.40 |
+  | 6 | 1,670.19 | 1,640.06 | −30.13 |
+  | 7 | 1,642.57 | 1,646.58 | +4.01 |
+  | 8 | 1,322.94 | 1,318.68 | −4.26 (primer día: 1,320.90) |
+
+  - Semana: 36,931.32 USD (−115.78; −0.3 %), 8,759.3 km, 138 rutas, 15–21
+    camiones por día, 744.6 h en ruta, 3,503.7 gal, 35.77 t CO₂, 68.7 kg CO.
+  - Mejoran 5 zonas y empeoran 3, por menos de 6 USD (< 0.7 %). Es la variación
+    entre corridas: el arranque garantiza no superar el costo del primer día, no
+    el de otra corrida del día `otro`.
+  - Ningún día `otro` cuesta ya más que su primer día. La zona 3 sigue con 7 rutas:
+    la ruta que podía sobrar no se quitó, y su piso por tiempo es aproximado.
+  - Resultados finales del proyecto: `resultados/zona_cw` (un solo método: reparto
+    por zona y arranque en caliente en todos los días `otro`).
