@@ -172,19 +172,18 @@ def pesos_aptitud():
     return costo_variable_km(), costo_tripulacion_jornada()
 
 
-def decodificar(chromosome, vrp):
-    """Corta el cromosoma en camiones con el split.
+def decodificar_pos(perm, vrp):
+    """Split sobre un cromosoma dado como posiciones en la matriz (preparar(vrp)['pos']).
 
-    Devuelve (km, rutas): una lista por camión con sus clientes en orden y el nodo
-    del relleno intercalado en cada descarga intermedia (el viaje final al relleno
-    y el regreso al garaje no se escriben).
+    Devuelve (km, ji, descarga): ji[k]..ji[k+1] son las posiciones del cromosoma que
+    atiende el camión k; descarga[m] dice si antes del cliente m se va al relleno.
+    Es lo que usa el algoritmo genético (src/evaluador.py): las rutas solo se arman
+    para la mejor solución (rutas_pos).
     """
     d = preparar(vrp)
-    perm = np.fromiter((d['pos'][c] for c in chromosome), np.int64, len(chromosome))
-    s = servicio_h(d['q'])
     w_km, w_truck = pesos_aptitud()
     ji, descarga, km, _ = _split_kernel(
-        perm, d['D'], d['q'], s, d['g'], d['r'],
+        perm, d['D'], d['q'], servicio_h(d['q']), d['g'], d['r'],
         float(CONFIG['MAX_CAPACITY']), float(jornada_efectiva_h()),
         float(CONFIG['MAX_COLLECTION_TIME']),
         float(CONFIG['SPEED_EMPTY_TO_ZONE']), float(CONFIG['SPEED_COLLECTING']),
@@ -194,15 +193,34 @@ def decodificar(chromosome, vrp):
     if len(ji) == 0:
         raise RuntimeError("El split no encontró una partición factible: algún cliente "
                            "no cabe ni solo en una jornada (revisar capacidad y tiempo).")
+    return float(km), ji, descarga
+
+
+def rutas_pos(perm, ji, descarga, vrp):
+    """Rutas (nodos del grafo) a partir del resultado de decodificar_pos."""
+    nodos = preparar(vrp)['nodos']
     rutas = []
     for k in range(len(ji) - 1):
         ruta = []
         for m in range(ji[k], ji[k + 1]):
             if descarga[m]:
                 ruta.append(vrp.landfill)
-            ruta.append(chromosome[m])
+            ruta.append(nodos[perm[m]])
         rutas.append(ruta)
-    return float(km), rutas
+    return rutas
+
+
+def decodificar(chromosome, vrp):
+    """Corta el cromosoma en camiones con el split.
+
+    Devuelve (km, rutas): una lista por camión con sus clientes en orden y el nodo
+    del relleno intercalado en cada descarga intermedia (el viaje final al relleno
+    y el regreso al garaje no se escriben).
+    """
+    d = preparar(vrp)
+    perm = np.fromiter((d['pos'][c] for c in chromosome), np.int64, len(chromosome))
+    km, ji, descarga = decodificar_pos(perm, vrp)
+    return km, rutas_pos(perm, ji, descarga, vrp)
 
 
 def contar_eventos(rutas, vrp):

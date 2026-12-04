@@ -284,6 +284,81 @@ def smart_inversion_mutation(vrp, ind):
 
 
 # ---------------------------------------------------------------------------
+# Operadores sobre posiciones (Hito 9; los usa main.py con src/evaluador.py)
+# ---------------------------------------------------------------------------
+# El cromosoma es un arreglo de posiciones en la matriz D (split.preparar). Hacen lo
+# mismo que los operadores de arriba, con el mismo consumo del generador aleatorio:
+# random.choice y random.randrange sobre la misma longitud, mismos empates (orden
+# estable) y las mismas sumas.
+
+def _k_menores(dist, k):
+    """Los k primeros índices de np.argsort(dist, kind='stable'), sin ordenar todo:
+    se toman los candidatos con distancia <= la k-ésima (incluidos los empates) y
+    solo esos se ordenan; como están en orden de índice, el orden estable es el
+    mismo."""
+    if k >= len(dist):
+        return np.argsort(dist, kind='stable')[:k]
+    kesima = np.partition(dist, k - 1)[k - 1]
+    cand = np.flatnonzero(dist <= kesima)
+    return cand[np.argsort(dist[cand], kind='stable')[:k]]
+
+
+def cruce_pos(vrp, p1, p2, k_neighbors=20):
+    """greedy_subtour_crossover sobre posiciones."""
+    size = len(p1)
+    if size < 3:
+        return p1.copy()
+    c = random.choice(p1)
+    D, _ = _matriz(vrp)
+    dist = D[c, p1] + D[p1, c]
+    k = min(k_neighbors, size)
+    en_barrio = np.zeros(D.shape[0], bool)
+    en_barrio[p1[_k_menores(dist, k)]] = True
+    hijo = p1.copy()
+    huecos = ~en_barrio[p1]
+    hijo[huecos] = p2[~en_barrio[p2]]
+    return hijo
+
+
+def mutar_pos(vrp, ind, n_closest=15):
+    """mutate sobre posiciones (cambia `ind`)."""
+    if len(ind) < 2:
+        return ind
+    a_idx = random.randrange(len(ind))
+    D, _ = _matriz(vrp)
+    otros = np.delete(np.arange(len(ind)), a_idx)
+    dist = D[ind[a_idx], ind[otros]]
+    k = min(n_closest, len(otros))
+    i = random.choice(range(k))
+    b_idx = int(otros[_k_menores(dist, k)[i]])
+    ind[a_idx], ind[b_idx] = ind[b_idx], ind[a_idx]
+    return ind
+
+
+def inversion_pos(vrp, ind):
+    """smart_inversion_mutation sobre posiciones (cambia `ind`)."""
+    if len(ind) < 3:
+        return ind
+    i, j = sorted(random.sample(range(len(ind)), 2))
+    d = _datos_split(vrp)
+    D = d['D']
+    seg = ind[i:j + 1]
+    prev = ind[i - 1] if i > 0 else d['g']
+    post = ind[j + 1] if j < len(ind) - 1 else d['r']
+    actual = np.cumsum(np.concatenate(([D[prev, seg[0]] + D[seg[-1], post]], D[seg[:-1], seg[1:]])))[-1]
+    nuevo = np.cumsum(np.concatenate(([D[prev, seg[-1]] + D[seg[0], post]],
+                                      D[seg[:0:-1], seg[-2::-1]])))[-1]
+    if nuevo < actual:
+        ind[i:j + 1] = seg[::-1].copy()
+    return ind
+
+
+def _datos_split(vrp):
+    from src.split import preparar
+    return preparar(vrp)
+
+
+# ---------------------------------------------------------------------------
 # Referencias en Python puro (validación)
 # ---------------------------------------------------------------------------
 def greedy_subtour_crossover_python(vrp, parent1, parent2, k_neighbors=20):

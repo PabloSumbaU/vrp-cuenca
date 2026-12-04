@@ -44,15 +44,19 @@ sección 9). Es lo que más limita la calidad.
 
 Hito 5 de [PLAN.md](PLAN.md), si las corridas por zona y día resultan lentas.
 
-- [ ] **Caché de la élite.** `main.py` vuelve a reparar y evaluar a la élite en cada
-  generación. Como la reparación no es idempotente, una caché cambiaría el
-  resultado: hay que medir primero cuánto aporta reparar de nuevo
-  ([04_algoritmo.md](04_algoritmo.md), sección 5).
+- [x] **Caché de evaluaciones** (Hito 9, `src/evaluador.py`). La clave es el
+  cromosoma que entra (no el reparado), así que no cambia nada aunque la reparación
+  no sea idempotente: la élite se sigue reparando de nuevo y solo se evita repetir
+  la misma cuenta. Ahorra del 27 al 42 % de las evaluaciones en el grafo sintético.
+- [x] **Cromosomas como posiciones** (Hito 9). La reparación y el split reciben el
+  arreglo sin convertir nodo por nodo, y las rutas solo se arman para la mejor
+  solución.
 - [ ] **Caminos sin reconstruirlos en Python.** `VRPSystem.get_path` recorre la
   matriz de predecesores en Python. Un perfilado anterior midió que las llamadas a
   `VRPSystem` eran ~85 % del tiempo de la reparación.
-- [ ] **Vecinos precalculados.** El cruce y `mutate` ordenan las distancias a todos
-  los clientes en cada llamada para usar solo 30 o 15.
+- [x] **Los k más cercanos sin ordenar todo** (Hito 9, `_k_menores`): el cruce y la
+  mutación ordenan solo los candidatos, con el mismo orden estable.
+- [x] **Corridas en paralelo** (Hito 9, `semana.py --paralelo N`).
 - [ ] **Vecino más cercano vectorizado.** `create_nearest_neighbor_individual`
   ordena todos los no visitados en cada paso (O(n²) en Python) y es casi todo el
   tiempo de la población inicial.

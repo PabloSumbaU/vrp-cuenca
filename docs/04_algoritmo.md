@@ -346,6 +346,33 @@ Parámetros:
 El cruce y `mutate` ordenan, en cada llamada, las distancias a todos los clientes
 para usar solo 30 o 15.
 
+### Rendimiento (Hito 9)
+
+El bucle de `main.py` da las mismas soluciones que antes (misma semilla, mismas
+rutas y mismo historial; `tests/test_rendimiento.py`), en menos tiempo:
+
+- **Cromosomas como posiciones.** La población son arreglos de posiciones en la
+  matriz de distancias (`split.preparar`). La reparación (`repair_posiciones`) y el
+  split (`decodificar_pos`) los reciben sin convertir nodo por nodo, y los
+  operadores trabajan sobre ellos (`cruce_pos`, `mutar_pos`, `inversion_pos`), con
+  el mismo consumo del generador aleatorio que los anteriores.
+- **Caché de evaluaciones** (`src/evaluador.py`): un cromosoma que ya se evaluó en
+  la generación actual o en la anterior no se vuelve a reparar ni a evaluar. La
+  clave es el cromosoma que entra, así que el resultado es el mismo aunque la
+  reparación no sea idempotente.
+- **Rutas solo para la mejor solución.** El split devuelve los cortes; las listas de
+  nodos se arman solo cuando hay una mejor solución.
+- **Los k más cercanos sin ordenar todo** (`_k_menores`).
+
+Medido en el grafo sintético (zona 3 primer día, población 20, 500 generaciones):
+el bucle pasa de ~11 s a ~3.4 s (unas 3 veces más rápido); la zona 7, de ~5 s a
+~1.4 s. Lo que queda es casi todo el split compilado, que ya es O(n·L).
+
+`semana.py --paralelo N` corre N corridas a la vez, cada una en su proceso
+(primero los días `primero` y después los `otro`, por el arranque en caliente). Los
+resultados no cambian: cada corrida tiene su semilla. Cada proceso carga el grafo,
+así que N depende de los núcleos y de la memoria del computador.
+
 ## 9. Evidencia de las decisiones de diseño
 
 Corridas cortas (población 12–20, 30–50 generaciones), hechas antes de pasar al
