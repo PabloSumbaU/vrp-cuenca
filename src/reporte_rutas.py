@@ -90,6 +90,39 @@ def _codificar(cs, tol=1e-5):
     return out
 
 
+def _decodificar(cod):
+    """Inverso de _codificar: lista de (lon, lat)."""
+    out, x, y = [], 0, 0
+    for i in range(0, len(cod), 2):
+        x += cod[i]
+        y += cod[i + 1]
+        out.append((x / 1e5, y / 1e5))
+    return out
+
+
+def nombre_rutas_json(salida_html):
+    """Archivo liviano con las rutas para la portada de la semana, junto al HTML."""
+    return salida_html[:-5] + ".rutas.json" if salida_html.endswith(".html") else salida_html + ".rutas.json"
+
+
+def exportar_rutas(D, salida_html):
+    """Escribe las líneas de recolección de cada ruta (simplificadas a ~6 m) y su
+    horario, para dibujar las rutas de un día en la portada (src/pagina_semana.py)."""
+    rec = TIPOS.index('recoleccion')
+    cor = D['corrida']
+    rutas = []
+    for c in D['camiones']:
+        ts = tiempos_ruta(c, desfase_h(D, c))
+        rutas.append({'id': c['id'], 'h': [round(ts[0][1], 3), round(ts[-1][2], 3)] if ts else None,
+                      'l': [_codificar(_decodificar(l[2]), tol=6e-5) for l in c['lineas'] if l[0] == rec]})
+    ruta = nombre_rutas_json(salida_html)
+    with open(ruta, "w", encoding="utf-8") as f:
+        json.dump({'zona': cor.get('zona'), 'dia': cor.get('dia'), 'semilla': cor.get('semilla'),
+                   'con_hora': bool(D['camiones']) and desfase_h(D, D['camiones'][0]) is not None,
+                   'rutas': rutas}, f, separators=(',', ':'))
+    return ruta
+
+
 # ---------------------------------------------------------------------------
 # Datos del reporte
 # ---------------------------------------------------------------------------
@@ -129,8 +162,11 @@ def datos_reporte(vrp, rutas, corrida):
             horas_regreso=regreso,
             km=km,
             costo=km['total'] * c_km + c_cam,
+            primera_h=round(paradas[0][3], 4) if paradas else 0.0,
             viajes=[dict(clientes=v['clientes'], kg=round(v['kg'], 1), km=round(v['km'], 3),
-                         inicio_h=round(v['inicio_h'], 4), fin_h=round(v['fin_h'], 4)) for v in viajes],
+                         inicio_h=round(v['inicio_h'], 4), fin_h=round(v['fin_h'], 4),
+                         rec_inicio_h=round(v.get('rec_inicio_h', v['inicio_h']), 4),
+                         rec_fin_h=round(v.get('rec_fin_h', v['inicio_h']), 4)) for v in viajes],
             paradas=[[round(G.nodes[n]['x'], 6), round(G.nodes[n]['y'], 6), round(kg, 1), nv,
                       round(tl, 4)] for n, kg, nv, tl in paradas],
             lineas=[[TIPOS.index(t), nv, _codificar(coords_camino(G, nodos))]
@@ -165,6 +201,99 @@ def _e(s):
     return html.escape(str(s))
 
 
+def desfase_h(D, c):
+    """Horas que se suman al tiempo de la simulación (desde la salida del garaje) para
+    tener la hora del día. Supuesto: cada ruta llega a su primera parada al inicio del
+    horario de la zona. None sin zona (ciudad entera): se muestran duraciones."""
+    zi = D.get('zona_info')
+    if not zi or not zi.get('hora_fin'):
+        return None
+    return zi['hora_inicio'] - c['primera_h']
+
+
+def _reloj(h):
+    """Hora del día hh:mm; pasada la medianoche se marca con +1."""
+    m = round(h * 60)
+    dia, m = divmod(m, 24 * 60)
+    return f"{m // 60:02d}:{m % 60:02d}" + (" (+1)" if dia > 0 else "")
+
+
+def tiempos_ruta(c, des):
+    """Tramos de la jornada de una ruta en horas del día (o desde la salida si des es
+    None): [(tipo, desde, hasta)], con tipo traslado, recoleccion, relleno o regreso."""
+    d = des or 0.0
+    out = []
+    for v in c['viajes']:
+        out.append(('traslado', v['inicio_h'] + d, v['rec_inicio_h'] + d))
+        out.append(('recoleccion', v['rec_inicio_h'] + d, v['rec_fin_h'] + d))
+        out.append(('relleno', v['rec_fin_h'] + d, v['fin_h'] + d))
+    fin = c['viajes'][-1]['fin_h'] if c['viajes'] else 0.0
+    out.append(('regreso', fin + d, c['horas'] + d))
+    return [t for t in out if t[2] > t[1]]
+
+
+def horas_recoleccion(c):
+    """De la llegada al primer cliente al fin del último (incluye los viajes al relleno
+    intermedios), como simulacion.simular_camion."""
+    vs = [v for v in c['viajes'] if v['rec_fin_h'] > v['rec_inicio_h']]
+    return vs[-1]['rec_fin_h'] - vs[0]['rec_inicio_h'] if vs else 0.0
+
+
+COLOR_TRAMO = {'traslado': '#B8C2CA', 'recoleccion': '#2F5DA8', 'relleno': '#C08A22', 'regreso': '#D5DDE2'}
+NOMBRE_TRAMO = {'traslado': 'Traslado a la zona', 'recoleccion': 'Recolección',
+                'relleno': 'Al relleno y descarga', 'regreso': 'Regreso al garaje'}
+
+
+def svg_horario(D, ancho=760, alto_fila=22):
+    """Jornada de cada ruta en el tiempo: traslado, recolección, relleno y regreso, sobre
+    la ventana de recolección de la zona."""
+    cams = D['camiones']
+    if not cams:
+        return ''
+    zi = D.get('zona_info')
+    filas = [(c, tiempos_ruta(c, desfase_h(D, c))) for c in cams]
+    t0 = min(t[0][1] for _, t in filas if t)
+    t1 = max(t[-1][2] for _, t in filas if t)
+    ventana = (zi['hora_inicio'], zi['hora_fin']) if desfase_h(D, cams[0]) is not None else None
+    if ventana:
+        t0, t1 = min(t0, ventana[0]), max(t1, ventana[1])
+    h0 = int(t0)
+    h1 = int(t1) + (1 if t1 > int(t1) else 0)
+    izq, top = 70, 26
+    w = ancho - izq - 16
+    alto_g = len(filas) * alto_fila
+    alto = top + alto_g + 30
+
+    def x(h):
+        return izq + (h - h0) / (h1 - h0) * w
+
+    hora = _reloj if ventana else _h
+    out = [f'<svg viewBox="0 0 {ancho} {alto}" role="img" aria-label="Horario de cada ruta" class="svg-horario">']
+    if ventana:
+        out.append(f'<rect x="{x(ventana[0]):.1f}" y="{top - 6}" width="{x(ventana[1]) - x(ventana[0]):.1f}" '
+                   f'height="{alto_g + 6}" fill="#E8EEF7"/>'
+                   f'<text x="{(x(ventana[0]) + x(ventana[1])) / 2:.1f}" y="{top - 11}" text-anchor="middle" '
+                   f'class="etq">ventana de recolección {ventana[0]:02d}:00–{ventana[1] % 24:02d}:00</text>')
+    paso = 1 if h1 - h0 <= 14 else 2
+    for h in range(h0, h1 + 1, paso):
+        etq = f"{h % 24:02d}:00" if ventana else f"{h} h"
+        out.append(f'<line x1="{x(h):.1f}" x2="{x(h):.1f}" y1="{top - 6}" y2="{top + alto_g}" '
+                   f'stroke="#D5DDE2" stroke-width="1"/>'
+                   f'<text x="{x(h):.1f}" y="{top + alto_g + 16}" text-anchor="middle" class="eje">{etq}</text>')
+    for i, (c, ts) in enumerate(filas):
+        y = top + i * alto_fila
+        out.append(f'<text x="{izq - 8}" y="{y + alto_fila / 2 + 4:.1f}" text-anchor="end" class="etq">Ruta {c["id"]}</text>')
+        for tipo, a, b in ts:
+            out.append(f'<rect x="{x(a):.1f}" y="{y + 4}" width="{max(x(b) - x(a), 1):.1f}" height="{alto_fila - 8}" '
+                       f'fill="{COLOR_TRAMO[tipo]}"><title>Ruta {c["id"]}: {NOMBRE_TRAMO[tipo]}, '
+                       f'{hora(a)} a {hora(b)}</title></rect>')
+    out.append('</svg>')
+    ley = "".join(f'<span><i class="sw" style="background:{COLOR_TRAMO[k]}"></i>{v}</span>'
+                  for k, v in NOMBRE_TRAMO.items())
+    return "".join(out) + f'<div class="leyenda-h">{ley}</div>'
+
+
+
 # ---------------------------------------------------------------------------
 # Fuentes
 # ---------------------------------------------------------------------------
@@ -180,6 +309,9 @@ FUENTES = [
     ("epa", "U.S. EPA (2022). Emission Factors for Greenhouse Gas Inventories, tabla 2: diésel, "
             "10.21 kg CO2 por galón.",
      "https://www.epa.gov/system/files/documents/2022-04/ghg_emission_factors_hub.pdf"),
+    ("emep", "EEA (2024). EMEP/EEA air pollutant emission inventory guidebook 2023, cap. 1.A.3.b.i–iv, "
+             "tablas 3-5 y 3-12: camiones pesados diésel, 6.10 g de CO por kg de diésel (rango 2.79–13.80).",
+     "https://www.eea.europa.eu/publications/emep-eea-guidebook-2023/part-b-sectoral-guidance-chapters/1-energy/1-a-combustion/1-a-3-b-i"),
     ("trabajo", "Código del Trabajo del Ecuador e IESS: aporte patronal (11.15 % IESS + 0.5 % IECE + "
                 "0.5 % SECAP), fondos de reserva, décimo tercero, décimo cuarto y vacaciones.", None),
     ("sbu", "Salario básico unificado 2026: 482 USD (Ministerio del Trabajo; El Universo, 2025).", None),
@@ -279,7 +411,7 @@ def svg_barras_h(filas, unidad, limite=None, etq_limite="", d=1, ancho=760, alto
 
 
 def svg_viajes(camiones, cap_kg, ancho=760):
-    """Carga de cada viaje frente a la capacidad, agrupada por camión."""
+    """Carga de cada viaje frente a la capacidad, agrupada por ruta."""
     filas = [(c['id'], j + 1, v['kg']) for c in camiones for j, v in enumerate(c['viajes'])]
     x0, x1, af = 120, ancho - 90, 18
     vmax = max([f[2] for f in filas] + [cap_kg]) * 1.08
@@ -288,9 +420,9 @@ def svg_viajes(camiones, cap_kg, ancho=760):
     for cid, j, kg in filas:
         if cid != prev and prev is not None:
             y += 8
-        out.append(f'<g><title>Camión {cid}, viaje {j}: {_n(kg)} kg ({kg / cap_kg * 100:.0f} % de la capacidad)</title>'
+        out.append(f'<g><title>Ruta {cid}, viaje {j}: {_n(kg)} kg ({kg / cap_kg * 100:.0f} % de la capacidad)</title>'
                    f'<text x="{x0 - 10}" y="{y + 13}" class="lbl" text-anchor="end">'
-                   f'{"Camión " + str(cid) + ", " if cid != prev else ""}viaje {j}</text>'
+                   f'{"Ruta " + str(cid) + ", " if cid != prev else ""}viaje {j}</text>'
                    f'<rect x="{x0}" y="{y + 2}" width="{max(esc(kg) - x0, 1):.1f}" height="{af - 5}" rx="2" '
                    f'fill="{color_camion(cid)}"/>'
                    f'<text x="{esc(kg) + 6:.1f}" y="{y + 13}" class="val">{kg / 1000:.2f} t</text></g>')
@@ -331,7 +463,7 @@ def svg_convergencia(hist, unidad, ancho=760, alto=260):
                + " ".join(f"{X(h[0]):.1f},{Y(h[1]):.1f}" for h in pts) + '"/>')
     for h in pts:
         out.append(f'<circle cx="{X(h[0]):.1f}" cy="{Y(h[1]):.1f}" r="6" fill="transparent">'
-                   f'<title>Generación {h[0]}: {_n(h[1], 2)} {unidad}, {h[2]} camiones, {_n(h[3], 1)} km</title></circle>')
+                   f'<title>Generación {h[0]}: {_n(h[1], 2)} {unidad}, {h[2]} rutas, {_n(h[3], 1)} km</title></circle>')
     out.append('</svg>')
     return "\n".join(out)
 
@@ -389,10 +521,9 @@ def panel_resumen(D):
                 f'<td>{_n(km_tot - km_sec["recoleccion"], 1)}</td><td>{_n(km_tot, 1)}</td><td>{_h(sum(horas))}</td>'
                 f'<td>{des["galones"]:.1f}</td><td>{_n(des["costo_usd"], 2)}</td></tr>')
 
-    jornadas = svg_barras_h(
-        [(f"Camión {c['id']}", c['horas'], color_camion(c['id']),
-          f"Camión {c['id']}: {_h(c['horas'])}, {len(c['viajes'])} viaje(s), {c['kg'] / 1000:.2f} t")
-         for c in cams], "h", limite=jornada, etq_limite=f"jornada efectiva de {jornada:.1f} h", d=2)
+    horario = svg_horario(D)
+    rec_max = max((horas_recoleccion(c) for c in cams), default=0.0)
+    con_hora = bool(cams) and desfase_h(D, cams[0]) is not None
     km_barras = svg_barras_h(
         [(ETQ_CORTA[t], km_sec[t], None,
           f"{NOMBRE_TIPO[t]}: {_n(km_sec[t], 1)} km ({km_sec[t] / km_tot * 100:.1f} %)") for t in TIPOS],
@@ -414,6 +545,9 @@ def panel_resumen(D):
         ('Zona', f"{cor['zona']} (día {cor.get('dia')})" if cor.get('zona') is not None else 'ciudad entera'),
         ('Reparación', cor.get('reparar', 'si')), ('Días acumulados', f"{cor.get('dias_acumulados', 1.0):g}"),
         ('Fusión de esquinas', f"{cor.get('fusion_m', 80.0):g} m"),
+        ('Reparto de la basura', {'zona': 'por zona (D11)', 'parroquia': 'por parroquia'}.get(
+            cor.get('reparto', 'parroquia'), cor.get('reparto'))),
+        ('Arranque', f"desde {cor['inicial']}" if cor.get('inicial') else 'sin solución previa'),
         ('Tiempo de la corrida', f"{cor['minutos']:.1f} min" if cor.get('minutos') else 'sin dato'),
     ]
     tabla_params = "".join(f'<tr><td>{_e(a)}</td><td>{_e(b)}</td></tr>' for a, b in params)
@@ -423,17 +557,17 @@ def panel_resumen(D):
 {aviso}
 <div class="ficha"><div class="valores">
 {_cifra(_n(des['costo_usd'], 2), 'USD', 'costo del día en esta zona' if D.get('zona_info') else 'costo de la jornada')}
-{_cifra(n, 'camiones', f"de {CONFIG['MAX_TRUCKS']} por horario" if D.get('zona_info') else f"de {CONFIG['MAX_TRUCKS']} disponibles")}
+{_cifra(n, 'rutas', f"camiones a la vez en este horario, de {CONFIG['MAX_TRUCKS']}" if D.get('zona_info') else f"de {CONFIG['MAX_TRUCKS']} camiones disponibles")}
 {_cifra(_n(km_tot, 1), 'km', 'recorridos por la flota')}
 {_cifra(_n(D['kg_total'] / 1000, 2), 't', 'de basura recolectada')}
 </div></div>
 <dl class="embudo">
 <div><dt>Paradas (clientes)</dt><dd>{D['clientes']:,}</dd></div>
 <div><dt>Viajes al relleno</dt><dd>{viajes}</dd></div>
-<div><dt>Jornada promedio</dt><dd>{_h(sum(horas) / n if n else 0)}</dd></div>
-<div><dt>Jornada más larga</dt><dd>{_h(max(horas) if horas else 0)}</dd></div>
+<div><dt>Jornada más larga</dt><dd>{_h(max(horas) if horas else 0)} <small>de {jornada:.1f} h</small></dd></div>
+<div><dt>Recolección más larga</dt><dd>{_h(rec_max)} <small>de {CONFIG['MAX_COLLECTION_TIME']:g} h</small></dd></div>
 <div><dt>Diésel</dt><dd>{_n(des['galones'], 1)} gal</dd></div>
-<div><dt>Emisiones</dt><dd>{des['co2_kg'] / 1000:.2f} t CO<sub>2</sub></dd></div>
+<div><dt>Emisiones</dt><dd>{des['co2_kg'] / 1000:.2f} t CO<sub>2</sub> · {_n(des.get('co_kg') or 0, 2)} kg CO</dd></div>
 <div><dt>km improductivos</dt><dd>{improd:.1f} %</dd></div>
 <div><dt>Cobertura</dt><dd>{texto_cob}</dd></div>
 </dl>
@@ -442,13 +576,13 @@ def panel_resumen(D):
 <div class="ficha"><div class="ecs">
 {_ec('Costo', '<i>c</i><sub>km</sub> × <i>D</i> + <i>c</i><sub>cam</sub> × <i>C</i>',
      f"{D['c_km']:.4f} × {_n(km_tot, 2)} + {_n(D['c_cam'], 2)} × {n} = <b>{_n(des['costo_usd'], 2)} USD</b>",
-     'D: km de la flota; C: camiones. Detalle de cada término en la pestaña Modelo.')}
+     'D: km de la flota; C: rutas (una tripulación en un turno). Detalle en la pestaña Modelo.')}
 </div></div>
 <table class="compacta texto2">
 <tr><th>Componente</th><th>Cálculo</th><th>USD</th><th>%</th></tr>
 <tr><td>Diésel</td><td>{_n(des['galones'], 1)} gal × {CONFIG['FUEL_PRICE_PER_GALLON']:.3f} USD/gal</td><td>{_n(des['combustible_usd'], 2)}</td><td>{des['combustible_usd'] / des['costo_usd'] * 100:.1f}</td></tr>
 <tr><td>Mantenimiento y llantas</td><td>{_n(km_tot, 1)} km × {CONFIG['MAINTENANCE_USD_PER_KM']:.3f} USD/km</td><td>{_n(des['mantenimiento_usd'], 2)}</td><td>{des['mantenimiento_usd'] / des['costo_usd'] * 100:.1f}</td></tr>
-<tr><td>Tripulación</td><td>{n} camiones × {_n(D['c_cam'], 2)} USD</td><td>{_n(des['tripulacion_usd'], 2)}</td><td>{des['tripulacion_usd'] / des['costo_usd'] * 100:.1f}</td></tr>
+<tr><td>Tripulación</td><td>{n} rutas × {_n(D['c_cam'], 2)} USD</td><td>{_n(des['tripulacion_usd'], 2)}</td><td>{des['tripulacion_usd'] / des['costo_usd'] * 100:.1f}</td></tr>
 {f"<tr><td>Carbono</td><td></td><td>{_n(des['carbono_usd'], 2)}</td><td></td></tr>" if des['carbono_usd'] else ''}
 <tr class="suma"><td>Total</td><td></td><td>{_n(des['costo_usd'], 2)}</td><td>100</td></tr>
 </table>
@@ -458,18 +592,19 @@ def panel_resumen(D):
 <p>Solo {100 - improd:.1f} % de los km se recorren entre paradas. El resto son traslados: del garaje a la zona, a Pichacay ({_n(D['km_garaje_relleno'], 2)} km del garaje) y de vuelta.</p>
 <figure class="grafico">{km_barras}</figure>
 
-<h3>Jornada de cada camión</h3>
-<figure class="grafico">{jornadas}</figure>
+<h3>Horario de cada ruta</h3>
+<p>{("Supuesto: cada ruta llega a su primera parada al inicio del horario de la zona. La recolección (azul) debe caber en las " + f"{CONFIG['MAX_COLLECTION_TIME']:g} h de la ventana, y la jornada completa en {jornada:.1f} h.") if con_hora else f"Horas desde la salida del garaje. La jornada completa debe caber en {jornada:.1f} h."}</p>
+<figure class="grafico">{horario}</figure>
 
 <h3>Carga de cada viaje</h3>
 <figure class="grafico">{svg_viajes(cams, cap)}</figure>
 
-<h3>Detalle por camión</h3>
+<h3>Detalle por ruta</h3>
 <div class="tabla-ancha"><table class="compacta">
-<tr><th>Camión</th><th>Paradas</th><th>Viajes</th><th>Carga (t)</th><th>km recolección</th><th>km traslados</th><th>km total</th><th>Jornada</th><th>Diésel (gal)</th><th>Costo (USD)</th></tr>
+<tr><th>Ruta</th><th>Paradas</th><th>Viajes</th><th>Carga (t)</th><th>km recolección</th><th>km traslados</th><th>km total</th><th>Jornada</th><th>Diésel (gal)</th><th>Costo (USD)</th></tr>
 {filas_cam}{fila_tot}
 </table></div>
-<p class="nota">Costo por camión: sus km × {D['c_km']:.3f} USD/km + {_n(D['c_cam'], 2)} USD de tripulación.</p>
+<p class="nota">Costo por ruta: sus km × {D['c_km']:.3f} USD/km + {_n(D['c_cam'], 2)} USD de tripulación.</p>
 
 {bloque_conv}
 
@@ -481,24 +616,35 @@ def panel_resumen(D):
 def panel_viajes(D):
     filas = []
     c_km = D['c_km']
+    con_hora = bool(D['camiones']) and desfase_h(D, D['camiones'][0]) is not None
+    hora = _reloj if con_hora else _h
     for c in D['camiones']:
+        d = desfase_h(D, c) or 0.0
         for j, v in enumerate(c['viajes'], 1):
             origen = 'Garaje' if j == 1 else 'Relleno'
-            filas.append(f'<tr><td>{c["id"]}</td><td>{j}</td><td>{origen}</td><td>{v["clientes"]:,}</td>'
-                         f'<td>{_n(v["kg"])}</td><td>{v["km"]:.2f}</td><td>{v["km"] / CONFIG["KM_PER_GALLON"]:.2f}</td>'
-                         f'<td>{v["km"] * c_km:.2f}</td><td>{_h(v["fin_h"] - v["inicio_h"])}</td><td>{_h(v["fin_h"])}</td></tr>')
+            filas.append(f'<tr><td>{c["id"]}</td><td>{j}</td><td>{origen}</td><td>{hora(v["inicio_h"] + d)}</td>'
+                         f'<td>{hora(v["rec_inicio_h"] + d)}–{hora(v["rec_fin_h"] + d)}</td><td>{hora(v["fin_h"] + d)}</td>'
+                         f'<td>{v["clientes"]:,}</td><td>{_n(v["kg"])}</td><td>{v["km"]:.1f}</td>'
+                         f'<td>{v["km"] / CONFIG["KM_PER_GALLON"]:.1f}</td><td>{v["km"] * c_km:.2f}</td></tr>')
         kr = c['km']['regreso']
-        filas.append(f'<tr class="fin"><td>{c["id"]}</td><td>Regreso</td><td>Relleno</td><td>—</td><td>—</td>'
-                     f'<td>{kr:.2f}</td><td>{kr / CONFIG["KM_PER_GALLON"]:.2f}</td><td>{kr * c_km:.2f}</td>'
-                     f'<td>{_h(c["horas_regreso"])}</td><td>{_h(c["horas"])}</td></tr>')
+        sale = hora(c['viajes'][-1]['fin_h'] + d) if c['viajes'] else '—'
+        filas.append(f'<tr class="fin"><td>{c["id"]}</td><td>Regreso</td><td>Relleno</td><td>{sale}</td><td>—</td>'
+                     f'<td>{hora(c["horas"] + d)} <small>en el garaje</small></td><td>—</td><td>—</td><td>{kr:.1f}</td>'
+                     f'<td>{kr / CONFIG["KM_PER_GALLON"]:.1f}</td><td>{kr * c_km:.2f}</td></tr>')
+    if con_hora:
+        nota = (f"Horas del día, con el supuesto de que cada ruta llega a su primera parada al inicio del "
+                f"horario de la zona. «Descarga»: hora en que termina en Pichacay ({CONFIG['LANDFILL_TIME_H'] * 60:g} min "
+                f"de pesaje, espera y descarga).")
+    else:
+        nota = "Horas desde que la ruta sale del garaje."
     return f'''
-<h2>Viajes de cada camión</h2>
-<p>Un viaje va del garaje (o del relleno) a sus paradas y termina al descargar en Pichacay. Es el cuadro de viajes que imprime main.py.</p>
+<h2>Viajes de cada ruta</h2>
+<p>Una ruta es un camión con su tripulación en un turno. Un viaje va del garaje (o del relleno) a sus paradas y termina al descargar en Pichacay.</p>
 <div class="tabla-ancha"><table class="compacta viajes">
-<tr><th>Camión</th><th>Viaje</th><th>Sale de</th><th>Paradas</th><th>Carga (kg)</th><th>km</th><th>Diésel (gal)</th><th>Diésel y mant. (USD)</th><th>Duración</th><th>Termina a las</th></tr>
+<tr><th>Ruta</th><th>Viaje</th><th>Sale de</th><th>Sale</th><th>Recolección</th><th>Descarga</th><th>Paradas</th><th>Carga (kg)</th><th>km</th><th>Diésel (gal)</th><th>Diésel y mant. (USD)</th></tr>
 {"".join(filas)}
 </table></div>
-<p class="nota">"Termina a las" es el tiempo desde que el camión sale del garaje. La jornada efectiva máxima es {jornada_efectiva_h():.1f} h (turno de {CONFIG['MAX_SHIFT_TIME']:g} h menos el tiempo improductivo).</p>
+<p class="nota">{nota} La jornada completa debe caber en {jornada_efectiva_h():.1f} h (turno de {CONFIG['MAX_SHIFT_TIME']:g} h menos el tiempo improductivo).</p>
 '''
 
 
@@ -538,13 +684,13 @@ def panel_modelo(D):
 
 <section id="m-problema">
 <h3>El problema</h3>
-<p>Es un problema de ruteo de vehículos con capacidad (CVRP) y varios viajes por camión. Cada camión sale del garaje, recoge basura en sus paradas hasta llenarse, descarga en el relleno de Pichacay, vuelve a la zona y repite hasta terminar su jornada; al final regresa al garaje.</p>
+<p>Es un problema de ruteo de vehículos con capacidad (CVRP) y varios viajes por ruta. Una <b>ruta</b> es un camión con su tripulación en un turno: sale del garaje, recoge basura en sus paradas hasta llenarse, descarga en el relleno de Pichacay, vuelve a la zona y repite hasta terminar; al final regresa al garaje.</p>
 <ul>
-<li>Cada parada se atiende una sola vez y por un solo camión.</li>
+<li>Cada parada se atiende una sola vez y por una sola ruta.</li>
 <li>Ningún viaje lleva más de <i>Q</i> = {C['MAX_CAPACITY']:g} t.</li>
 <li>Ninguna ruta (un turno) dura más de <i>H</i> = {C['MAX_SHIFT_TIME']:g} h × (1 − {C['OFF_ROUTE_FRACTION']:g}) = {jornada_efectiva_h():.2f} h, contando el regreso al garaje.</li>
 <li>La recolección de cada ruta cabe en <i>H</i><sub>rec</sub> = {C['MAX_COLLECTION_TIME']:g} h (una ventana de la EMAC).</li>
-<li>Se usan como máximo <i>C</i><sub>máx</sub> = {C['MAX_TRUCKS']} camiones por horario {_ref('flota')}. Cada camión de esta página es una ruta: una tripulación en un turno.</li>
+<li>Como mucho <i>C</i><sub>máx</sub> = {C['MAX_TRUCKS']} rutas a la vez en un horario, que es la flota de recolectores {_ref('flota')}. Un camión puede hacer dos rutas al día, una de mañana y otra de tarde o de noche; la portada de la semana cuenta los camiones de cada día.</li>
 <li>Objetivo: el menor costo del día en USD.</li>
 </ul>
 <p>La ciudad se divide en las 8 zonas de recolección de la EMAC, cada una con sus días (LMV o MJS) y un horario de 4 h {_ref('zonas')}. Cada zona y tipo de día es un problema aparte: el primer día de la semana (lunes o martes) junta 3 días de basura y los otros, 2. El camión puede usar todas las calles; solo cambian las paradas. Esta página es: <b>{_e(texto_zona(D.get('zona_info'), cor))}</b>.</p>
@@ -565,7 +711,7 @@ def panel_modelo(D):
 
 <section id="m-aptitud">
 <h3>Función de aptitud</h3>
-<p>La aptitud es el costo en dólares de la jornada; el algoritmo la minimiza. Cada camión usado es una jornada con su tripulación {_ref('docs')}.</p>
+<p>La aptitud es el costo en dólares del día en la zona; el algoritmo la minimiza. Cada ruta es una jornada con su tripulación {_ref('docs')}.</p>
 <div class="ficha"><div class="ecs">
 {_ec('<i>F</i>', '<i>c</i><sub>km</sub> × <i>D</i> + <i>c</i><sub>cam</sub> × <i>C</i> + <i>γ</i> × máx(0, <i>C</i> − <i>C</i><sub>máx</sub>)',
      f"{D['c_km']:.4f} × {_n(km, 2)} + {_n(D['c_cam'], 2)} × {n} + 10<sup>7</sup> × máx(0, {n} − {C['MAX_TRUCKS']}) = <b>{_n(D['desglose']['costo_usd'] + (C['PENALTY_FLEET_EXCESS'] * max(0, n - C['MAX_TRUCKS'])), 2)} USD</b>",
@@ -574,13 +720,13 @@ def panel_modelo(D):
 {_tabla_vars([
     ('<i>F</i>', 'Aptitud de una solución (a minimizar)', 'USD', ''),
     ('<i>D</i>', 'Kilómetros de toda la flota: salidas del garaje, recolección, viajes al relleno y regreso al garaje', f"{_n(km, 1)} km", 'simulación'),
-    ('<i>C</i>', 'Camiones usados (jornadas)', str(n), 'simulación'),
+    ('<i>C</i>', 'Rutas (jornadas de una tripulación)', str(n), 'simulación'),
     ('<i>c</i><sub>km</sub>', 'Costo por km: diésel y mantenimiento', f"{D['c_km']:.4f} USD/km", 'sección siguiente'),
-    ('<i>c</i><sub>cam</sub>', 'Costo de la tripulación de un camión por jornada', f"{_n(D['c_cam'], 2)} USD", 'más abajo'),
+    ('<i>c</i><sub>cam</sub>', 'Costo de la tripulación de una ruta (una jornada)', f"{_n(D['c_cam'], 2)} USD", 'más abajo'),
     ('<i>C</i><sub>máx</sub>', 'Flota disponible', str(C['MAX_TRUCKS']), _ref('flota')),
-    ('<i>γ</i>', 'Penalización por cada camión sobre la flota: es tan grande que el algoritmo siempre prefiere soluciones dentro de las 28 unidades', '10<sup>7</sup> USD', 'decisión de modelo'),
+    ('<i>γ</i>', 'Penalización por cada ruta sobre la flota: es tan grande que el algoritmo siempre prefiere soluciones dentro de las 28 unidades', '10<sup>7</sup> USD', 'decisión de modelo'),
 ])}
-<p class="nota">Un camión más cuesta lo mismo que {D['c_cam'] / D['c_km']:.0f} km. Así el algoritmo compara directamente agregar un camión con los km que ahorra.
+<p class="nota">Una ruta más cuesta lo mismo que {D['c_cam'] / D['c_km']:.0f} km. Así el algoritmo compara directamente agregar una ruta con los km que ahorra.
 Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el camión recoge al pasar, y el recorrido extra ya se paga en km.</p>
 </section>
 
@@ -620,9 +766,12 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 <h3>Emisiones</h3>
 <div class="ficha"><div class="ecs">
 {_ec('CO<sub>2</sub>', '<i>D</i> × <i>f</i> / <i>r</i>', f"{_n(km, 1)} × {C['CO2_KG_PER_GALLON']:g} / {C['KM_PER_GALLON']:g} = <b>{_n(D['desglose']['co2_kg'] / 1000, 2)} t</b>")}
+{_ec('CO', '<i>D</i> × <i>f</i><sub>CO</sub> / <i>r</i>', f"{_n(km, 1)} × {C['CO_KG_PER_GALLON'] * 1000:.1f} g / {C['KM_PER_GALLON']:g} = <b>{_n(D['desglose'].get('co_kg') or 0, 2)} kg</b>", 'monóxido de carbono; solo se reporta')}
 </div></div>
 {_tabla_vars([('<i>f</i>', 'CO<sub>2</sub> por galón de diésel', f"{C['CO2_KG_PER_GALLON']:g} kg/gal", _ref('epa')),
-              ('<i>f</i> / <i>r</i>', 'CO<sub>2</sub> por km', f"{e_km:.3f} kg/km", '')])}
+              ('<i>f</i> / <i>r</i>', 'CO<sub>2</sub> por km', f"{e_km:.3f} kg/km", ''),
+              ('<i>f</i><sub>CO</sub>', 'CO por galón: 6.10 g por kg de diésel (camiones pesados) × 3.21 kg de diésel por galón',
+               f"{C['CO_KG_PER_GALLON'] * 1000:.1f} g/gal", _ref('emep') + ' <span class="conf baja">Baja: la guía da de 2.79 a 13.80 g/kg; depende del motor</span>')])}
 <p class="nota">Las emisiones son proporcionales al diésel, así que minimizar el costo ya las minimiza. Se pueden ponderar aparte con un precio del carbono (<code>CO2_PRICE_USD_PER_KG</code>, hoy {C['CO2_PRICE_USD_PER_KG']:g}).</p>
 </section>
 
@@ -647,7 +796,7 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
     ('<i>H</i>', 'Turno; tiempo improductivo', f"{C['MAX_SHIFT_TIME']:g} h; {C['OFF_ROUTE_FRACTION'] * 100:g} %", _ref('chofer', 'tchob')),
     ('<i>H</i><sub>rec</sub>', 'Recolección máxima por ruta (ventana)', f"{C['MAX_COLLECTION_TIME']:g} h", _ref('emac_gpc')),
 ])}
-<p class="nota">Dentro de un viaje, el camión va al relleno cuando la siguiente parada ya no le cabe.</p>
+<p class="nota">Dentro de un viaje, el camión va al relleno cuando la siguiente parada ya no le cabe. Las horas del día de las pestañas Resumen y Viajes suponen que cada ruta llega a su primera parada al inicio del horario de la zona; el modelo solo exige que la recolección dure como mucho {C['MAX_COLLECTION_TIME']:g} h.</p>
 </section>
 
 <section id="m-demanda">
@@ -657,7 +806,7 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 
 <section id="m-repr">
 <h3>Cromosoma y decodificación</h3>
-<p>Un individuo es una permutación de todas las paradas (un "recorrido gigante"): dice en qué orden se atienden, no qué camión atiende a cada una. La decodificación lo corta en camiones y viajes {_ref('prins')}.</p>
+<p>Un individuo es una permutación de todas las paradas (un "recorrido gigante"): dice en qué orden se atienden, no qué camión atiende a cada una. La decodificación lo corta en rutas y viajes {_ref('prins')}.</p>
 <p>Con el <b>split</b>, el corte es óptimo para esa permutación: una programación dinámica prueba todas las formas de partirla en jornadas consecutivas que respetan la capacidad, la jornada efectiva de {jornada_efectiva_h():.2f} h y la recolección de {C['MAX_COLLECTION_TIME']:g} h, y elige la más barata.</p>
 <div class="ficha"><div class="ecs">
 {_ec('<i>V</i>[0]', '0')}
@@ -668,7 +817,7 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 
 <section id="m-inicial">
 <h3>Población inicial</h3>
-<p>De {pob} individuos: {n_cw} de Clarke y Wright, {n_nn} de vecino más cercano y {n_al} al azar.</p>
+<p>De {pob} individuos: {n_cw} de Clarke y Wright, {n_nn} de vecino más cercano y {n_al} al azar{" (uno de ellos se reemplaza por la solución del primer día: ver abajo)" if cor.get('inicial') else ""}.</p>
 <div class="ficha"><div class="ecs">
 {_ec('<i>a</i><sub>ij</sub>', '<i>d</i>(<i>g</i>, <i>i</i>) + <i>d</i>(<i>j</i>, <i>g</i>) − <i>d</i>(<i>i</i>, <i>j</i>)', '', 'ahorro de Clarke y Wright: km que se ahorran al atender j justo después de i en vez de con dos salidas del garaje g')}
 </div></div>
@@ -676,19 +825,21 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 <li><b>Clarke y Wright</b> {_ref('cw')}: une rutas en orden de mayor ahorro mientras quepan en el camión. La primera es determinista; las demás saltan cada unión con probabilidad {C['CW_RANDOMNESS']:g} para dar variedad.</li>
 <li><b>Vecino más cercano</b>: desde el garaje, elige al azar entre el {C['NN_RANDOMNESS'] * 100:g} % de paradas pendientes más cercanas.</li>
 <li><b>Al azar</b>: una permutación cualquiera, para diversidad.</li>
+<li><b>Arranque en caliente</b> (días que no son el primero de la semana): la mejor solución del primer día de la zona entra como un individuo más. Las paradas son las mismas y hay menos basura, así que esas rutas también sirven, y el día no puede costar más que el primero. {f"Esta corrida partió de <code>{_e(cor['inicial'])}</code>." if cor.get('inicial') else "Esta corrida no partió de una solución previa."}</li>
 </ul>
+<p class="nota">Clarke y Wright solo aporta el orden de las paradas: la decodificación vuelve a cortar ese orden en rutas que respetan la capacidad y las {C['MAX_COLLECTION_TIME']:g} h.</p>
 </section>
 
 <section id="m-reparar">
 <h3>Reparación: recoger al pasar</h3>
-<p>Antes de evaluar cada individuo, si el camino hacia la siguiente parada pasa por paradas aún pendientes, se las adelanta en el cromosoma siempre que quepan en la carga y en la jornada de ese camión. Así el orden imita lo que hace un camión real. {"Activada en esta corrida." if cor.get('reparar', 'si') == 'si' else "Desactivada en esta corrida."}</p>
+<p>Antes de evaluar cada individuo, si el camino hacia la siguiente parada pasa por paradas aún pendientes, se las adelanta en el cromosoma siempre que quepan en la carga y en la jornada de esa ruta. Así el orden imita lo que hace un camión real. {"Activada en esta corrida." if cor.get('reparar', 'si') == 'si' else "Desactivada en esta corrida."}</p>
 </section>
 
 <section id="m-ops">
 <h3>Selección, cruce y mutación</h3>
 <ul>
-<li><b>Elitismo</b>: los {n_el} mejores pasan sin cambios a la siguiente generación (1/6 de la población).</li>
-<li><b>Selección</b>: cada padre se elige al azar entre los {n_pa} mejores (la mitad de la población).</li>
+<li><b>Elitismo</b>: los {n_el} mejores pasan sin cambios a la siguiente generación ({C['ELITE_FRACTION'] * 100:.0f} % de la población).</li>
+<li><b>Selección</b>: cada padre se elige al azar entre los {n_pa} mejores ({C['PARENT_POOL_FRACTION'] * 100:.0f} % de la población).</li>
 <li><b>Cruce por subrecorridos cercanos</b>: se toma una parada al azar y sus {C['CROSSOVER_K_NEIGHBORS']} paradas más cercanas; el hijo las conserva en las posiciones del padre 1 y completa el resto en el orden del padre 2.</li>
 <li><b>Mutación</b>, con probabilidad {C['MUTATION_PROBABILITY']:g}, una de dos al 50 %: <i>intercambio cercano</i> (cambia una parada con una de sus 15 más cercanas) o <i>inversión 2-opt</i> (invierte un tramo del cromosoma solo si acorta el recorrido).</li>
 </ul>
@@ -701,7 +852,7 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 <li>Reparar y evaluar cada individuo (decodificación y aptitud); guardar la mejor solución.</li>
 <li>Ordenar por aptitud; la nueva población empieza con la élite.</li>
 <li>Completarla con hijos: dos padres, cruce y mutación.</li>
-<li>Repetir desde 2 durante {cor.get('generaciones') or C['GENERATIONS']} generaciones; cada {C['CHECKPOINT_EVERY']} se guarda la mejor solución en <code>resultados/</code>.</li>
+<li>Repetir desde 2 hasta {cor.get('generaciones') or C['GENERATIONS']} generaciones{f", o antes si pasan {cor['sin_mejora']} sin mejorar la mejor solución" if cor.get('sin_mejora') else ""}; cada {C['CHECKPOINT_EVERY']} se guarda la mejor solución en <code>resultados/</code>.{f" Esta corrida terminó en la generación {cor.get('generacion', 0) + 1}." if cor.get('generacion') is not None else ""}</li>
 <li>Verificar que la mejor solución cubra todos los puntos originales.</li>
 </ol>
 </section>
@@ -711,10 +862,11 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 <table class="compacta texto2">
 <tr><th>Parámetro</th><th>Valor</th><th>Fuente</th></tr>
 <tr><td>Población</td><td>{pob}</td><td>argumento --population</td></tr>
-<tr><td>Generaciones</td><td>{cor.get('generaciones') or C['GENERATIONS']}</td><td>argumento --generations</td></tr>
+<tr><td>Generaciones</td><td>hasta {cor.get('generaciones') or C['GENERATIONS']}{f"; corrió {cor.get('generacion', 0) + 1}" if cor.get('generacion') is not None else ""}</td><td>argumento --generations</td></tr>
+<tr><td>Parada sin mejora</td><td>{cor.get('sin_mejora') or "no"}</td><td>argumento --sin-mejora: generaciones sin mejorar antes de parar</td></tr>
 <tr><td>Semilla</td><td>{cor.get('semilla')}</td><td>argumento --seed: misma semilla, mismo resultado</td></tr>
-<tr><td>Élite</td><td>{n_el} (1/6)</td><td>{_ref('heredado')}</td></tr>
-<tr><td>Grupo de padres</td><td>{n_pa} (1/2)</td><td>{_ref('heredado')}</td></tr>
+<tr><td>Élite</td><td>{n_el} ({C['ELITE_FRACTION'] * 100:.0f} %)</td><td>{_ref('heredado')}</td></tr>
+<tr><td>Grupo de padres</td><td>{n_pa} ({C['PARENT_POOL_FRACTION'] * 100:.0f} %)</td><td>{_ref('heredado')}</td></tr>
 <tr><td>Probabilidad de mutación</td><td>{C['MUTATION_PROBABILITY']:g}</td><td>{_ref('heredado')} (el código heredado mutaba siempre)</td></tr>
 <tr><td>Vecinos en el cruce</td><td>{C['CROSSOVER_K_NEIGHBORS']}</td><td>{_ref('heredado')}</td></tr>
 <tr><td>Individuos de Clarke y Wright; azar</td><td>{C['CW_INDIVIDUALS']}; {C['CW_RANDOMNESS']:g}</td><td>{_ref('heredado')}</td></tr>
@@ -731,6 +883,9 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 <li>Solo basura domiciliaria urbana: no incluye mercados, grandes generadores, barrido ni la zona rural.</li>
 <li>No se incluye el costo fijo del vehículo (depreciación, seguro) ni horas extra.</li>
 <li>Las descargas ocurren al llenarse el camión; el split no elige el mejor lugar para descargar.</li>
+<li>Reparto de la basura por zona (D11): los habitantes de cada parroquia se reparten entre las zonas por área, como si la densidad fuera uniforme dentro de la parroquia. Comparado con WorldPop, sobrestima la zona 7 y subestima la 1 (docs/02_demanda.md).</li>
+<li>La hora de cada evento supone que cada ruta empieza a recoger al inicio del horario de la zona.</li>
+<li>CO: factor europeo para camiones pesados, no medido en la flota de la EMAC.</li>
 </ul>
 </section>
 </div></div>
@@ -749,12 +904,13 @@ def pagina(D):
     des = D['desglose']
     n = len(D['camiones'])
     titulo = (f"{texto_zona(D.get('zona_info'), cor)} · semilla {cor.get('semilla')}: "
-              f"{n} camiones, {_n(des['km'], 1)} km, {_n(des['costo_usd'], 2)} USD")
+              f"{n} rutas, {_n(des['km'], 1)} km, {_n(des['costo_usd'], 2)} USD")
     tabs = "".join(f'<button role="tab" id="t-{k}" aria-controls="p-{k}" aria-selected="false" tabindex="-1">{t}</button>'
                    for k, t in PESTANAS)
     datos_js = dict(
         camiones=[dict(id=c['id'], color=color_camion(c['id']), trazo=trazo_camion(c['id']),
                        clientes=c['clientes'], kg=round(c['kg'], 1), horas=round(c['horas'], 4),
+                       desfase=desfase_h(D, c),
                        km={t: round(v, 3) for t, v in c['km'].items()}, costo=round(c['costo'], 2), viajes=c['viajes'], paradas=c['paradas'],
                        lineas=c['lineas']) for c in D['camiones']],
         garaje=D['garaje'], relleno=D['relleno'], tipos=TIPOS, nombre_tipo=NOMBRE_TIPO,
@@ -770,11 +926,11 @@ def pagina(D):
 <aside class="lateral">
 <dl class="cifras">
 <div><dt>Costo</dt><dd>{_n(des['costo_usd'], 0)} USD</dd></div>
-<div><dt>Camiones</dt><dd>{n} de {CONFIG['MAX_TRUCKS']}</dd></div>
+<div><dt>Rutas</dt><dd>{n} de {CONFIG['MAX_TRUCKS']}</dd></div>
 <div><dt>Distancia</dt><dd>{_n(des['km'], 0)} km</dd></div>
 <div><dt>Basura</dt><dd>{D['kg_total'] / 1000:,.1f} t</dd></div>
 </dl>
-<div class="grupo"><h3>Camiones</h3>
+<div class="grupo"><h3>Rutas</h3>
 <div class="botones"><button type="button" id="todos">Mostrar todos</button><button type="button" id="ninguno">Ocultar todos</button></div>
 <ul class="lista-cam" id="lista-cam"></ul>
 <p class="nota-p">1 a 8: línea continua; 9 a 16: guiones; 17 a 24: puntos.</p>
@@ -792,7 +948,7 @@ def pagina(D):
 </aside>
 <div class="zona-mapa"><div id="mapa" class="mapa-grande" tabindex="0" aria-label="Mapa de rutas"></div>
 <div class="info" id="info" aria-live="polite"><h4>Cómo leer el mapa</h4>
-<p>Cada color es un camión. Elija uno en la lista o haga clic en su recorrido para ver sus viajes, su carga y su jornada, y para reproducir su recorrido en orden.</p>
+<p>Cada color es una ruta: un camión con su tripulación en este turno. Elija una en la lista o haga clic en su recorrido para ver sus viajes, su carga y su jornada, y para reproducir su recorrido en orden.</p>
 <p class="vacio">Clic en una parada: su orden, su basura y la hora de llegada.</p></div></div>
 </section>
 <section class="panel" id="p-resumen" role="tabpanel" aria-labelledby="t-resumen" hidden>{panel_resumen(D)}</section>
@@ -884,6 +1040,10 @@ table.vars th:last-child { width: 30%; }
 .fuentes a { word-break: break-all; }
 figure.grafico { margin: 14px 0 20px; }
 figure.grafico svg { width: 100%; display: block; }
+.svg-horario .etq { font-size: 12px; fill: #1C2B36; }
+.svg-horario .eje { font-size: 11px; fill: #5B6B76; }
+.leyenda-h { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: #5B6B76; margin-top: 6px; }
+.leyenda-h .sw { border-radius: 2px; }
 svg .lbl { font: 400 13px "Public Sans", sans-serif; fill: var(--tinta); }
 svg .val { font: 600 13px "Public Sans", sans-serif; fill: var(--tinta); }
 svg .tick { font: 400 11px "Public Sans", sans-serif; fill: var(--tenue); }
@@ -981,6 +1141,8 @@ const D = __DATOS__;
 const fmt = (x, d = 1) => Number(x).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const hm = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
+const reloj = h => { let m = Math.round(h * 60); const d = Math.floor(m / 1440); m -= d * 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` + (d > 0 ? ' (+1)' : ''); };
 const TINTA = '#1C2B36';
 
 // ---------- Pestañas ----------
@@ -1055,8 +1217,8 @@ function muestraLinea(c) {
 }
 function listaCamiones() {
   document.getElementById('lista-cam').innerHTML = D.camiones.map(c =>
-    `<li id="li-${c.id}"><input type="checkbox" id="v-${c.id}" checked aria-label="Mostrar el camión ${c.id}">${muestraLinea(c)}` +
-    `<button type="button" data-cam="${c.id}"><b>Camión ${c.id}</b><small>${c.viajes.length} viaje${c.viajes.length > 1 ? 's' : ''}, ${fmt(c.kg / 1000, 1)} t, ${hm(c.horas)}</small></button></li>`).join('');
+    `<li id="li-${c.id}"><input type="checkbox" id="v-${c.id}" checked aria-label="Mostrar la ruta ${c.id}">${muestraLinea(c)}` +
+    `<button type="button" data-cam="${c.id}"><b>Ruta ${c.id}</b><small>${c.viajes.length} viaje${c.viajes.length > 1 ? 's' : ''}, ${fmt(c.kg / 1000, 1)} t, ${hm(c.horas)}</small></button></li>`).join('');
   D.camiones.forEach(c => {
     document.getElementById('v-' + c.id).addEventListener('change', e => {
       if (e.target.checked) visible.add(c.id); else visible.delete(c.id); actualizarVisibles(); });
@@ -1081,15 +1243,17 @@ function enfocar(id) {
   const kmRec = c.km.recoleccion, kmTot = c.km.total;
   const anchoJ = Math.min(100, c.horas / D.jornada * 100);
   const filasV = c.viajes.map((v, j) => `<tr><td>${j + 1}</td><td>${v.clientes}</td><td>${fmt(v.kg, 0)}</td>` +
-    `<td>${fmt(v.kg / D.cap_kg * 100, 0)} %</td><td>${fmt(v.km, 1)}</td><td>${hm(v.fin_h - v.inicio_h)}</td></tr>`).join('');
-  verInfo(`<h4>${muestraLinea(c)} Camión ${c.id}</h4>` + filas([
+    `<td>${fmt(v.kg / D.cap_kg * 100, 0)} %</td><td>${fmt(v.km, 1)}</td><td>${hv(v.rec_inicio_h)}–${hv(v.rec_fin_h)}</td></tr>`).join('');
+  const hv = h => c.desfase === null ? hm(h) : reloj(h + c.desfase);
+  verInfo(`<h4>${muestraLinea(c)} Ruta ${c.id}</h4>` + filas([
     ['Paradas', c.clientes.toLocaleString('en-US')], ['Basura', fmt(c.kg / 1000, 2) + ' t'],
     ['Distancia', `${fmt(kmTot, 1)} km <small>(${fmt(kmRec, 1)} recolectando)</small>`],
-    ['Jornada', hm(c.horas)], ['Diésel', fmt(kmTot / D.km_gal, 1) + ' gal'],
+    ['Jornada', c.desfase === null ? hm(c.horas) : `${hv(0)} a ${hv(c.horas)} <small>(${hm(c.horas)})</small>`],
+    ['Diésel', fmt(kmTot / D.km_gal, 1) + ' gal'],
     ['Costo', `${fmt(c.costo, 2)} USD`]]) +
     `<div class="barra-j" title="Jornada: ${hm(c.horas)} de ${D.jornada} h"><span style="left:0;width:${anchoJ}%;background:${c.color}"></span><i style="left:calc(100% - 2px)"></i></div>` +
     `<p class="vacio" style="font-size:12px;margin:0">Jornada usada: ${fmt(c.horas / D.jornada * 100, 0)} % de ${D.jornada} h</p>` +
-    `<table><thead><tr><th>Viaje</th><th>Paradas</th><th>kg</th><th>Cap.</th><th>km</th><th>Duración</th></tr></thead><tbody>${filasV}</tbody></table>` +
+    `<table><thead><tr><th>Viaje</th><th>Paradas</th><th>kg</th><th>Cap.</th><th>km</th><th>Recolección</th></tr></thead><tbody>${filasV}</tbody></table>` +
     `<p style="font-size:12px" class="vacio">Costo: ${fmt(kmTot, 1)} km × ${fmt(D.c_km, 3)} USD/km + ${fmt(D.c_cam, 2)} USD de tripulación.</p>` +
     `<button type="button" class="reproducir" id="btn-anim">Reproducir el recorrido en orden</button> <span id="estado-anim" class="vacio" style="font-size:12px"></span>`);
   document.getElementById('btn-anim').addEventListener('click', () => reproducir(c));
@@ -1100,7 +1264,8 @@ function clicParada(c, i) {
   const p = c.paradas[i];
   if (enfocado !== c.id) enfocar(c.id);
   L.popup({ maxWidth: 260 }).setLatLng([p[1], p[0]]).setContent(
-    `<b>Camión ${c.id}, parada ${i + 1} de ${c.paradas.length}</b><br>Viaje ${p[3]}<br>${fmt(p[2], 1)} kg<br>Llega a las ${hm(p[4])} de jornada`).openOn(mapa);
+    `<b>Ruta ${c.id}, parada ${i + 1} de ${c.paradas.length}</b><br>Viaje ${p[3]}<br>${fmt(p[2], 1)} kg<br>` +
+    (c.desfase === null ? `Llega a las ${hm(p[4])} de jornada` : `Llega a las ${reloj(p[4] + c.desfase)}`)).openOn(mapa);
 }
 // Animación: un punto recorre el camino del camión en el orden de la ruta.
 function pararAnim() { if (anim) { cancelAnimationFrame(anim.raf); mapa.removeLayer(anim.m); anim = null; } }
@@ -1244,6 +1409,7 @@ def generar(vrp, rutas, corrida, salida, verbose=True):
     os.makedirs(os.path.dirname(salida) or ".", exist_ok=True)
     with open(salida, "w", encoding="utf-8") as f:
         f.write(pagina(D))
+    exportar_rutas(D, salida)
     if verbose:
         print(f"\n  Reporte HTML: {salida} ({os.path.getsize(salida) / 1e6:.1f} MB)")
     return D

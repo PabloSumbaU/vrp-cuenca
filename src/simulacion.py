@@ -87,7 +87,8 @@ def simular_camion(vrp, ruta):
                tiene n_viaje = 0.
       paradas  [nodo, kg, n_viaje, hora_llegada].
       viajes   un dict por viaje al relleno: clientes, kg, carga_t, km, horas
-               (duración, desde la salida hasta llegar al relleno), inicio_h, fin_h.
+               (duración, desde la salida hasta llegar al relleno), inicio_h, fin_h,
+               rec_inicio_h y rec_fin_h (llegada al primer cliente y fin del último).
       km, horas, carga_t, carga_max_t, clientes
       horas_recoleccion  de la llegada al primer cliente al fin del último
       horas_relleno      tiempo en el relleno (LANDFILL_TIME_H por viaje)
@@ -145,7 +146,10 @@ def simular_camion(vrp, ruta):
             if primera_llegada is None:
                 primera_llegada = llegada
             sv = servicio_h(q)
+            if viaje.get('rec_inicio_h') is None:
+                viaje['rec_inicio_h'] = llegada
             s['horas'] += sv
+            viaje['rec_fin_h'] = s['horas']
             s['horas_recoleccion'] = s['horas'] - primera_llegada
             viaje['horas'] += sv
             paradas.append([n, q * 1000.0, n_viaje, llegada])

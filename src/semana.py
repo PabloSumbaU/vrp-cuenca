@@ -83,7 +83,9 @@ def resumir(carpeta="resultados", semillas=(42,), zonas=None):
                           'rutas_min': math.ceil(t / CONFIG['MAX_CAPACITY'] - 1e-9) if t else None,
                           'semilla': sem, 'n_semillas': len(corridas),
                           'costo_usd': d.get('costo_usd'), 'aptitud': c['fitness'],
-                          'generaciones': c.get('generaciones'), 'poblacion': c.get('poblacion')})
+                          'generaciones': c.get('generaciones'), 'poblacion': c.get('poblacion'),
+                          'generaciones_corridas': (c['generacion'] + 1) if c.get('generacion') is not None else None,
+                          'inicial': c.get('inicial')})
     por_dia = []
     for dia_sem in DIAS_SEMANA:
         grupo = next(g for g, cal in CALENDARIO.items() if any(dia_sem in v for v in cal.values()))

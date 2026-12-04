@@ -192,6 +192,7 @@ def guardar_checkpoint(ruta, gen, fitness, rutas, args, desglose_costo=None, his
                    'camiones': len(rutas), 'desglose': desglose_costo,
                    'semilla': args.seed, 'poblacion': args.population,
                    'generaciones': args.generations, 'reparar': args.reparar,
+                   'sin_mejora': getattr(args, 'sin_mejora', 0),
                    'fusion_m': args.fusion_m, 'dias_acumulados': args.dias_acumulados,
                    'zona': args.zona, 'dia': args.dia if args.zona is not None else None,
                    'reparto': args.reparto, 'toneladas': toneladas, 'horas': horas,
