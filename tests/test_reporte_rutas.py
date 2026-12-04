@@ -121,6 +121,30 @@ check("modelo: función de aptitud con sus valores",
 check("cada cita apunta a una fuente que existe",
       all(f'id="f-{k}"' in H for k in set(re.findall(r'href="#f-([a-z0-9_]+)"', H))))
 
+check("las rutas se llaman «Ruta» (no «Camión»)",
+      "Viajes de cada ruta" in H and "Horario de cada ruta" in H and "<b>Camión " not in H)
+check("sin zona: el horario va en horas desde la salida", rr.desfase_h(D, c1) is None and "Ruta 1:" in H)
+# Con zona: cada ruta llega a su primera parada al inicio del horario.
+Dz = dict(D, zona_info={'zona': 3, 'dias': 'LMV', 'hora_inicio': 15, 'hora_fin': 19})
+ok_h = all(abs(rr.tiempos_ruta(c, rr.desfase_h(Dz, c))[1][1] - 15.0) < 1e-9 for c in Dz['camiones'])
+check("con zona: la recolección de cada ruta empieza a las 15:00", ok_h)
+ts = rr.tiempos_ruta(c1, 0.0)
+check("los tramos del horario son consecutivos y terminan con la jornada",
+      all(abs(a[2] - b[1]) < 1e-9 for a, b in zip(ts, ts[1:])) and abs(ts[-1][2] - c1['horas']) < 1e-9
+      and abs(rr.horas_recoleccion(c1) - simular_camion(vrp, rutas[0])['horas_recoleccion']) < 1e-3)
+check("hora del día: pasada la medianoche se marca", rr._reloj(24.5) == "00:30 (+1)" and rr._reloj(15.25) == "15:15")
+Hz = rr.pagina(Dz)
+check("con zona: la tabla de viajes da horas del día", "ventana de recolección 15:00–19:00" in Hz and "15:00–" in Hz)
+tmp_r = tempfile.mkdtemp()
+Dz['corrida'] = dict(D['corrida'], zona=3, dia='primero', semilla=1)
+rj = rr.exportar_rutas(Dz, os.path.join(tmp_r, "reporte_rutas_zona3_primero_seed1.html"))
+with open(rj, encoding="utf-8") as f:
+    RJ = json.load(f)
+check("exporta las rutas para la portada (.rutas.json)",
+      rj.endswith("reporte_rutas_zona3_primero_seed1.rutas.json") and len(RJ['rutas']) == 8 and RJ['con_hora']
+      and all(r['l'] and abs(r['h'][0] - (15 - (c['primera_h'] - c['viajes'][0]['inicio_h']))) < 1e-3
+              for r, c in zip(RJ['rutas'], Dz['camiones'])))
+
 print("\n4. Reconstruir una corrida guardada")
 CONFIG['MAX_CAPACITY'] = 12.0
 ruta_g = os.path.join(tempfile.mkdtemp(), "grafo_sintetico.graphml")

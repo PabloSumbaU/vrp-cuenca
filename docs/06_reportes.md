@@ -75,10 +75,10 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 
 | Pestaña | Contenido |
 |---|---|
-| **Mapa de rutas** | Un color por camión, que cambia de trazo cada 8 camiones (continuo, guiones, puntos). Traslados al relleno, paradas, garaje y relleno. Al elegir un camión: sus cifras, su jornada frente a la jornada efectiva (6.8 h), la carga de cada viaje frente a las 12 t y un recorrido animado. Al hacer clic en una parada: su orden, viaje, basura y hora de llegada |
-| **Resumen** | Costo, camiones, km, toneladas, viajes, jornada, diésel, CO2, km improductivos y cobertura. Desglose del costo, km por sección, jornada y carga por camión, convergencia del algoritmo y parámetros de la corrida |
-| **Viajes** | El cuadro de viajes de la consola |
-| **Modelo y algoritmo** | El problema, los datos de la instancia, la función de aptitud con sus variables y fuentes, los tiempos, las restricciones, la demanda, la representación, los operadores, los parámetros y los supuestos por confirmar |
+| **Mapa de rutas** | Un color por ruta (un camión con su tripulación en un turno), que cambia de trazo cada 8 rutas (continuo, guiones, puntos). Traslados al relleno, paradas, garaje y relleno. Al elegir una ruta: sus cifras, su jornada (de qué hora a qué hora), la carga y el horario de recolección de cada viaje y un recorrido animado. Al hacer clic en una parada: su orden, viaje, basura y hora de llegada |
+| **Resumen** | Costo, rutas, km, toneladas, viajes, jornada y recolección más largas, diésel, CO2 y CO, km improductivos y cobertura. Desglose del costo, km por sección, **horario de cada ruta** (traslado, recolección, relleno y regreso sobre la ventana de la zona), carga por viaje, detalle por ruta, convergencia y parámetros de la corrida (con el reparto y el arranque) |
+| **Viajes** | Cada viaje con la hora de salida, la recolección (de qué hora a qué hora) y la hora de descarga en el relleno; el regreso, con la hora de llegada al garaje |
+| **Modelo y algoritmo** | El problema, los datos de la instancia, la función de aptitud con sus variables y fuentes, el costo por km y de tripulación, las emisiones (CO2 y CO), los tiempos y restricciones, la demanda (según el reparto), la representación, la población inicial (con el arranque en caliente), los operadores, el ciclo (con la parada sin mejora), los parámetros y los supuestos por confirmar |
 | **Fuentes** | Lista numerada, con enlaces |
 
 **Cómo se calcula:**
@@ -92,6 +92,13 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 - **Geometría:** el camino más corto de cada tramo, con la forma de cada arista de
   OSM, simplificada a ~1 m y codificada en enteros con diferencias para que la
   página pese poco.
+- **Horas del día:** la simulación mide el tiempo desde la salida del garaje. Para
+  mostrar horas del día se supone que cada ruta llega a su primera parada al inicio
+  del horario de la zona (`desfase_h`); el modelo solo exige que la recolección dure
+  como mucho 4 h. Pasada la medianoche, la hora lleva "(+1)".
+- **Archivo para la portada:** junto a cada página se escribe
+  `reporte_rutas_….rutas.json` (`exportar_rutas`): las líneas de recolección de
+  cada ruta, simplificadas a ~6 m, y su hora de salida y de regreso.
 
 ### 3.1 Fondos del mapa
 
@@ -123,7 +130,8 @@ toneladas por día. El archivo se llama `reporte_rutas_zona<Z>_<dia>_seed<N>.htm
 |---|---|
 | Cifras | Costo de la semana (y USD/t), rutas, camiones del día de más trabajo, km y toneladas |
 | Zonas de recolección | Mapa de las 8 zonas de la EMAC recortadas al límite urbano, con garaje y relleno. Al hacer clic en una zona: días, horario, toneladas, rutas, km, costo y enlace a sus rutas |
-| Por día | Camiones por día frente a la flota (gráfico) y tabla de rutas, camiones, km, toneladas y costo |
+| Rutas del día (mapa) | Selector de día (lunes a sábado): dibuja la recolección de todas las rutas de ese día sobre la ciudad, con el color de su zona. Usa los `.rutas.json` de las páginas de rutas; sin ellos, la portada indica cómo generarlos (`--reportes`) |
+| Por día | Camiones por día frente a la flota (gráfico), tabla de rutas, camiones, km, toneladas, horas, diésel, CO2, CO y costo, y el **horario de un primer día**: por zona, de la primera salida al último regreso y la ventana de recolección |
 | Por zona y tipo de día | Toneladas, rutas, mínimo por capacidad, km, costo y enlace a la página de rutas de la semilla elegida |
 | Contraste con datos de la EMAC | Toneladas, camiones, personal, km por camión y carga por ruta frente a las referencias |
 | El modelo en breve | Resumen; la explicación completa está en la página de rutas |

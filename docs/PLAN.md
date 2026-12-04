@@ -66,6 +66,8 @@ alternativas.
 | 5 | Calidad del algoritmo: convergencia | Hecho |
 | 6 | Presentación de resultados | Hecho (23 de noviembre de 2026) |
 | 7 | Observaciones de la presentación | Hecho (3 de diciembre de 2026); resultados finales en `resultados/zona_cw` |
+| 8 | Presentación de resultados y rutas | En curso: falta regenerar las páginas en local |
+| 9 | Rendimiento | Pendiente |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -344,6 +346,35 @@ Resultados, con su cálculo. Las horas se guardan en el JSON de cada corrida
 - La columna "Mín. por capacidad" (techo de t ÷ 12) es una referencia, no un mínimo:
   una ruta puede hacer más de un viaje al relleno (zona 2, primer día: 7 rutas para
   84.5 t). Se renombró a "Rutas de un viaje".
+
+### Hito 8. Presentación de resultados y rutas — en curso
+
+Mostrar mejor los resultados sin cambiarlos (estilo limpio; no hay que repetir
+corridas). PR `hito-8-presentacion`.
+- [x] **«Ruta» en vez de «Camión»** en la página de cada zona: una ruta es un camión
+  con su tripulación en un turno. Evita confundir las 12 rutas de una zona con los
+  21 camiones del día de la portada.
+- [x] **Horas del día.** Viajes: hora de salida, recolección (de qué hora a qué
+  hora) y descarga; el regreso, con la llegada al garaje. Supuesto de presentación:
+  cada ruta llega a su primera parada al inicio del horario de la zona.
+- [x] **Horario de cada ruta** (Resumen): traslado, recolección, relleno y regreso
+  sobre la ventana de la zona. Reemplaza el gráfico de jornada por camión.
+- [x] **Portada:** selector de día que dibuja todas las rutas de ese día sobre la
+  ciudad (de los `.rutas.json` que escribe cada página de rutas), y horario de un
+  primer día por zona en Resultados.
+- [x] **Revisión de las pestañas Modelo y Parámetros:** terminología de rutas, CO
+  con su fuente, arranque en caliente, Clarke & Wright solo da el orden, parada
+  sin mejora, generaciones corridas, supuestos nuevos (reparto por área, hora del
+  día, CO).
+- [x] Pruebas: 173 verificaciones.
+- [ ] Regenerar en local: `semana.py --solo-resumen --reportes --semillas 1 2 3
+  --carpeta resultados/zona_cw`.
+
+### Hito 9. Rendimiento — pendiente
+
+Bajar el tiempo de las corridas sin cambiar los resultados (mismas semillas, mismas
+soluciones). Se mide primero dónde se va el tiempo ([08_pendientes.md](08_pendientes.md),
+sección 3).
 
 ### Después de esta etapa
 

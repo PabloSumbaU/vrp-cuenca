@@ -33,6 +33,9 @@ from src.reporte_rutas import svg_barras_h, _limite_geojson
 
 COLOR = {'LMV': ['#2F5DA8', '#4F7BC4', '#7A9DD6', '#1F3F78'],
          'MJS': ['#C08A22', '#D7A443', '#E6C27A', '#8C6418']}
+from src.zonas import CALENDARIO as _CAL
+# [(día, grupo, tipo)] de lunes a sábado, del calendario de src/zonas.py.
+DIAS_SEMANA = [(d, g, t) for d in 'LMXJVS' for g, cal in _CAL.items() for t, v in cal.items() if d in v]
 DIA_LARGO = {'L': 'Lunes', 'M': 'Martes', 'X': 'Miércoles', 'J': 'Jueves', 'V': 'Viernes', 'S': 'Sábado'}
 FUSION_M = 80          # esquinas de una misma calle a <= 80 m se atienden en una parada
 
@@ -47,6 +50,72 @@ def _n(x, d=0):
 
 def nombre_reporte(zona, dia, semilla):
     return f"reporte_rutas_zona{zona}_{dia}_seed{semilla}.html"
+
+
+def rutas_semana(R, carpeta):
+    """Rutas de cada zona y día, de los .rutas.json que escribe src/reporte_rutas.py
+    junto a cada página de rutas. {"zona_dia": {...}}; vacío si no se generaron."""
+    import json
+    from src.reporte_rutas import nombre_rutas_json
+    out = {}
+    for f in R['filas']:
+        ruta = os.path.join(carpeta, nombre_rutas_json(nombre_reporte(f['zona'], f['dia'], f['semilla'])))
+        if os.path.exists(ruta):
+            with open(ruta, encoding="utf-8") as fh:
+                out[f"{f['zona']}_{f['dia']}"] = json.load(fh)
+    return out
+
+
+def svg_horario_dia(R, rutas, dia='primero', ancho=760, alto_fila=26):
+    """Horario de las 8 zonas en un día del tipo `dia`: de la primera salida del garaje
+    al último regreso de sus rutas (claro) y la ventana de recolección (oscuro)."""
+    filas = sorted((f for f in R['filas'] if f['dia'] == dia), key=lambda f: (f['dias'] != 'LMV', f['hora_inicio']))
+    datos = []
+    for f in filas:
+        r = rutas.get(f"{f['zona']}_{dia}")
+        hs = [x['h'] for x in (r or {}).get('rutas', []) if x.get('h')]
+        if not r or not r.get('con_hora') or not hs:
+            return ''
+        datos.append((f, min(h[0] for h in hs), max(h[1] for h in hs)))
+    if not datos:
+        return ''
+    h0 = int(min(d[1] for d in datos))
+    h1 = int(max(d[2] for d in datos)) + 1
+    izq, der, top = 130, 150, 8
+    w = ancho - izq - der
+    alto_g = len(datos) * alto_fila
+
+    def x(h):
+        return izq + (h - h0) / (h1 - h0) * w
+
+    out = [f'<svg viewBox="0 0 {ancho} {top + alto_g + 44}" role="img" aria-label="Horario de las zonas">']
+    for h in range(h0, h1 + 1, 2):
+        out.append(f'<line x1="{x(h):.1f}" x2="{x(h):.1f}" y1="{top}" y2="{top + alto_g}" stroke="#D5DDE2"/>'
+                   f'<text x="{x(h):.1f}" y="{top + alto_g + 16}" text-anchor="middle" font-size="11" fill="#5B6B76">{h % 24:02d}:00</text>')
+    prev = None
+    for i, (f, a, b) in enumerate(datos):
+        y = top + i * alto_fila
+        if prev and prev != f['dias']:
+            out.append(f'<line x1="0" x2="{ancho}" y1="{y}" y2="{y}" stroke="#1C2B36" stroke-width="1"/>')
+        prev = f['dias']
+        col = COLOR[f['dias']][0]
+        out.append(f'<text x="{izq - 10}" y="{y + alto_fila / 2 + 4:.1f}" text-anchor="end" font-size="12" fill="#1C2B36">'
+                   f'Zona {f["zona"]} · {f["dias"]}</text>'
+                   f'<rect x="{x(a):.1f}" y="{y + 6}" width="{x(b) - x(a):.1f}" height="{alto_fila - 12}" fill="{col}" opacity=".3">'
+                   f'<title>Zona {f["zona"]}: primera salida {_hora(a)}, último regreso {_hora(b)}</title></rect>'
+                   f'<rect x="{x(f["hora_inicio"]):.1f}" y="{y + 6}" width="{x(f["hora_fin"]) - x(f["hora_inicio"]):.1f}" '
+                   f'height="{alto_fila - 12}" fill="{col}"><title>Zona {f["zona"]}: ventana de recolección '
+                   f'{f["hora_inicio"]:02d}:00–{f["hora_fin"] % 24:02d}:00</title></rect>'
+                   f'<text x="{ancho - der + 10}" y="{y + alto_fila / 2 + 4:.1f}" font-size="12" fill="#5B6B76">'
+                   f'{f["rutas"]} rutas · {_hora(a)}–{_hora(b)}</text>')
+    out.append(f'<text x="{izq}" y="{top + alto_g + 36}" font-size="12" fill="#5B6B76">Oscuro: ventana de recolección. '
+               f'Claro: de la primera salida del garaje al último regreso.</text></svg>')
+    return "".join(out)
+
+
+def _hora(h):
+    m = round(h * 60) % (24 * 60)
+    return f"{m // 60:02d}:{m % 60:02d}"
 
 
 def _zonas_geojson(R, zonas):
@@ -315,7 +384,9 @@ def _parametros(R):
     m_chofer = costo_mensual_trabajador(C['SALARY_DRIVER'])
     m_recol = costo_mensual_trabajador(C['SALARY_COLLECTOR'])
     pobl = sorted({f.get('poblacion') for f in R['filas'] if f.get('poblacion')})
-    gens = [f.get('generaciones') for f in R['filas'] if f.get('generaciones')]
+    gens = [f.get('generaciones_corridas') for f in R['filas'] if f.get('generaciones_corridas')]
+    gmax = max((f.get('generaciones') or 0 for f in R['filas']), default=0)
+    arranque = sum(1 for f in R['filas'] if f.get('inicial'))
     sem = R['semillas']
     co2 = (f" + CO2 {C['CO2_PRICE_USD_PER_KG']:g} USD/kg" if C['CO2_PRICE_USD_PER_KG'] else "")
     return [
@@ -378,9 +449,12 @@ def _parametros(R):
         ("Algoritmo genético", [
             ("Cromosoma", "orden de las paradas", "Un split óptimo (Prins) lo corta en rutas que cumplen capacidad, jornada y horario."),
             ("Población", ", ".join(map(str, pobl)) if pobl else str(C['POPULATION_SIZE']), "Elegida con el experimento de convergencia."),
-            ("Generaciones", f"{min(gens):,}–{max(gens):,}" if gens else "—", "Hasta 5,000; se detiene tras 1,000 generaciones sin mejora."),
+            ("Generaciones corridas", f"{min(gens):,}–{max(gens):,}" if gens else "—",
+             f"Hasta {gmax:,}; cada corrida se detiene antes si pasan 1,000 generaciones sin mejorar (--sin-mejora)."),
             ("Semillas", ", ".join(map(str, sem)), "Por cada zona y día se queda la de menor costo."),
-            ("Población inicial", "Clarke & Wright, vecino más cercano y aleatorias", f"{C['CW_INDIVIDUALS']} de Clarke & Wright; {C['NN_FRACTION'] * 100:g} % de vecino más cercano."),
+            ("Población inicial", "Clarke & Wright, vecino más cercano y aleatorias", f"{C['CW_INDIVIDUALS']} de Clarke & Wright; {C['NN_FRACTION'] * 100:g} % de vecino más cercano. Clarke & Wright solo aporta el orden de las paradas; el split lo corta en rutas."),
+            ("Arranque en caliente", f"{arranque} de {len(R['filas'])} corridas" if arranque else "no",
+             "Los días que no son el primero de la semana parten también de la mejor solución del primer día de su zona: mismas paradas, menos basura."),
             ("Élite y padres", f"{C['ELITE_FRACTION'] * 100:.0f} % · {C['PARENT_POOL_FRACTION'] * 100:.0f} %", "Se conserva la mejor sexta parte; los padres salen de la mejor mitad."),
             ("Operadores", "cruce por barrio · intercambio · 2-opt", f"El cruce copia un barrio de {C['CROSSOVER_K_NEIGHBORS']} paradas cercanas; la reparación recoge las paradas por las que el camión pasa."),
         ]),
@@ -449,6 +523,15 @@ def _camiones_tabla(R):
                      f"<td><b>{_n(d['camiones'])}</b></td></tr>")
     return (f"<table class='calc'><tr><th>Día</th>{cab}<th>máx(mañana, tarde + noche)</th><th>Camiones</th></tr>"
             f"{''.join(filas)}</table>")
+
+
+def _selector_dia(rutas):
+    if not rutas:
+        return ('<span class="tenue">Las rutas de cada día aparecen aquí al generar las páginas de rutas '
+                '(semana.py --reportes).</span>')
+    ops = "".join(f'<option value="{d}">{DIA_LARGO[d]}</option>' for d, _, _ in DIAS_SEMANA)
+    return (f'<label for="dia-rutas">Rutas del día:</label> <select id="dia-rutas"><option value="">ninguno</option>{ops}</select>'
+            f'<span id="info-dia" class="tenue"></span>')
 
 
 def _cifras(R):
@@ -587,8 +670,12 @@ def pagina(R, zonas, carpeta, dc=None):
     paneles = "".join(f'<div class="calculo" id="c-{i}" hidden><h3>{_e(num)} {_e(uni)}: cómo se calculó</h3>{h}</div>'
                       for i, num, uni, _, h in cifras)
 
+    rutas = rutas_semana(R, carpeta)
     datos = {'zonas': _zonas_geojson(R, zonas), 'limite': _limite_geojson(),
-             'garaje': [LAT_ESTACION, LON_ESTACION], 'relleno': [LAT_RELLENO, LON_RELLENO]}
+             'garaje': [LAT_ESTACION, LON_ESTACION], 'relleno': [LAT_RELLENO, LON_RELLENO],
+             'rutas': {k: [x['l'] for x in v['rutas']] for k, v in rutas.items()},
+             'calendario': {d: {'grupo': g, 'tipo': t} for d, g, t in DIAS_SEMANA}}
+    horario_dia = svg_horario_dia(R, rutas)
     aviso = ("" if R['completo'] else
              f'<p class="aviso">Faltan corridas: {_e(", ".join(R["faltan"]))}. Las cifras están incompletas.</p>')
     if len(R.get('repartos') or []) > 1:
@@ -615,6 +702,7 @@ def pagina(R, zonas, carpeta, dc=None):
 <p class="leyenda"><span style="background:#2F5DA8"></span>Lunes, miércoles y viernes<br><span style="background:#C08A22"></span>Martes, jueves y sábado<br>
 <span class="punto" style="background:#1C2B36"></span>Garaje <span class="punto" style="background:#A8455A"></span>Relleno de Pichacay</p>
 <p class="tenue">Haga clic en una zona para ver sus toneladas, rutas y costo, y abrir sus rutas.</p></div>
+<p class="dia-rutas">{_selector_dia(rutas)}</p>
 <p class="semana">{resumen_mapa}<br><a href="#resultados">Ver los resultados</a></p>
 <p class="fondo"><label for="fondo">Fondo:</label> <select id="fondo"></select> <span id="aviso-fondo" class="tenue"></span></p>
 </aside>
@@ -638,6 +726,9 @@ def pagina(R, zonas, carpeta, dc=None):
 <h2>Por día</h2>
 <figure>{barras_cam}</figure>
 <table><tr><th>Día</th><th>Grupo</th><th>Rutas</th><th>Camiones</th><th>km</th><th>t</th><th>Horas</th><th>Diésel (gal)</th><th>CO2 (kg)</th><th>CO (kg)</th><th>Costo (USD)</th></tr>{filas_dia}</table>
+{(f"""<h3>Horario de un primer día (lunes y martes)</h3>
+<p class="nota">Cada ruta llega a su primera parada al inicio del horario de su zona; antes viaja desde el garaje y después va al relleno y regresa. Las rutas de la mañana (08–12) y las de la tarde y la noche usan turnos distintos; los turnos de tarde (13:00–21:30) y de noche (15:00–24:00) se cruzan, por eso sus rutas se suman al contar camiones.</p>
+<figure>{horario_dia}</figure>""") if horario_dia else ""}
 
 <h2>Por zona y tipo de día</h2>
 <p class="nota">Primer día de la semana (lunes o martes): 3 días de basura acumulada; otros días: 2. «Rutas de un viaje» = techo(toneladas / {CONFIG['MAX_CAPACITY']:g} t): una referencia, no un mínimo, porque una ruta puede hacer más de un viaje al relleno.</p>
@@ -680,6 +771,9 @@ header h1 { margin:0; font-size:21px; font-weight:800; line-height:1.25; } heade
 .leyenda span { display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-1px; }
 .leyenda .punto { border-radius:50%; margin-left:0; } .leyenda .punto + .punto, .leyenda span.punto:nth-of-type(4) { margin-left:12px; }
 .semana { margin:0; border-top:1px solid var(--linea); padding-top:12px; color:var(--tenue); }
+.dia-rutas { margin:0 0 12px; }
+.dia-rutas select { font:inherit; margin-left:4px; }
+.dia-rutas #info-dia { display:block; font-size:13px; margin-top:4px; }
 .fondo { margin:auto 0 0; color:var(--tenue); }
 .num-zona { font:800 15px "Public Sans",sans-serif; color:#1C2B36; text-shadow:0 0 3px #fff, 0 0 3px #fff; text-align:center; }
 .leaflet-interactive:focus { outline:none; }
@@ -798,6 +892,27 @@ const capa = L.geoJSON(D.zonas, {
 }).addTo(mapa);
 D.zonas.features.forEach(f => L.marker(f.properties.centro, { interactive: false,
   icon: L.divIcon({ className: 'num-zona', html: String(f.properties.zona), iconSize: [20, 20] }) }).addTo(mapa));
+// ---- Rutas de un día (de los .rutas.json de cada página de rutas) ----
+function decod(c) { const o = []; let x = 0, y = 0; for (let i = 0; i < c.length; i += 2) { x += c[i]; y += c[i + 1]; o.push([y / 1e5, x / 1e5]); } return o; }
+let capaRutas = null;
+const selDia = document.getElementById('dia-rutas');
+if (selDia) selDia.addEventListener('change', () => {
+  if (capaRutas) { mapa.removeLayer(capaRutas); capaRutas = null; }
+  const d = selDia.value, info = document.getElementById('info-dia');
+  if (!d) { capa.setStyle({ fillOpacity: .55 }); info.textContent = ''; return; }
+  const cal = D.calendario[d]; let n = 0, zs = [];
+  capaRutas = L.layerGroup();
+  D.zonas.features.forEach(f => {
+    const p = f.properties;
+    if (p.dias !== cal.grupo) return;
+    const rs = D.rutas[p.zona + '_' + cal.tipo] || [];
+    zs.push(p.zona); n += rs.length;
+    rs.forEach(ls => ls.forEach(l => L.polyline(decod(l), { color: p.color, weight: 1.6, opacity: .9, interactive: false }).addTo(capaRutas)));
+  });
+  capa.setStyle(f => ({ fillOpacity: f.properties.dias === cal.grupo ? .12 : .04 }));
+  capaRutas.addTo(mapa);
+  info.textContent = `${n} rutas en las zonas ${zs.join(', ')} (${cal.tipo === 'primero' ? '3 días de basura' : '2 días de basura'}). Solo se dibuja la recolección.`;
+});
 L.circleMarker(D.garaje, { radius: 8, color: '#fff', weight: 3, fillColor: '#1C2B36', fillOpacity: 1 }).bindTooltip('Garaje (Planta de Operaciones)', { permanent: true, direction: 'right' }).addTo(mapa);
 L.circleMarker(D.relleno, { radius: 8, color: '#fff', weight: 3, fillColor: '#A8455A', fillOpacity: 1 }).bindTooltip('Relleno de Pichacay', { permanent: true, direction: 'right' }).addTo(mapa);
 mostrar(location.hash.slice(1));

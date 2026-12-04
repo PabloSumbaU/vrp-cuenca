@@ -17,10 +17,12 @@ src/semana.py y main.py --zona). Detalle: docs/propuesta_zonas.md.
      main.py --reparto, reconstrucción de corridas viejas y nuevas, y las cifras
      nuevas del resumen (habitantes, horas, diésel, CO2, CO).
   7. Arranque en caliente del día 'otro' con la solución del primer día.
+  8. Portada: rutas de cada día en el mapa y horario de un primer día.
 
     python -X utf8 tests\\test_zonas.py
 """
 import argparse
+import re
 import json
 import os
 import sys
@@ -305,6 +307,30 @@ main.guardar_checkpoint(semana.ruta_resultado(tmp7, 7, 'primero', 2), 0, fit_p -
 check("semana.py arranca desde la semilla de menor costo del primer día",
       semana_cli.mejor_primero(tmp7, 7, [1, 2, 3]) == semana.ruta_resultado(tmp7, 7, 'primero', 2)
       and semana_cli.mejor_primero(tmp7, 5, [1, 2]) is None)
+
+# ---------------------------------------------------------------------------
+print("\n8. Portada: rutas por día y horario")
+from src import pagina_semana as ps  # noqa: E402
+from src.reporte_rutas import nombre_rutas_json  # noqa: E402
+check("calendario de la semana: L y M son primer día; X, J, V, S son otro día",
+      [(d, t) for d, _, t in ps.DIAS_SEMANA] == [('L', 'primero'), ('M', 'primero'), ('X', 'otro'),
+                                                ('J', 'otro'), ('V', 'otro'), ('S', 'otro')])
+txt0 = pagina_semana6(R6, Z, tmp6, dc=dcz)
+check("sin los .rutas.json, la portada explica cómo ver las rutas", "semana.py --reportes" in txt0
+      and 'id="dia-rutas"' not in txt0)
+for f in R6['filas']:
+    h0 = f['hora_inicio'] - 0.75
+    with open(os.path.join(tmp6, nombre_rutas_json(ps.nombre_reporte(f['zona'], f['dia'], f['semilla']))), "w") as fh:
+        json.dump({'zona': f['zona'], 'dia': f['dia'], 'con_hora': True,
+                   'rutas': [{'id': 1, 'h': [h0, h0 + 6.0], 'l': [[-7899000, -290000, 100, 100]]}]}, fh)
+rs = ps.rutas_semana(R6, tmp6)
+txt8 = pagina_semana6(R6, Z, tmp6, dc=dcz)
+check("con los .rutas.json: selector de día y rutas en los datos del mapa",
+      len(rs) == 16 and 'id="dia-rutas"' in txt8 and '"1_primero": [[[-7899000' in txt8)
+svg8 = ps.svg_horario_dia(R6, rs)
+check("horario de un primer día: las 8 zonas con su ventana y sus rutas",
+      len(re.findall(r'Zona \d: ventana de recolección', svg8)) == 8 and "07:15" in svg8)
+check("la portada muestra el horario en Resultados", "Horario de un primer día" in txt8)
 
 print(f"\n{'TODO OK' if all(OK) else 'HAY FALLAS'}: {sum(OK)}/{len(OK)} pruebas")
 sys.exit(0 if all(OK) else 1)
