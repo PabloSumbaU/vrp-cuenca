@@ -131,6 +131,7 @@ def _zonas_geojson(R, zonas):
         orden = sorted(Z[Z['dias'] == z['dias']]['hora_inicio']).index(z['hora_inicio'])
         c = z.geometry.representative_point()
         props = {'zona': int(z['zona']), 'dias': z['dias'], 'horario': f"{z['hora_inicio']:02d}–{z['hora_fin']:02d}",
+                 'hi': int(z['hora_inicio']), 'hf': int(z['hora_fin']),
                  'color': COLOR[z['dias']][orden % 4], 'centro': [round(c.y, 5), round(c.x, 5)]}
         hab = (R.get('habitantes_zona') or {}).get(int(z['zona']))
         if hab:
@@ -827,7 +828,12 @@ def _selector_dia(rutas):
             f'<label>Velocidad <select id="ad-vel"><option value="300">×300</option><option value="1000" selected>×1000</option>'
             f'<option value="2500">×2500</option></select></label>'
             f'<input type="range" id="ad-t" min="0" max="1000" value="0" aria-label="Hora del día">'
-            f'<span class="reloj" id="ad-reloj"></span><span id="ad-cont" class="cont"></span></span>')
+            f'<span class="reloj" id="ad-reloj"></span><span id="ad-cont" class="cont"></span>'
+            f'<span id="ad-linea" class="linea"></span><span id="ad-zonas" class="zonas-estado"></span>'
+            f'<span class="tenue explica">Cada ruta sale del garaje con el tiempo justo para llegar a su primera '
+            f'parada al inicio del horario de su zona (tramo claro de la línea). Por eso el día empieza antes de '
+            f'las 08:00 y a distinta hora cada día: depende de qué tan lejos del garaje queda la primera parada '
+            f'de cada ruta.</span></span>')
 
 
 def _cifras(R):
@@ -1091,6 +1097,12 @@ header h1 { margin:0; font-size:21px; font-weight:800; line-height:1.25; } heade
 .anim-dia input[type=range] { grid-column:1 / -1; width:100%; }
 .anim-dia .reloj { font-size:28px; font-weight:700; font-variant-numeric:tabular-nums; }
 .anim-dia .cont { color:var(--tenue); line-height:1.4; grid-column:1 / -1; }
+.anim-dia .linea { grid-column:1 / -1; } .anim-dia .linea svg { width:100%; display:block; cursor:pointer; }
+.anim-dia .zonas-estado { grid-column:1 / -1; display:flex; flex-direction:column; gap:3px; }
+.anim-dia .zonas-estado span { display:flex; align-items:center; gap:6px; }
+.anim-dia .zonas-estado i { width:10px; height:10px; border-radius:2px; flex:none; }
+.anim-dia .zonas-estado b { font-weight:600; min-width:52px; }
+.anim-dia .explica { grid-column:1 / -1; font-size:12px; line-height:1.4; }
 .tabla-ancha { overflow-x:auto; }
 .fondo { margin:auto 0 0; color:var(--tenue); }
 .num-zona { font:800 15px "Public Sans",sans-serif; color:#1C2B36; text-shadow:0 0 3px #fff, 0 0 3px #fff; text-align:center; }
@@ -1270,7 +1282,29 @@ function prepararDia(d) {
     r.m = L.circleMarker(r.pts[0], { radius: 4.5, color: '#fff', weight: 1.5, fillColor: r.color, fillOpacity: 1, renderer: lienzoDia, interactive: false });
     r.k = -1; });
   const t0 = Math.min(...rs.map(r => r.ini)), t1 = Math.max(...rs.map(r => r.fin));
-  AD = { rs, capa, t0, t1, t: t0, play: false, raf: 0, previo: 0 };
+  // Una fila por zona del día: de la primera salida al último regreso, y su ventana.
+  const zs = [];
+  D.zonas.features.forEach(f => { const p = f.properties; if (p.dias !== cal.grupo) return;
+    const mias = rs.filter(r => r.zona === p.zona); if (!mias.length) return;
+    zs.push({ zona: p.zona, color: p.color, hi: p.hi * 3600, hf: p.hf * 3600, horario: p.horario, n: mias.length,
+      ini: Math.min(...mias.map(r => r.ini)), fin: Math.max(...mias.map(r => r.fin)), rs: mias }); });
+  zs.sort((a, b) => a.hi - b.hi);
+  const h0 = Math.floor(t0 / 3600), h1 = Math.ceil(t1 / 3600), W = 300, izq = 46, fila = 16, alto = zs.length * fila + 18;
+  const X = t => izq + (t / 3600 - h0) / (h1 - h0) * (W - izq - 4);
+  let svg = `<svg viewBox="0 0 ${W} ${alto}" id="ad-svg" role="img" aria-label="Horario de las zonas del día">`;
+  for (let h = h0; h <= h1; h += 2) svg += `<line x1="${X(h * 3600)}" x2="${X(h * 3600)}" y1="0" y2="${zs.length * fila}" stroke="#D5DDE2"/>` +
+    `<text x="${X(h * 3600)}" y="${zs.length * fila + 12}" font-size="9" text-anchor="middle" fill="#5B6B76">${String(h % 24).padStart(2, '0')}h</text>`;
+  zs.forEach((z, k) => { const y = k * fila;
+    svg += `<text x="0" y="${y + 11}" font-size="10" fill="#1C2B36">Zona ${z.zona}</text>` +
+      `<rect x="${X(z.ini)}" y="${y + 3}" width="${X(z.fin) - X(z.ini)}" height="${fila - 6}" fill="${z.color}" opacity=".3"><title>Zona ${z.zona}: primera salida ${hhmm(z.ini)}, último regreso ${hhmm(z.fin)}</title></rect>` +
+      `<rect x="${X(z.hi)}" y="${y + 3}" width="${X(z.hf) - X(z.hi)}" height="${fila - 6}" fill="${z.color}"><title>Zona ${z.zona}: horario de recolección ${z.horario} h</title></rect>`; });
+  svg += `<line id="ad-cursor" x1="0" x2="0" y1="0" y2="${zs.length * fila}" stroke="#1C2B36" stroke-width="1.5"/></svg>`;
+  document.getElementById('ad-linea').innerHTML = svg;
+  AD = { rs, capa, t0, t1, t: t0, play: false, raf: 0, previo: 0, zs, X, W };
+  document.getElementById('ad-svg').addEventListener('click', ev => {
+    const b = ev.currentTarget.getBoundingClientRect(), x = (ev.clientX - b.left) / b.width * AD.W;
+    const t = (x - izq) / (W - izq - 4) * (h1 - h0) * 3600 + h0 * 3600;
+    AD.t = Math.max(AD.t0, Math.min(AD.t1, t)); dibujarDia(); });
   document.getElementById('ad-play').textContent = 'Reproducir el día';
   dibujarDia();
 }
@@ -1291,6 +1325,19 @@ function dibujarDia() {
     const j = ultimo(r.acum, t); if (j >= 0) kg += r.acum[j][1];
   });
   document.getElementById('ad-reloj').textContent = hhmm(t);
+  const cur = document.getElementById('ad-cursor'); if (cur) { const x = A.X(t); cur.setAttribute('x1', x); cur.setAttribute('x2', x); }
+  document.getElementById('ad-zonas').innerHTML = A.zs.map(z => {
+    const fuera = z.rs.filter(r => t >= r.ini && t < r.fin).length;
+    let txt;
+    if (t < z.ini) txt = `aún no sale (empieza ${hhmm(z.ini)})`;
+    else if (t >= z.fin) txt = 'terminó: todas las rutas en el garaje';
+    else if (t < z.hi) txt = `${fuera} en camino; recolecta desde las ${hhmm(z.hi)}`;
+    else if (t < z.hf) { const iRec = D.estados.indexOf('recoleccion');
+      const rec = z.rs.filter(r => { const e = ultimo(r.est, t); return t < r.fin && e >= 0 && r.est[e][1] === iRec; }).length;
+      txt = rec ? `${rec} recolectando` + (fuera - rec ? `, ${fuera - rec} en el relleno o en camino` : '')
+                : `terminó de recolectar; ${fuera} al relleno o de regreso`; }
+    else txt = `terminó de recolectar; ${fuera} al relleno o de regreso`;
+    return `<span><i style="background:${z.color}"></i><b>Zona ${z.zona}</b>${txt}</span>`; }).join('');
   document.getElementById('ad-cont').innerHTML = `${calle} rutas trabajando · ${relleno} descargando en Pichacay<br>${fmt(kg / 1000, 1)} t recogidas`;
   document.getElementById('ad-t').value = Math.round((t - A.t0) / (A.t1 - A.t0) * 1000);
 }

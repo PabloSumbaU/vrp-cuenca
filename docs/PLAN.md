@@ -379,6 +379,10 @@ corridas). PR `hito-8-presentacion`.
     en la portada, con contadores;
   - corrige un error de JavaScript del PR #27 (la ficha de una ruta no abría) y el
     mapa de la portada cuando se abre en otra pestaña.
+- [x] Animación del día: línea de tiempo por zona y estado de cada zona, para que
+  se entienda por qué el día empieza a distinta hora (la primera salida depende de
+  la distancia del garaje a la primera parada de cada ruta). PR
+  `hito-8-linea-tiempo`.
 - [x] Pruebas: 183 verificaciones.
 - [ ] Regenerar en local: `semana.py --solo-resumen --reportes --semillas 1 2 3
   --carpeta resultados/zona_cw`.
