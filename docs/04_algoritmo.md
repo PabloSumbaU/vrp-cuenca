@@ -148,9 +148,10 @@ población inicial del día `otro` (`main.py --inicial`):
 - El split la vuelve a cortar con la basura del día `otro`. Los cortes del primer
   día siguen siendo factibles (menos carga, mismas calles), así que el día `otro`
   no puede costar más que el primero (`tests/test_zonas.py`, sección 7).
-- Corrige el caso de la zona 8, cuyo día `otro` salía 2 USD más caro que el primero
-  con las mismas 5 rutas, y le da al genético un buen punto de partida para la
-  zona 3.
+- Resultado (Hito 7, 3 semillas): la semana baja 0.3 % (36,931 frente a 37,047
+  USD); mejoran 5 zonas y empeoran 3 por menos de 6 USD, que es la variación entre
+  corridas. La zona 8 ya no sale más cara el día `otro` (1,318.68 frente a 1,320.90
+  USD del primer día). La zona 3 sigue con 7 rutas.
 - `semana.py --sin-arranque` lo apaga. El JSON de la corrida guarda el archivo de
   partida en `inicial`.
 
