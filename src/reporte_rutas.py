@@ -760,10 +760,10 @@ def panel_modelo(D):
 
 <section id="m-problema">
 <h3>El problema</h3>
-<p>Es un problema de ruteo de vehículos con capacidad (CVRP) y varios viajes por ruta. Una <b>ruta</b> es un camión con su tripulación en un turno: sale del garaje, recoge basura en sus paradas hasta llenarse, descarga en el relleno de Pichacay, vuelve a la zona y repite hasta terminar; al final regresa al garaje.</p>
+<p>Es un problema de ruteo de vehículos con capacidad (CVRP). Una <b>ruta</b> es un camión con su tripulación en un turno: sale del garaje, recoge basura en sus paradas, va a descargar al relleno de Pichacay y regresa al garaje. {('Hace un solo viaje al relleno por turno, como el chofer de la EMAC ' + _ref('chofer') + ' y la regla común de los grupos.') if C['MAX_VIAJES_POR_RUTA'] == 1 else f"Puede hacer hasta {C['MAX_VIAJES_POR_RUTA']} viajes al relleno: si se llena y le queda tiempo en la ventana, descarga y vuelve a la zona."}</p>
 <ul>
 <li>Cada parada se atiende una sola vez y por una sola ruta.</li>
-<li>Ningún viaje lleva más de <i>Q</i> = {C['MAX_CAPACITY']:g} t.</li>
+<li>Ningún viaje lleva más de <i>Q</i> = {C['MAX_CAPACITY']:g} t, y cada ruta hace como mucho <i>V</i> = {C['MAX_VIAJES_POR_RUTA']} {'viaje' if C['MAX_VIAJES_POR_RUTA'] == 1 else 'viajes'} al relleno.</li>
 <li>Ninguna ruta (un turno) dura más de <i>H</i> = {C['MAX_SHIFT_TIME']:g} h × (1 − {C['OFF_ROUTE_FRACTION']:g}) = {jornada_efectiva_h():.2f} h, contando el regreso al garaje.</li>
 <li>La recolección de cada ruta cabe en <i>H</i><sub>rec</sub> = {C['MAX_COLLECTION_TIME']:g} h (una ventana de la EMAC).</li>
 <li>Como mucho <i>C</i><sub>máx</sub> = {C['MAX_TRUCKS']} rutas a la vez en un horario, que es la flota de recolectores {_ref('flota')}. Un camión puede hacer dos rutas al día, una de mañana y otra de tarde o de noche; la portada de la semana cuenta los camiones de cada día.</li>
@@ -857,7 +857,8 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 {_ec('<i>t</i>(<i>u</i>, <i>v</i>)', '<i>d</i>(<i>u</i>, <i>v</i>) / <i>v</i>', '', 'tiempo de un tramo: distancia por la red entre la velocidad que corresponde')}
 {_ec('<i>s</i><sub>i</sub>', '<i>t</i><sub>0</sub> + <i>σ</i> × <i>q</i><sub>i</sub>', f"{C['STOP_TIME_SEC']:g} s + {C['SERVICE_SEC_PER_KG']:g} s/kg × <i>q</i><sub>i</sub>", 'tiempo de servicio de una parada con q kg; una parada de 100 kg tarda ' + f"{C['STOP_TIME_SEC'] + C['SERVICE_SEC_PER_KG'] * 100:.1f} s")}
 {_ec('Ruta', 'Σ <i>t</i>(<i>u</i>, <i>v</i>) + Σ <i>s</i><sub>i</sub> + <i>t</i><sub>rell</sub> × viajes ≤ <i>H</i> × (1 − <i>w</i>)', '', 'incluye las descargas en el relleno y el regreso al garaje')}
-{_ec('Recolección', 'fin de la última parada − llegada a la primera ≤ <i>H</i><sub>rec</sub>', '', 'incluye las descargas intermedias')}
+{_ec('Recolección', 'fin de la última parada − llegada a la primera ≤ <i>H</i><sub>rec</sub>', '', 'con más de un viaje, incluye las descargas intermedias')}
+{_ec('Viajes', 'viajes al relleno ≤ <i>V</i>', f"{C['MAX_VIAJES_POR_RUTA']}", 'decisión D12: un viaje por turno')}
 </div></div>
 {_tabla_vars([
     ('<i>v</i><sub>vacío</sub>', 'Velocidad del garaje o del relleno a la zona', f"{C['SPEED_EMPTY_TO_ZONE']:g} km/h", _ref('orellana')),

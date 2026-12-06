@@ -147,6 +147,12 @@ check("exporta las rutas para la portada (.rutas.json)",
 check("el .rutas.json trae lo que usa la verificación: viajes y salida-regreso = jornada",
       all(r['v'] == len(c['viajes']) and abs((r['h'][1] - r['h'][0]) - c['horas']) < 1e-3
           for r, c in zip(RJ['rutas'], Dz['camiones'])) and any(r['v'] > 1 for r in RJ['rutas']))
+from src.simulacion import resumen_horas  # noqa: E402
+rh = resumen_horas(vrp, rutas, hora_inicio=15)
+check("resumen_horas (JSON de main.py) da la misma salida, regreso y viajes que el .rutas.json",
+      len(rh['horario']) == len(RJ['rutas'])
+      and all(abs(a - b) < 1e-3 for h, r in zip(rh['horario'], RJ['rutas']) for a, b in zip(h, r['h']))
+      and rh['viajes'] == [r['v'] for r in RJ['rutas']] and 'horario' not in resumen_horas(vrp, rutas))
 
 pista, estados, cargas = rr.pista_ruta(vrp, rutas[0])
 sim0 = simular_camion(vrp, rutas[0])

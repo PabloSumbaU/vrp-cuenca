@@ -138,6 +138,26 @@ for k, crom in casos.items():
     if f > fh + 1e-6:
         peor += 1
 
+print("\n2b -- Viajes al relleno por ruta (D12)")
+crom = casos['cw_reparado']
+res = {}
+for mv in (1, 3):
+    with con_config(MAX_CAPACITY=4.0, MAX_VIAJES_POR_RUTA=mv, MAX_TRUCKS=10_000,
+                    MAX_COLLECTION_TIME=10.0, MAX_SHIFT_TIME=16.0):
+        f, rutas = evaluate_chromosome(crom, vrp)
+        res[mv] = (f, len(rutas), max(len(simular_camion(vrp, r)['viajes']) for r in rutas),
+                   all(factible(r) for r in rutas))
+check("con 1 viaje por ruta ninguna ruta descarga a mitad de camino; con 3, sí hay",
+      res[1][2] == 1 and res[3][2] > 1 and res[1][3] and res[3][3],
+      f"máx. viajes: {res[1][2]} y {res[3][2]} (capacidad 4 t, ventana de 10 h)")
+check("quitar opciones nunca abarata: con 1 viaje, igual o más rutas y costo",
+      res[1][1] >= res[3][1] and res[1][0] >= res[3][0] - 1e-6,
+      f"{res[1][1]} rutas, {res[1][0]:,.0f} USD frente a {res[3][1]} rutas, {res[3][0]:,.0f} USD")
+with con_config(MAX_CAPACITY=4.0, MAX_VIAJES_POR_RUTA=1):
+    dos = con_descargas_al_llenarse(crom[:80])
+    check("simulacion.factible rechaza una ruta con dos viajes",
+          dos.count(l) >= 1 and not factible(dos))
+
 print("\n3 -- Nunca peor que llenar el camión mientras quepa")
 check("en ningún cromosoma el split cuesta más que llenar mientras quepa", peor == 0,
       f"{len(casos)} cromosomas; cambio del costo entre {min(mejoras):+.1f} % y "
@@ -164,8 +184,10 @@ while probadas < 15:
     H = max(t_solo * 1.05, t_todo * 0.45)
     # En la mitad de las instancias, la ventana de recolección también limita.
     Hc = 1e9 if probadas % 2 == 0 else 0.6 * H
+    # D12: la mitad de las instancias con 1 viaje por ruta y la otra con hasta 3.
+    mv = 1 if probadas < 8 else 3
     with con_config(MAX_CAPACITY=Q, MAX_SHIFT_TIME=H, OFF_ROUTE_FRACTION=0.0,
-                    MAX_COLLECTION_TIME=Hc, MAX_TRUCKS=10_000):
+                    MAX_COLLECTION_TIME=Hc, MAX_TRUCKS=10_000, MAX_VIAJES_POR_RUTA=mv):
         try:
             f_split, rutas_split = evaluate_chromosome(clientes, vrp)
         except RuntimeError:
@@ -198,7 +220,7 @@ while probadas < 15:
             if all(factible(r) for r in rutas):
                 mejor_b = min(mejor_b, costo_solucion(rutas)[0])
     probadas += 1
-    estructura.append((len(rutas_split), sum(r.count(l) for r in rutas_split)))
+    estructura.append((len(rutas_split), sum(r.count(l) for r in rutas_split), mv))
     if abs(f_split - mejor_a) < 1e-6 * mejor_a:
         iguales += 1
     brechas.append((f_split - mejor_b) / mejor_b * 100)
@@ -209,6 +231,8 @@ check("el split coincide con el óptimo por fuerza bruta de su modelo (cortes en
       f"{sum(e[1] for e in estructura) / probadas:.1f} descargas intermedias en promedio")
 check("las instancias chicas no son triviales (varias jornadas o descargas)",
       all(e[0] > 1 or e[1] > 0 for e in estructura))
+check("D12 en la fuerza bruta: sin descargas intermedias con 1 viaje; con 3, alguna",
+      all(e[1] == 0 for e in estructura if e[2] == 1) and any(e[1] > 0 for e in estructura if e[2] == 3))
 print(f"  [info] diferencia contra el óptimo con descargas libres: promedio "
       f"{sum(brechas) / len(brechas):.2f} %, máximo {max(brechas):.2f} %, "
       f"igual en {sum(b < 1e-6 for b in brechas)}/{len(brechas)}")

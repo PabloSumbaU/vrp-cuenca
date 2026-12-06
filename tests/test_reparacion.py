@@ -106,6 +106,19 @@ CONFIG.update(otros)
 iguales2 = all(repair_chromosome(c, vrp) == repair_chromosome_python(c, vrp) for c in cromos)
 CONFIG.update(prev)
 check("reparación compilada = Python (otros parámetros)", iguales2)
+# D12: con un viaje por ruta la reparación nunca descarga a mitad de ruta; con varios, sí.
+from src.split import decodificar  # noqa: E402
+prev = {k: CONFIG[k] for k in ('MAX_CAPACITY', 'MAX_VIAJES_POR_RUTA', 'MAX_COLLECTION_TIME', 'MAX_SHIFT_TIME')}
+CONFIG.update(MAX_CAPACITY=4.0, MAX_VIAJES_POR_RUTA=3, MAX_COLLECTION_TIME=10.0, MAX_SHIFT_TIME=16.0)
+iguales3 = all(repair_chromosome(c, vrp) == repair_chromosome_python(c, vrp) for c in cromos)
+varios = sum(r.count(vrp.landfill) for r in decodificar(repair_chromosome(cw, vrp), vrp)[1])
+CONFIG.update(MAX_VIAJES_POR_RUTA=1)
+iguales1 = all(repair_chromosome(c, vrp) == repair_chromosome_python(c, vrp) for c in cromos)
+uno = sum(r.count(vrp.landfill) for r in decodificar(repair_chromosome(cw, vrp), vrp)[1])
+CONFIG.update(prev)
+check("D12: reparación compilada = Python con 1 y con 3 viajes por ruta, y el límite se respeta",
+      iguales1 and iguales3 and uno == 0 and varios > 0,
+      f"descargas intermedias: {uno} con 1 viaje, {varios} con 3 (capacidad 4 t, ventana de 10 h)")
 t = time.perf_counter()
 for c in cromos:
     repair_chromosome_python(c, vrp)

@@ -32,6 +32,11 @@ CONFIG = {
     # llegada al primer cliente hasta el fin del último).
     'MAX_COLLECTION_TIME': 4.0,    # h
     'MAX_TRUCKS': 28,              # rutas por horario (28 recolectores de carga posterior)
+    # Viajes al relleno por ruta (decisión D12): uno por turno, como dice la propuesta
+    # común (3.6) y D5; el chofer de la EMAC va al relleno una vez por turno. Con un
+    # valor mayor, la ruta descarga en el relleno y sigue recogiendo si cabe en la
+    # ventana (el modelo anterior; queda para la sensibilidad).
+    'MAX_VIAJES_POR_RUTA': 1,
 
     # --- Velocidades (km/h) ---
     # GPS de la EMAC (Orellana Capelo, 2022): planta -> sector 13.9; sector -> planta 20.4.

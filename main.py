@@ -198,6 +198,7 @@ def guardar_checkpoint(ruta, gen, fitness, rutas, args, desglose_costo=None, his
                    'fusion_m': args.fusion_m, 'dias_acumulados': args.dias_acumulados,
                    'zona': args.zona, 'dia': args.dia if args.zona is not None else None,
                    'reparto': args.reparto, 'toneladas': toneladas, 'horas': horas,
+                   'max_viajes_por_ruta': CONFIG['MAX_VIAJES_POR_RUTA'],
                    'inicial': (os.path.basename(args.inicial)
                                if getattr(args, 'inicial', None) else None),
                    'minutos': minutos, 'historial': historial or [],
@@ -357,7 +358,8 @@ def main():
             guardar_checkpoint(ruta_checkpoint, gen, best_fitness, best_sol, args,
                                desglose_mejor(), historial, (time.time() - t0) / 60,
                                toneladas=sum(dict_demandas.values()) / 1000,
-                               horas=resumen_horas(vrp, best_sol))
+                               horas=resumen_horas(vrp, best_sol,
+                                                   (stats_demanda.get('zona') or {}).get('hora_inicio')))
 
         if gen % 10 == 0 or gen == args.generations - 1:
             elapsed_min = (time.time() - t0) / 60

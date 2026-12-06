@@ -18,8 +18,8 @@ sus rutas, km, toneladas y costo. Aquí se combinan:
     Debe ser <= MAX_TRUCKS.
   - Costo de la semana: por zona, día 'primero' + 2 x día 'otro'.
   - Con varias semillas, para cada zona y día se toma la corrida de menor costo.
-  - Rutas de un viaje: techo(toneladas / MAX_CAPACITY). Es una referencia, no un
-    mínimo: una ruta puede hacer más de un viaje al relleno.
+  - Rutas de un viaje: techo(toneladas / MAX_CAPACITY). Con MAX_VIAJES_POR_RUTA = 1
+    (decisión D12) es el mínimo de rutas; con más viajes, solo una referencia.
   - Habitantes de la zona: toneladas / (GPC x días acumulados). Con los dos
     repartos (src/demanda.py) cada esquina recoge habitantes x GPC x días.
   - Diésel, CO2 y CO salen del desglose de cada corrida (src/costos.py); las horas,
