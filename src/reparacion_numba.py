@@ -31,7 +31,7 @@ def _vel(cur, dist, g, r, v_empty, v_rec, v_dead, thr):
 
 @njit(cache=True)
 def _repair_kernel(perm, D, q, s, pred, full_idx, full2pos, g, r,
-                   cap, shift, h_rec, t_lf, v_full, v_empty, v_rec, v_dead, v_ret, thr):
+                   cap, shift, h_rec, t_lf, v_full, v_empty, v_rec, v_dead, v_ret, thr, mv):
     n_all = perm.shape[0]
     pendiente = np.zeros(D.shape[0], np.bool_)
     for k in range(n_all):
@@ -47,6 +47,7 @@ def _repair_kernel(perm, D, q, s, pred, full_idx, full2pos, g, r,
     load = 0.0
     t = 0.0
     t_first = -1.0                      # < 0: el camión todavía no atendió a nadie
+    viajes = 1                          # viaje al relleno en curso (D12: hasta mv)
 
     for k in range(n_all):
         c = perm[k]
@@ -67,18 +68,20 @@ def _repair_kernel(perm, D, q, s, pred, full_idx, full2pos, g, r,
             t_dump_c = D[r, c] / v_empty
             t_fin = t_at_dump + t_dump_c + s[c]
             ini = (t_at_dump + t_dump_c) if t_first < 0 else t_first
-            descarga = (load + d_c > cap and d_c <= cap
+            descarga = (viajes < mv and load + d_c > cap and d_c <= cap
                         and t_fin + t_c_dump + t_dump_garage <= shift
                         and t_fin - ini <= h_rec)
             if descarga:
                 cur = r
                 load = 0.0
                 t = t_at_dump
+                viajes += 1
             else:
                 cur = g
                 load = 0.0
                 t = 0.0
                 t_first = -1.0
+                viajes = 1
 
         # 2. Camino de cur a c en el grafo completo (de atrás hacia adelante).
         u_full = full_idx[cur]
@@ -159,7 +162,8 @@ def repair_posiciones(perm, vrp):
         float(CONFIG['MAX_COLLECTION_TIME']), float(CONFIG['LANDFILL_TIME_H']),
         float(CONFIG['SPEED_FULL_TO_LANDFILL']), float(CONFIG['SPEED_EMPTY_TO_ZONE']),
         float(CONFIG['SPEED_COLLECTING']), float(CONFIG['SPEED_DEADHEAD']),
-        float(CONFIG['SPEED_RETURN_EMPTY']), float(CONFIG['COLLECTING_THRESHOLD_KM']))
+        float(CONFIG['SPEED_RETURN_EMPTY']), float(CONFIG['COLLECTING_THRESHOLD_KM']),
+        int(CONFIG['MAX_VIAJES_POR_RUTA']))
 
 
 def repair_chromosome_numba(chromosome, vrp):

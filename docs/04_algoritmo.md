@@ -86,7 +86,7 @@ Con 4,255 clientes, las distancias ocupan unos 4,257 × 10,652 valores de 8 byte
 |---|---|
 | **Cromosoma / individuo** | Una lista con **todos los clientes en un orden**. No dice qué camión atiende a cada uno |
 | **Decodificar** | Cortar esa lista en jornadas de camión, con sus descargas en el relleno (sección 6) |
-| **Ruta** | Lista de clientes de un camión, con el nodo del relleno intercalado en cada descarga intermedia. El viaje final al relleno y el regreso al garaje no se escriben |
+| **Ruta** | Lista de clientes de un camión. Con más de un viaje permitido (`MAX_VIAJES_POR_RUTA` > 1), lleva el nodo del relleno intercalado en cada descarga intermedia. El viaje final al relleno y el regreso al garaje no se escriben |
 | **Aptitud** | Costo de la solución, a minimizar (USD por defecto) |
 | **Deadheading** | Pasar por delante de un cliente todavía no visitado sin recogerlo |
 
@@ -207,7 +207,14 @@ con población 60 y 30 generaciones: de 87 s a 8 s, incluida la preparación.
 ## 6. Decodificación: cortar el cromosoma en camiones (`src/split.py`)
 
 Es la representación "tour gigante + *split*" de Prins (2004), adaptada a camiones
-que hacen varios viajes al relleno en una jornada.
+que pueden hacer varios viajes al relleno en una jornada. Desde la decisión D12
+(Hito 10) se permite **un solo viaje** por ruta (`MAX_VIAJES_POR_RUTA` = 1): es la
+regla común de los grupos (3.6) y lo que dijo el chofer de la EMAC. Antes el split
+dejaba descargar y seguir si cabía en la ventana; en las corridas de
+`resultados/zona_cw` solo una ruta de 96 lo hacía (zona 2, primer día). Con un valor
+mayor se recupera ese modelo, para la sensibilidad. El límite está en los tres
+lugares que deciden o validan rutas: el split, la reparación y
+`simulacion.factible`.
 
 **Modelo.** Una jornada es un tramo consecutivo de la permutación, π[i..j−1]:
 
@@ -216,7 +223,8 @@ garaje → π[i] → … → (relleno → …)* → π[j−1] → relleno → ga
 ```
 
 - **Descargas:** dentro de la jornada, el camión va al relleno cuando el siguiente
-  cliente no cabe en la carga.
+  cliente no cabe en la carga, si le quedan viajes; si no, la jornada no puede
+  seguir creciendo. Con un viaje por ruta, la jornada termina al llenarse.
 - **Costo:** `w_km × km + w_camión`: 1.507 USD/km y 171.95 USD por camión, los
   mismos de la aptitud (`pesos_aptitud`).
 - **Factibilidad:** la jornada es factible si
@@ -234,7 +242,7 @@ garaje → π[i] → … → (relleno → …)* → π[j−1] → relleno → ga
 función Split(π):                         ▷ π: permutación de los n clientes
     V[0] ← 0;  V[1..n] ← ∞
     para i ← 0 hasta n−1, si V[i] < ∞:
-        km ← d(g, π[i]);  T ← d(g, π[i]) / v_vacío + s(π[i]);  L ← q(π[i]);  j ← i
+        km ← d(g, π[i]);  T ← d(g, π[i]) / v_vacío + s(π[i]);  L ← q(π[i]);  viajes ← 1;  j ← i
         repetir:
             si T + d(r, g)/v_regreso > H: salir                ▷ ninguna jornada más larga cabe
             si T + d(π[j], r)/v_lleno + d(r, g)/v_regreso ≤ H:  ▷ cerrar tras π[j]
@@ -244,7 +252,9 @@ función Split(π):                         ▷ π: permutación de los n client
             k ← π[j+1]
             si L + q(k) ≤ Q:                                 ▷ sigue en el mismo viaje
                 km ← km + d(π[j], k);  T ← T + t(π[j], k) + s(k);  L ← L + q(k)
+            si no si viajes = V: salir                        ▷ sin viajes (D12): no cabe
             si no:                                           ▷ descarga y vuelve
+                viajes ← viajes + 1
                 km ← km + d(π[j], r) + d(r, k)
                 T ← T + d(π[j], r)/v_lleno + d(r, k)/v_vacío + s(k);  L ← q(k)
             j ← j + 1

@@ -31,7 +31,8 @@ def repair_chromosome_python(chromosome, system):
 
     Para cada cliente decide, llenando el camión mientras quepa, si el camión actual
     puede atenderlo, si antes debe ir al relleno a descargar, o si hace falta un
-    camión nuevo que sale del garaje. Recién entonces recorre el camino desde ese
+    camión nuevo que sale del garaje (la descarga intermedia solo si al camión le
+    quedan viajes: MAX_VIAJES_POR_RUTA, decisión D12). Recién entonces recorre el camino desde ese
     punto e inserta los clientes intermedios que caben en la carga y en la jornada
     de ESE camión. Sus cortes no son los definitivos: los decide el split.
     """
@@ -45,6 +46,7 @@ def repair_chromosome_python(chromosome, system):
     cap, shift = CONFIG['MAX_CAPACITY'], jornada_efectiva_h()
     h_rec = CONFIG['MAX_COLLECTION_TIME']
     t_lf = CONFIG['LANDFILL_TIME_H']
+    max_viajes = CONFIG['MAX_VIAJES_POR_RUTA']
     # Tramos hacia y desde el relleno (src/simulacion.py: lleno al relleno, vacío
     # desde el relleno y regreso al garaje).
     v_full = CONFIG['SPEED_FULL_TO_LANDFILL']
@@ -55,6 +57,7 @@ def repair_chromosome_python(chromosome, system):
 
     current_node, current_load, current_time = garage, 0.0, 0.0
     t_first = None          # llegada al primer cliente del camión actual
+    viajes = 1              # viaje al relleno en curso del camión actual
 
     def en_ventana(t_fin_servicio, t_llegada):
         inicio = t_llegada if t_first is None else t_first
@@ -76,14 +79,16 @@ def repair_chromosome_python(chromosome, system):
             t_at_dump = current_time + get_dist_km(current_node, landfill) / v_full + t_lf
             t_dump_c = get_dist_km(landfill, customer) / v_empty
             t_fin = t_at_dump + t_dump_c + servicio_h(d_c)
-            descarga_intermedia = (current_load + d_c > cap and d_c <= cap and
+            descarga_intermedia = (viajes < max_viajes and current_load + d_c > cap and d_c <= cap and
                                    t_fin + t_c_dump + t_dump_garage <= shift
                                    and en_ventana(t_fin, t_at_dump + t_dump_c))
             if descarga_intermedia:
                 current_node, current_load, current_time = landfill, 0.0, t_at_dump
+                viajes += 1
             else:
                 current_node, current_load, current_time = garage, 0.0, 0.0
                 t_first = None
+                viajes = 1
 
         # 2. Recoger al pasar los clientes pendientes del camino, si caben en ESTE camión.
         path = get_path(current_node, customer)

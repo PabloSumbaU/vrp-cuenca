@@ -52,6 +52,7 @@ No son parámetros del modelo, pero lo acotan y sirven para contrastar resultado
 | Parámetro | Hoy | Propuesto | Fuente | Conf. |
 |---|---|---|---|---|
 | `MAX_CAPACITY` | 12 t | **12 t** (sin cambio) | Entrevista [14]: nominal 14 t y cargas reales de hasta 12–12.5 t. Pliego [2], 3.3.2, para camiones nuevos: caja de 15.29 m³ (20 yd³) como mínimo, densidad compactada de 0.595 t/m³ como mínimo (= 9.1 t) y carga útil del chasis de 10 t como mínimo. Con 19.11 m³ (25 yd³) y la misma densidad serían 11.4 t | B |
+| `MAX_VIAJES_POR_RUTA` (nuevo, D12) | sin límite | **1** | Regla común 3.6; entrevista [14]: un viaje al relleno por turno | B |
 | `MAX_TRUCKS` | 28 | 28 por ventana | [1]. Un camión cubre hasta dos ventanas al día, cada una con su tripulación (sección 3) | A |
 | Tripulación | 1 chofer + 3 | **1 chofer + 4** | Entrevista [14]. La cabina del pliego [2] admite 1 + 5 | B |
 
@@ -120,6 +121,7 @@ La alternativa queda para el análisis de sensibilidad (Hito 6).
 | D9 | Tiempos nuevos | Agregarlos: relleno 20 min por viaje y 15 % improductivo | Relleno 15 o 30 min; sin tiempo improductivo |
 | D10 | Entrevista al chofer [14] | Por confirmar: capacidad 12 t, tripulación 1 + 4, ruta = un turno de 8 h con una ventana, 2.5 km/gal | Los valores anteriores (10 t, 1 + 5, 12 h por camión, 3.5 km/gal) |
 | D11 | Reparto de la basura | Por zona: habitantes de la zona por área (polígonos oficiales), partes iguales entre sus esquinas. Lo pidió el ingeniero | Por parroquia (`--reparto parroquia`); WorldPop como contraste |
+| D12 | Viajes al relleno por ruta | **Uno** (`MAX_VIAJES_POR_RUTA` = 1): la regla común (3.6), D5 y la entrevista [14]. El código permitía varios si cabían en la ventana de 4 h; solo una ruta de 96 lo hacía (zona 2, primer día) | Varios viajes por ruta (`MAX_VIAJES_POR_RUTA` > 1), para la sensibilidad |
 
 ## 5. Cifras para contrastar los resultados
 

@@ -68,7 +68,7 @@ alternativas.
 | 7 | Observaciones de la presentación | Hecho (3 de diciembre de 2026); resultados finales en `resultados/zona_cw` |
 | 8 | Presentación de resultados y rutas | Hecho (4 de diciembre de 2026) |
 | 9 | Rendimiento | Hecho (6 de diciembre de 2026) |
-| 10 | Revisión de la última reunión: verificación de la operación y mantenimiento | En curso: falta correr la verificación en local |
+| 10 | Revisión de la última reunión: verificación de la operación y mantenimiento | En curso: un viaje por ruta (D12) listo; falta repetir la zona 2 y el conteo de camiones con las horas |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -94,6 +94,10 @@ alternativas.
   los polígonos oficiales; *B<sub>e</sub>* = *P<sub>z</sub>* × GPC / *Q<sub>z</sub>*
   × días. Da la tabla común de `propuesta_zonas.md`. Reemplaza a D2 como reparto por
   defecto; D2 queda como `--reparto parroquia`.
+- **D12. Un viaje al relleno por ruta** (Hito 10, diciembre de 2026).
+  `MAX_VIAJES_POR_RUTA` = 1, en el split, la reparación y `simulacion.factible`. Es
+  la regla común (3.6) y lo que ya decía D5; el código permitía descargar y seguir
+  si cabía en la ventana. Varios viajes quedan para la sensibilidad.
 
 ### Hito 1. Dejar solo el reparto equitativo — hecho
 
@@ -457,10 +461,33 @@ la jornada de 8 h tienen además otra fuente.
 - [x] `parametros.md`: km de la flota de 2024.
 - [x] Pruebas: `tests/test_verificacion.py` (21) y una más en
   `test_reporte_rutas.py`; 213 verificaciones en total.
-- [ ] Correr en local: `python -X utf8 verificar_operacion.py --carpeta
+- [x] Correr en local: `python -X utf8 verificar_operacion.py --carpeta
   resultados/zona_cw --semillas 1 2 3` (si faltan los `.rutas.json`, antes
   `semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/zona_cw --reportes`).
-- [ ] Decidir C1 y C2 con el resultado.
+- [x] Verificación corrida en local (`resultados/zona_cw/verificacion.md`):
+  - C1: 1 ruta de 96 con 2 viajes (zona 2, primer día, 14.39 t);
+  - C2: la fórmula da 19, 21, 15, 17, 15 y 17 camiones (L a S); con las horas
+    (30 min de holgura) 15, 16, 12, 15, 12 y 15. El 16 del martes es el mínimo con
+    estas rutas: a las 15:00 hay 16 rutas fuera del garaje (zonas 6 y 7). La
+    asignación rápida no daba siempre el mínimo con 2 rutas por camión (lunes, sin
+    holgura: 17); se corrige en el PR del conteo;
+  - C3: en las zonas 4 y 8, 15 de 17 rutas regresan entre la 01:00 y las 02:08;
+    todas caben en la jornada de 6.8 h. Se reporta y no se cambia nada.
+- [x] **C1 → D12, un viaje por ruta** (PR `hito-10-un-viaje`): límite en el split,
+  la reparación y `simulacion.factible`; `main.py` guarda en el JSON los viajes, la
+  salida y el regreso de cada ruta (`horas.viajes`, `horas.horario`) y el límite
+  usado. Textos de la página de rutas (Modelo) y de la portada al día. Pruebas: 219
+  verificaciones.
+- [ ] Repetir la zona 2 en local (las otras 15 instancias ya hacen un viaje por ruta
+  y siguen siendo factibles: el límite solo quita opciones):
+  `semana.py --zonas 2 --dias primero --rehacer --semillas 1 2 3 --carpeta
+  resultados/zona_cw ...` y después lo mismo con `--dias otro` (arranca desde el
+  nuevo primer día).
+- [ ] C2: conteo exacto de camiones por emparejamiento, holgura documentada en
+  `parametros.md`, horas del JSON de cada corrida (o de los `.rutas.json` en las
+  corridas anteriores) y la fórmula de turnos como respaldo. Se presenta como
+  "mínimo con las horas de la simulación", junto a las rutas (tripulaciones) por
+  día.
 - [ ] Llevar la propuesta de mantenimiento a los grupos.
 
 ### Después de esta etapa
@@ -650,3 +677,7 @@ Estudios de velocidad que hay que revisar en el Hito 3:
     por ruta, toneladas por día distintas de la tabla común y un viaje por ruta.
   - Revisión del modelo: cuatro contradicciones (C1–C4 en el Hito 10). La
     verificación (`verificar_operacion.py`) mide C1–C3 con los resultados que ya hay.
+- **Hito 10, un viaje por ruta (D12)** (PR `hito-10-un-viaje`): la verificación dio 1
+  ruta de 96 con 2 viajes (zona 2, primer día). Se limita a un viaje en el split, la
+  reparación y `simulacion.factible`; `main.py` guarda los viajes, la salida y el
+  regreso de cada ruta. Falta repetir la zona 2 en local.

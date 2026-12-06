@@ -864,7 +864,7 @@ def _cifras(R):
 <p class="formula">Rutas de la semana = Σ zonas (rutas del primer día + 2 × rutas del otro día)</p>
 <p class="nota">Una ruta es una tripulación en un turno: sale del garaje, recoge en su zona como máximo {C['MAX_COLLECTION_TIME']:g} h, descarga en Pichacay y vuelve, en {C['MAX_SHIFT_TIME'] * (1 - C['OFF_ROUTE_FRACTION']):.1f} h como máximo. El número de rutas de cada zona y día lo decide el algoritmo; nunca puede ser menor que toneladas ÷ {C['MAX_CAPACITY']:g} t.</p>
 {_por_zona(R, 'rutas', 0, 'rutas')}
-<p class="nota">Rutas de un viaje (techo de t ÷ capacidad; una ruta puede hacer más de un viaje al relleno), por zona y día: {", ".join(f"z{f['zona']} {'1.º' if f['dia'] == 'primero' else 'otro'}: {f['rutas']} de {_n(f.get('rutas_min'))}" for f in R['filas'])}.</p>'''
+<p class="nota">Rutas de un viaje (techo de t ÷ capacidad: el mínimo cuando cada ruta hace {'un solo viaje' if CONFIG['MAX_VIAJES_POR_RUTA'] == 1 else 'hasta ' + str(CONFIG['MAX_VIAJES_POR_RUTA']) + ' viajes, así que es solo una referencia'}), por zona y día: {", ".join(f"z{f['zona']} {'1.º' if f['dia'] == 'primero' else 'otro'}: {f['rutas']} de {_n(f.get('rutas_min'))}" for f in R['filas'])}.</p>'''
 
     camiones = f'''
 <p class="formula">Camiones del día = máx(rutas de 08–12, rutas de 13–17 + 15–19 + 20–24)</p>
@@ -1043,7 +1043,7 @@ def pagina(R, zonas, carpeta, dc=None):
 <figure>{svg_llegadas(llegadas_relleno(R, rutas))}</figure>""") if llegadas_relleno(R, rutas) else ""}
 
 <h2>Por zona y tipo de día</h2>
-<p class="nota">Primer día de la semana (lunes o martes): 3 días de basura acumulada; otros días: 2. «Rutas de un viaje» = techo(toneladas / {CONFIG['MAX_CAPACITY']:g} t): una referencia, no un mínimo, porque una ruta puede hacer más de un viaje al relleno.</p>
+<p class="nota">Primer día de la semana (lunes o martes): 3 días de basura acumulada; otros días: 2. «Rutas de un viaje» = techo(toneladas / {CONFIG['MAX_CAPACITY']:g} t): {'el mínimo, porque cada ruta hace un solo viaje al relleno (decisión D12)' if CONFIG['MAX_VIAJES_POR_RUTA'] == 1 else 'una referencia, no un mínimo, porque una ruta puede hacer más de un viaje al relleno'}.</p>
 <h3>Costo de la semana por zona</h3>
 <figure>{svg_costo_semana_zona(R)}</figure>
 <p class="nota">Comparación de eficiencia entre zonas (USD por tonelada, km por tonelada y más) en la pestaña <a href="#zonas">Zonas</a>.</p>

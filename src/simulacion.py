@@ -25,8 +25,10 @@ En la ruta solo se escriben los clientes y las descargas intermedias (el nodo de
 relleno); el viaje final al relleno y el regreso al garaje se agregan aquí.
 
 Una ruta es factible si
-  horas <= jornada_efectiva_h()                       (turno), y
+  horas <= jornada_efectiva_h()                       (turno),
   horas_recoleccion <= MAX_COLLECTION_TIME            (ventana de la zona),
+  carga de cada viaje <= MAX_CAPACITY, y
+  viajes al relleno <= MAX_VIAJES_POR_RUTA            (decisión D12),
 donde horas_recoleccion va de la llegada al primer cliente al fin del último
 (incluye las descargas intermedias).
 """
@@ -65,10 +67,12 @@ def jornada_efectiva_h():
 
 
 def factible(sim):
-    """True si la ruta simulada cabe en la jornada, en la ventana y en la capacidad."""
+    """True si la ruta simulada cabe en la jornada, en la ventana, en la capacidad y
+    en los viajes al relleno permitidos."""
     return (sim['horas'] <= jornada_efectiva_h() + 1e-9
             and sim['horas_recoleccion'] <= CONFIG['MAX_COLLECTION_TIME'] + 1e-9
-            and sim['carga_max_t'] <= CONFIG['MAX_CAPACITY'] + 1e-9)
+            and sim['carga_max_t'] <= CONFIG['MAX_CAPACITY'] + 1e-9
+            and len(sim['viajes']) <= CONFIG['MAX_VIAJES_POR_RUTA'])
 
 
 def tipo_tramo(origen, destino, garaje, relleno):
@@ -173,7 +177,7 @@ def simular_camion(vrp, ruta):
     return s
 
 
-def resumen_horas(vrp, rutas):
+def resumen_horas(vrp, rutas, hora_inicio=None):
     """Horas de una solución, sumadas sobre sus rutas (src/semana.py las suma por día).
 
       total        horas en ruta: del garaje al regreso, con el tiempo en el relleno
@@ -181,10 +185,25 @@ def resumen_horas(vrp, rutas):
       relleno      tiempo en el relleno (pesaje, espera y descarga)
       max_ruta     la ruta más larga (debe caber en jornada_efectiva_h())
       por_ruta     [horas, horas_recoleccion] de cada ruta
+      viajes       viajes al relleno de cada ruta
+      horario      con hora_inicio (el horario de la zona): [salida, regreso] de cada
+                   ruta en horas del día (pasada la medianoche, > 24). Supuesto de
+                   presentación, el mismo de src/reporte_rutas.desfase_h: cada ruta
+                   llega a su primera parada a la hora_inicio. Lo usa el conteo de
+                   camiones con las horas (src/verificacion.py).
     """
     sims = [simular_camion(vrp, r) for r in rutas]
-    return {'total': sum(x['horas'] for x in sims),
-            'recoleccion': sum(x['horas_recoleccion'] for x in sims),
-            'relleno': sum(x['horas_relleno'] for x in sims),
-            'max_ruta': max((x['horas'] for x in sims), default=0.0),
-            'por_ruta': [[round(x['horas'], 4), round(x['horas_recoleccion'], 4)] for x in sims]}
+    R = {'total': sum(x['horas'] for x in sims),
+         'recoleccion': sum(x['horas_recoleccion'] for x in sims),
+         'relleno': sum(x['horas_relleno'] for x in sims),
+         'max_ruta': max((x['horas'] for x in sims), default=0.0),
+         'por_ruta': [[round(x['horas'], 4), round(x['horas_recoleccion'], 4)] for x in sims],
+         'viajes': [len(x['viajes']) for x in sims]}
+    if hora_inicio is not None:
+        R['horario'] = []
+        for x in sims:
+            if not x['viajes']:
+                continue
+            salida = hora_inicio - x['viajes'][0]['rec_inicio_h']
+            R['horario'].append([round(salida, 4), round(salida + x['horas'], 4)])
+    return R
