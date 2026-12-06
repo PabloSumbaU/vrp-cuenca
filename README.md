@@ -45,6 +45,7 @@ main.py               población inicial -> bucle genético (reparar, split, cos
 reportes              consola, JSON de la solución, reporte HTML con el mapa de rutas
        |
 semana.py             las 16 corridas (8 zonas × 2 tipos de día) y el resumen semanal
+verificar_operacion.py revisa una semana ya corrida contra las reglas del modelo (Hito 10)
 ```
 
 ## Instalación
@@ -85,6 +86,7 @@ python -X utf8 semana.py --solo-resumen --seed 42                     # solo el 
 python -X utf8 semana.py --solo-resumen --reportes --semillas 1 2 3 --carpeta resultados/final   # también las páginas de rutas
 python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/final --servir     # abrir con fondo de OpenStreetMap
 python -X utf8 convergencia.py --zonas 1 3 --poblaciones 20 60 --generaciones 1000 --semillas 1 2 3
+python -X utf8 verificar_operacion.py --carpeta resultados/zona_cw --semillas 1 2 3   # viajes por ruta, camiones con las horas, mantenimiento
 
 python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json --servir
 ```

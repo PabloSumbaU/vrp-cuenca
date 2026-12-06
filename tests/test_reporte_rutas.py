@@ -144,6 +144,9 @@ check("exporta las rutas para la portada (.rutas.json)",
       rj.endswith("reporte_rutas_zona3_primero_seed1.rutas.json") and len(RJ['rutas']) == 8 and RJ['con_hora']
       and all(r['l'] and abs(r['h'][0] - (15 - (c['primera_h'] - c['viajes'][0]['inicio_h']))) < 1e-3
               for r, c in zip(RJ['rutas'], Dz['camiones'])))
+check("el .rutas.json trae lo que usa la verificación: viajes y salida-regreso = jornada",
+      all(r['v'] == len(c['viajes']) and abs((r['h'][1] - r['h'][0]) - c['horas']) < 1e-3
+          for r, c in zip(RJ['rutas'], Dz['camiones'])) and any(r['v'] > 1 for r in RJ['rutas']))
 
 pista, estados, cargas = rr.pista_ruta(vrp, rutas[0])
 sim0 = simular_camion(vrp, rutas[0])

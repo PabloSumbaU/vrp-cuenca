@@ -68,6 +68,7 @@ alternativas.
 | 7 | Observaciones de la presentación | Hecho (3 de diciembre de 2026); resultados finales en `resultados/zona_cw` |
 | 8 | Presentación de resultados y rutas | Hecho (4 de diciembre de 2026) |
 | 9 | Rendimiento | Hecho (6 de diciembre de 2026) |
+| 10 | Revisión de la última reunión: verificación de la operación y mantenimiento | En curso: falta correr la verificación en local |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -408,6 +409,60 @@ soluciones). PR `hito-9-rendimiento`; detalle en [04_algoritmo.md](04_algoritmo.
 - `--paralelo` queda disponible y probado con el grafo sintético; no se midió con
   el grafo real (opcional).
 
+### Hito 10. Revisión de la última reunión — en curso
+
+Apuntes de la revisión con el profesor (diciembre de 2026) y resultados de otro grupo
+(mismo problema y mismo algoritmo). Los parámetros compartidos **no se cambian**. PR
+`hito-10-verificacion`.
+
+**Apuntes:**
+- *Clarke & Wright:* ya está integrado en el algoritmo (semilla de la población
+  inicial, Hito 7). En la siguiente revisión cada grupo muestra sus resultados y se
+  comparan; no hay que hacer una comparación aparte.
+- *Tiempo total semanal, diésel, CO₂ y CO:* hechos en el Hito 7 (744.6 h en ruta,
+  3,503.7 gal, 35.77 t CO₂, 68.7 kg CO).
+- *Habitantes y toneladas por zona:* hecho (D11). Cada grupo calcula la población por
+  zona a su manera porque no hay dato oficial; el otro grupo tiene un 6 % menos de
+  basura en L-M-V y un 5.6 % más en M-J-S que la tabla común.
+- *Mantenimiento:* investigado en
+  [propuesta_mantenimiento.md](propuesta_mantenimiento.md). El presupuesto de la EMAC
+  da ≈ 0.97 USD/km (0.282 hoy). Se propone a los grupos; `config.py` no cambia.
+
+**Comparación con el otro grupo:** mismos parámetros de costo (171.95 USD por ruta,
+1.225 USD/km de diésel, 0.282 de mantenimiento) y mismo total de basura. Tienen 150
+rutas (138 nosotros), 9,447 km (8,759), 40,031 USD (36,931) y 19 camiones en el peor
+día (21). Los km por ruta son casi iguales (63.0 y 63.5): la diferencia está en el
+número de rutas. Sus rutas hacen un solo viaje al relleno.
+
+**Contradicciones del modelo y qué se recomienda:**
+
+| # | Contradicción | Recomendación |
+|---|---|---|
+| C1 | La propuesta común (3.6) y `parametros.md` §3 dicen un viaje al relleno por turno, pero el split permite varios si caben en la ventana de 4 h (`split.py`, descarga intermedia). Al algoritmo le conviene: un segundo viaje cuesta ~45 USD en km y una ruta nueva 172 USD más sus km | Contarlos (`verificar_operacion.py`). Si hay rutas de 2 viajes, limitar a 1 viaje por ruta, porque es la regla común y la que usa el otro grupo; dejar varios viajes como sensibilidad. Requiere repetir las 48 corridas |
+| C2 | Camiones por día = máx(mañana, tarde + noche) supone que un camión de la mañana sirve para cualquier ruta de la tarde; con las horas, uno de 08–12 no alcanza una de 13–17, y uno de 13–17 sí alcanza una de 20–24 | Contar los camiones con las horas de salida y regreso de cada ruta (solo depende de las ventanas oficiales y de la simulación). Si da distinto, cambiar el resumen |
+| C3 | Las rutas de 20–24 recogen hasta las 24:00 y después van al relleno: regresan pasada la medianoche, fuera del turno de 15:00–24:00 | El turno sale solo de la entrevista (un chofer, sin fecha, de otro grupo; confianza B como mucho). No se usa como restricción: la ventana 20–24 es oficial (A) y la jornada de 8 h tiene otra fuente (gerencia de la EMAC). Se reporta la hora de regreso y se deja dicho que la EMAC cambia la tripulación con el camión lleno (entrevista); los km y el costo no cambian |
+| C4 | El dato de contraste de km era de 2019 (2,670 km/día); en 2024 la EMAC reporta 2,946 km/día urbanos. El modelo da ~1,460 km/día | Actualizar la cifra. Parte de la diferencia es que la EMAC también recoge mercados e industrias (64 t/día) y sus rutas no están optimizadas |
+
+**Qué depende solo de la entrevista** (no se cambia, porque son parámetros comunes,
+pero se dice en la presentación): los turnos de personal y su horario, un viaje al
+relleno por turno y la tripulación de 1 + 4. La capacidad de 12 t, el rendimiento y
+la jornada de 8 h tienen además otra fuente.
+
+- [x] `src/verificacion.py` y `verificar_operacion.py`: con los `.rutas.json` de
+  `resultados/zona_cw` (sin repetir corridas) reportan las rutas con más de un viaje,
+  los camiones por día con las horas (holgura de 0 y 30 min, hasta 2 rutas por
+  camión) frente a la fórmula, las rutas que regresan después de medianoche y el
+  costo con otros valores de mantenimiento.
+- [x] [propuesta_mantenimiento.md](propuesta_mantenimiento.md) para los grupos.
+- [x] `parametros.md`: km de la flota de 2024.
+- [x] Pruebas: `tests/test_verificacion.py` (21) y una más en
+  `test_reporte_rutas.py`; 213 verificaciones en total.
+- [ ] Correr en local: `python -X utf8 verificar_operacion.py --carpeta
+  resultados/zona_cw --semillas 1 2 3` (si faltan los `.rutas.json`, antes
+  `semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/zona_cw --reportes`).
+- [ ] Decidir C1 y C2 con el resultado.
+- [ ] Llevar la propuesta de mantenimiento a los grupos.
+
 ### Después de esta etapa
 
 Mejoras de calidad del algoritmo que no cambian el modelo: operadores, búsqueda
@@ -586,3 +641,12 @@ Estudios de velocidad que hay que revisar en el Hito 3:
     la ruta que podía sobrar no se quitó, y su piso por tiempo es aproximado.
   - Resultados finales del proyecto: `resultados/zona_cw` (un solo método: reparto
     por zona y arranque en caliente en todos los días `otro`).
+- **Hito 10, revisión de la última reunión** (código listo; PR `hito-10-verificacion`):
+  - Apuntes: C&W ya está integrado; horas, diésel, CO₂, CO y reparto por zona ya
+    estaban hechos. Lo nuevo es el mantenimiento: el presupuesto de la EMAC da
+    0.89–0.97 USD/km frente a 0.282 (con las mismas rutas, la semana subiría un
+    14–16 %). Se propone a los grupos.
+  - Resultados del otro grupo: mismos parámetros de costo; 12 rutas más, mismos km
+    por ruta, toneladas por día distintas de la tabla común y un viaje por ruta.
+  - Revisión del modelo: cuatro contradicciones (C1–C4 en el Hito 10). La
+    verificación (`verificar_operacion.py`) mide C1–C3 con los resultados que ya hay.
