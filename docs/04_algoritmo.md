@@ -366,7 +366,8 @@ rutas y mismo historial; `tests/test_rendimiento.py`), en menos tiempo:
 
 Medido en el grafo sintético (zona 3 primer día, población 20, 500 generaciones):
 el bucle pasa de ~11 s a ~3.4 s (unas 3 veces más rápido); la zona 7, de ~5 s a
-~1.4 s. Lo que queda es casi todo el split compilado, que ya es O(n·L).
+~1.4 s. Lo que queda es casi todo el split compilado, que ya es O(n·L). Con el grafo real (zona 3, primer día, 619 clientes, 300 generaciones): de ~22 s a
+9.8 s, con las mismas rutas; el 43 % de las evaluaciones sale de la caché.
 
 `semana.py --paralelo N` corre N corridas a la vez, cada una en su proceso
 (primero los días `primero` y después los `otro`, por el arranque en caliente). Los
