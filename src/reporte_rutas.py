@@ -766,7 +766,7 @@ def panel_modelo(D):
 <li>Ningún viaje lleva más de <i>Q</i> = {C['MAX_CAPACITY']:g} t, y cada ruta hace como mucho <i>V</i> = {C['MAX_VIAJES_POR_RUTA']} {'viaje' if C['MAX_VIAJES_POR_RUTA'] == 1 else 'viajes'} al relleno.</li>
 <li>Ninguna ruta (un turno) dura más de <i>H</i> = {C['MAX_SHIFT_TIME']:g} h × (1 − {C['OFF_ROUTE_FRACTION']:g}) = {jornada_efectiva_h():.2f} h, contando el regreso al garaje.</li>
 <li>La recolección de cada ruta cabe en <i>H</i><sub>rec</sub> = {C['MAX_COLLECTION_TIME']:g} h (una ventana de la EMAC).</li>
-<li>Como mucho <i>C</i><sub>máx</sub> = {C['MAX_TRUCKS']} rutas a la vez en un horario, que es la flota de recolectores {_ref('flota')}. Un camión puede hacer dos rutas al día, una de mañana y otra de tarde o de noche; la portada de la semana cuenta los camiones de cada día.</li>
+<li>Como mucho <i>C</i><sub>máx</sub> = {C['MAX_TRUCKS']} rutas a la vez en un horario, que es la flota de recolectores {_ref('flota')}. Un camión puede hacer dos rutas al día si una regresa al garaje antes de que salga la otra; la portada de la semana cuenta los camiones de cada día con las horas de salida y regreso de cada ruta.</li>
 <li>Objetivo: el menor costo del día en USD.</li>
 </ul>
 <p>La ciudad se divide en las 8 zonas de recolección de la EMAC, cada una con sus días (LMV o MJS) y un horario de 4 h {_ref('zonas')}. Cada zona y tipo de día es un problema aparte: el primer día de la semana (lunes o martes) junta 3 días de basura y los otros, 2. El camión puede usar todas las calles; solo cambian las paradas. Esta página es: <b>{_e(texto_zona(D.get('zona_info'), cor))}</b>.</p>

@@ -68,7 +68,7 @@ alternativas.
 | 7 | Observaciones de la presentación | Hecho (3 de diciembre de 2026); resultados finales en `resultados/zona_cw` |
 | 8 | Presentación de resultados y rutas | Hecho (4 de diciembre de 2026) |
 | 9 | Rendimiento | Hecho (6 de diciembre de 2026) |
-| 10 | Revisión de la última reunión: verificación de la operación y mantenimiento | En curso: un viaje por ruta (D12) listo; falta repetir la zona 2 y el conteo de camiones con las horas |
+| 10 | Revisión de la última reunión: verificación de la operación y mantenimiento | En curso: falta llevar la propuesta de mantenimiento a los grupos |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -478,16 +478,19 @@ la jornada de 8 h tienen además otra fuente.
   salida y el regreso de cada ruta (`horas.viajes`, `horas.horario`) y el límite
   usado. Textos de la página de rutas (Modelo) y de la portada al día. Pruebas: 219
   verificaciones.
-- [ ] Repetir la zona 2 en local (las otras 15 instancias ya hacen un viaje por ruta
-  y siguen siendo factibles: el límite solo quita opciones):
-  `semana.py --zonas 2 --dias primero --rehacer --semillas 1 2 3 --carpeta
-  resultados/zona_cw ...` y después lo mismo con `--dias otro` (arranca desde el
-  nuevo primer día).
-- [ ] C2: conteo exacto de camiones por emparejamiento, holgura documentada en
-  `parametros.md`, horas del JSON de cada corrida (o de los `.rutas.json` en las
-  corridas anteriores) y la fórmula de turnos como respaldo. Se presenta como
-  "mínimo con las horas de la simulación", junto a las rutas (tripulaciones) por
-  día.
+- [x] Zona 2 repetida en local (6 de diciembre): primer día de 7 a 8 rutas; 0 rutas
+  de 97 con más de un viaje. Semana: 139 rutas, 8,768.5 km, 37,117 USD (+186 USD,
+  +0.5 %), 745.2 h en ruta, 3,507.4 gal, 35.81 t CO₂ y 68.7 kg CO.
+- [x] **C2, camiones con las horas** (PR `hito-10-camiones`, `src/camiones.py`):
+  mínimo exacto por emparejamiento (camiones = rutas − pares compatibles; igual a
+  la fuerza bruta), hasta 2 rutas por camión y 30 min de holgura
+  (`HOLGURA_CAMION_H`, en `parametros.md` §3). Las horas salen del JSON de cada
+  corrida (`horas.horario`) o del `.rutas.json` en las corridas anteriores; si faltan,
+  la fórmula por turnos con aviso. El resumen y la portada muestran las dos cifras
+  y el supuesto. `verificacion.py` usa el mismo conteo. Con los resultados de la
+  verificación: 16, 16, 12, 15, 12 y 15 camiones (L a S) frente a 20, 21, 15, 17, 15
+  y 17 por turnos. 16 es el mínimo con estas rutas: el martes a las 15:00 hay 16
+  rutas fuera del garaje. Sin camiones de reserva.
 - [ ] Llevar la propuesta de mantenimiento a los grupos.
 
 ### Después de esta etapa
@@ -681,3 +684,7 @@ Estudios de velocidad que hay que revisar en el Hito 3:
   ruta de 96 con 2 viajes (zona 2, primer día). Se limita a un viaje en el split, la
   reparación y `simulacion.factible`; `main.py` guarda los viajes, la salida y el
   regreso de cada ruta. Falta repetir la zona 2 en local.
+- **Hito 10, camiones con las horas** (PR `hito-10-camiones`): zona 2 repetida
+  (semana: 139 rutas, 37,117 USD). Camiones por día = mínimo exacto con las horas
+  de salida y regreso (emparejamiento, 30 min de holgura): 12–16 frente a 15–21 por
+  turnos. La fórmula queda como respaldo y cota superior.

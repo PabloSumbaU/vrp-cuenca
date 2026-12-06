@@ -10,10 +10,14 @@ sus rutas, km, toneladas y costo. Aquí se combinan:
   - Calendario: el grupo LMV recoge el lunes (día 'primero', 3 días acumulados) y
     el miércoles y el viernes ('otro', 2 días); el grupo MJS, el martes, el jueves
     y el sábado.
-  - Camiones por día: un camión hace un turno de mañana (horario 08-12) y uno de
-    tarde o de noche. Los turnos de tarde (13:00-21:30) y de noche (15:00-24:00)
-    se cruzan, así que las rutas de 13-17, 15-19 y 20-24 necesitan camiones
-    distintos:
+  - Camiones por día (Hito 10), con las horas de salida y de regreso al garaje de
+    cada ruta: el mínimo con hasta dos rutas por camión y HOLGURA_CAMION_H entre
+    una y otra (src/camiones.py). Las horas salen del JSON de cada corrida
+    (horas.horario, desde el Hito 10) o, en las corridas anteriores, del .rutas.json
+    de su página. Si a alguna zona del día le faltan, se usa la fórmula por turnos
+    y se avisa. Fórmula por turnos (respaldo y cota superior): un camión hace un
+    turno de mañana (08-12) y uno de tarde o de noche; los turnos de tarde
+    (13:00-21:30) y de noche (15:00-24:00) se cruzan, así que
         camiones = máx(rutas de la mañana, rutas de 13-17 + 15-19 + 20-24)
     Debe ser <= MAX_TRUCKS.
   - Costo de la semana: por zona, día 'primero' + 2 x día 'otro'.
@@ -31,8 +35,10 @@ import json
 import math
 import os
 
+from src.camiones import camiones_minimos, max_a_la_vez
 from src.config import CONFIG
 from src.parametros_demanda import GPC_URBANA_KG
+from src.reporte_rutas import nombre_rutas_json
 from src.zonas import cargar_zonas, CALENDARIO
 
 DIAS_SEMANA = ['L', 'M', 'X', 'J', 'V', 'S']
@@ -47,6 +53,23 @@ def camiones_del_dia(rutas_por_horario):
     manana = sum(r for h, r in rutas_por_horario.items() if h < 12)
     resto = sum(r for h, r in rutas_por_horario.items() if h >= 12)
     return max(manana, resto)
+
+
+def horario_corrida(c, carpeta, zona, dia, seed):
+    """[(salida, regreso)] de cada ruta de una corrida, en horas del día, y de dónde
+    salió: 'corrida' (JSON de main.py) o 'pagina' (.rutas.json). (None, None) si no hay."""
+    h = (c.get('horas') or {}).get('horario')
+    if h:
+        return [tuple(x) for x in h], 'corrida'
+    p = os.path.join(carpeta, nombre_rutas_json(f"reporte_rutas_zona{zona}_{dia}_seed{seed}.html"))
+    if os.path.exists(p):
+        with open(p, encoding="utf-8") as f:
+            rj = json.load(f)
+        if rj.get('con_hora'):
+            hs = [tuple(r['h']) for r in rj.get('rutas', []) if r.get('h')]
+            if hs:
+                return hs, 'pagina'
+    return None, None
 
 
 def resumir(carpeta="resultados", semillas=(42,), zonas=None):
@@ -73,7 +96,8 @@ def resumir(carpeta="resultados", semillas=(42,), zonas=None):
             t = c.get('toneladas')
             h = c.get('horas') or {}
             dias_ac = c.get('dias_acumulados')
-            filas.append({'reparto': c.get('reparto', 'parroquia'),
+            horario, fuente_h = horario_corrida(c, carpeta, int(z['zona']), dia, sem)
+            filas.append({'horario': horario, 'fuente_horario': fuente_h,'reparto': c.get('reparto', 'parroquia'),
                           'habitantes': t * 1000 / (GPC_URBANA_KG * dias_ac) if t and dias_ac else None,
                           'galones': d.get('galones'), 'co2_kg': d.get('co2_kg'), 'co_kg': d.get('co_kg'),
                           'horas': h.get('total'), 'horas_recoleccion': h.get('recoleccion'),
@@ -95,10 +119,18 @@ def resumir(carpeta="resultados", semillas=(42,), zonas=None):
         rutas_h = {}
         for f in fs:
             rutas_h[f['hora_inicio']] = rutas_h.get(f['hora_inicio'], 0) + f['rutas']
-        cam = camiones_del_dia(rutas_h) if fs else None
+        turnos = camiones_del_dia(rutas_h) if fs else None
+        con_horas = bool(fs) and all(f['horario'] and len(f['horario']) == f['rutas'] for f in fs)
+        if con_horas:
+            iv = [x for f in fs for x in f['horario']]
+            cam, _ = camiones_minimos(iv)
+            a_la_vez = max_a_la_vez(iv, CONFIG['HOLGURA_CAMION_H'])
+        else:
+            cam, a_la_vez = turnos, None
         por_dia.append({'dia': dia_sem, 'grupo': grupo, 'tipo': tipo, 'completo': completo,
                         'rutas': sum(f['rutas'] for f in fs),
-                        'camiones': cam,
+                        'camiones': cam, 'camiones_turnos': turnos, 'a_la_vez': a_la_vez,
+                        'camiones_fuente': 'horas' if con_horas else 'turnos',
                         'dentro_de_flota': cam is not None and cam <= CONFIG['MAX_TRUCKS'],
                         'km': sum(f['km'] or 0 for f in fs),
                         'toneladas': sum(f['toneladas'] or 0 for f in fs),
@@ -114,7 +146,9 @@ def resumir(carpeta="resultados", semillas=(42,), zonas=None):
             hab[f['zona']] = f['habitantes']
     return {'semillas': list(semillas), 'filas': filas, 'por_dia': por_dia, 'semana': semana,
             'habitantes_zona': hab, 'repartos': sorted({f['reparto'] for f in filas}),
-            'completo': not faltan, 'faltan': faltan, 'max_trucks': CONFIG['MAX_TRUCKS']}
+            'completo': not faltan, 'faltan': faltan, 'max_trucks': CONFIG['MAX_TRUCKS'],
+            'holgura_camion_h': CONFIG['HOLGURA_CAMION_H'],
+            'camiones_con_horas': all(d['camiones_fuente'] == 'horas' for d in por_dia if d['camiones'] is not None)}
 
 
 # Cifras que se suman por día y por semana; None si falta en alguna corrida.
@@ -152,13 +186,15 @@ def tabla_md(R):
                  f"{_n(f['galones'], 1)} | {_n(f['co2_kg'], 0)} | {_n(f['co_kg'], 2)} | "
                  f"{_n(f['costo_usd'], 2)} | {f['semilla']} |")
     L += ["", "## Por día", "",
-          "| Día | Grupo | Rutas | Camiones | ≤ flota | km | t | Horas | Diésel (gal) | CO2 (kg) | "
-          "CO (kg) | Costo (USD) |",
-          "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+          "| Día | Grupo | Rutas | Camiones | Camiones (turnos) | ≤ flota | km | t | Horas | Diésel (gal) | "
+          "CO2 (kg) | CO (kg) | Costo (USD) |",
+          "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for d in R['por_dia']:
         ok = ("—" if d['camiones'] is None else "incompleto" if not d['completo']
               else "sí" if d['dentro_de_flota'] else "no")
-        L.append(f"| {d['dia']} | {d['grupo']} | {d['rutas']} | {_n(d['camiones'])} | {ok} | "
+        marca = "" if d['camiones_fuente'] == 'horas' or d['camiones'] is None else " (turnos)"
+        L.append(f"| {d['dia']} | {d['grupo']} | {d['rutas']} | {_n(d['camiones'])}{marca} | "
+                 f"{_n(d['camiones_turnos'])} | {ok} | "
                  f"{_n(d['km'], 1)} | {_n(d['toneladas'], 1)} | {_n(d['horas'], 1)} | "
                  f"{_n(d['galones'], 1)} | {_n(d['co2_kg'], 0)} | {_n(d['co_kg'], 2)} | "
                  f"{_n(d['costo_usd'], 2)} |")
@@ -174,9 +210,23 @@ def tabla_md(R):
           f"{_n(s['co_kg'], 1)} kg CO",
           f"- Costo: {s['costo_usd']:,.2f} USD",
           f"- Habitantes atendidos: {_n(sum(hab.values()) if hab else None)}",
-          f"- Camiones por día: máx(rutas de la mañana, rutas de tarde y noche); flota de {R['max_trucks']}.",
+          f"- Camiones por día: {texto_camiones(R)}",
           ""]
     return "\n".join(L)
+
+
+def texto_camiones(R):
+    """Cómo se contaron los camiones, para el resumen."""
+    h = R.get('holgura_camion_h', CONFIG['HOLGURA_CAMION_H'])
+    base = (f"mínimo con las horas de la simulación (cada ruta llega a su primera parada al inicio "
+            f"del horario; hasta {CONFIG['MAX_RUTAS_POR_CAMION']} rutas por camión; {h * 60:g} min entre "
+            f"regresar y volver a salir). «Turnos»: máx(rutas de la mañana, rutas de tarde y noche), "
+            f"cota superior. Flota de {R['max_trucks']}.")
+    if R.get('camiones_con_horas', False):
+        return base
+    sin = [d['dia'] for d in R['por_dia'] if d['camiones'] is not None and d['camiones_fuente'] != 'horas']
+    return (base + f" **Aviso:** sin horas de salida y regreso para {', '.join(sin)}; ahí se usa la "
+            "fórmula por turnos (generar las páginas con --reportes o repetir las corridas).")
 
 
 def guardar(R, carpeta="resultados"):

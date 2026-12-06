@@ -9,8 +9,8 @@ escribe src/reporte_rutas.py junto a cada página de rutas (semana.py --reportes
                                común (3.6) dice un viaje por turno; el split permite
                                varios si caben en la ventana de 4 h.
   camiones_por_horas(...)      camiones necesarios con las horas de salida y de
-                               regreso al garaje de cada ruta, frente a la fórmula de
-                               src/semana.camiones_del_dia.
+                               regreso al garaje de cada ruta (src/camiones.py, mínimo
+                               exacto), frente a la fórmula de src/semana.camiones_del_dia.
   fuera_de_horario(R, rutas)   rutas que regresan al garaje después de medianoche.
   mantenimiento(R, valores)    costo de la semana con otro costo de mantenimiento por
                                km (mismas rutas y km).
@@ -19,11 +19,12 @@ Horas del día: las de la página de rutas. Supuesto de presentación: cada ruta
 a su primera parada al inicio del horario de la zona (reporte_rutas.desfase_h).
 """
 
+from src.camiones import camiones_minimos, max_a_la_vez
 from src.config import CONFIG
 from src.semana import DIAS_SEMANA, camiones_del_dia
 from src.zonas import CALENDARIO
 
-MAX_RUTAS_POR_CAMION = 2     # decisión D5: un camión hace hasta 2 rutas al día
+MAX_RUTAS_POR_CAMION = CONFIG['MAX_RUTAS_POR_CAMION']     # D5: hasta 2 rutas al día
 
 
 def _clave(f):
@@ -49,29 +50,9 @@ def viajes_por_ruta(R, rutas):
 
 
 def asignar_camiones(intervalos, holgura_h=0.0, max_rutas=MAX_RUTAS_POR_CAMION):
-    """Asigna rutas [(salida, regreso)] a camiones: un camión toma una ruta si regresó
-    al garaje holgura_h antes de su salida y tiene menos de max_rutas.
-
-    Recorre las rutas por hora de salida y usa el camión libre que regresó más tarde
-    (el que menos margen desperdicia). Sin el límite de rutas por camión, esto da el
-    mínimo exacto (máximo de rutas fuera del garaje a la vez); con el límite es una
-    cota superior. Devuelve (camiones, máximo de rutas a la vez).
-    """
-    camiones = []                         # [libre_desde, rutas]
-    for s, e in sorted(intervalos):
-        libres = [c for c in camiones if c[0] + holgura_h <= s + 1e-9 and c[1] < max_rutas]
-        if libres:
-            c = max(libres, key=lambda c: c[0])
-            c[0], c[1] = e, c[1] + 1
-        else:
-            camiones.append([e, 1])
-    eventos = sorted([(s, 1) for s, _ in intervalos] + [(e + holgura_h, -1) for _, e in intervalos],
-                     key=lambda x: (x[0], x[1]))
-    a_la_vez = maxv = 0
-    for _, d in eventos:
-        a_la_vez += d
-        maxv = max(maxv, a_la_vez)
-    return len(camiones), maxv
+    """Mínimo de camiones para las rutas [(salida, regreso)] (src/camiones.py, exacto
+    por emparejamiento) y máximo de rutas fuera del garaje a la vez."""
+    return camiones_minimos(intervalos, holgura_h, max_rutas)[0], max_a_la_vez(intervalos, holgura_h)
 
 
 def camiones_por_horas(R, rutas, holguras=(0.0,)):
