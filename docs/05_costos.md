@@ -85,7 +85,10 @@ del 12 de octubre al 11 de noviembre de 2026 [7]) daba 0.974 USD/km; las cifras 
 ## 5. Limitaciones
 
 - El mantenimiento y el rendimiento son los parámetros menos confiables (sección
-  2). Conviene un análisis de sensibilidad o el dato de la EMAC.
+  2). Para el mantenimiento, el presupuesto de la EMAC da 0.89–0.97 USD/km, 3 a 3.5
+  veces el valor actual: está propuesto a los grupos en
+  [propuesta_mantenimiento.md](propuesta_mantenimiento.md), y `verificar_operacion.py`
+  recalcula el costo de la semana con esos valores.
 - **No incluye el costo fijo del vehículo** (depreciación, seguro). Si se agrega,
   va como costo por camión usado, junto a la tripulación.
 - **No hay horas extra:** la jornada efectiva (6.8 h de un turno de 8 h) es un límite duro. No se modela pagar

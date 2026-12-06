@@ -28,7 +28,7 @@ No son parámetros del modelo, pero lo acotan y sirven para contrastar resultado
 | Jornada del vehículo | Hasta 12 h/día: 8 h de recolección "continuas o discontinuas" + 4 h de traslado al relleno | [2], sección VII, 3.1.1 | B |
 | Días de operación del vehículo | 26 días/mes | [2], 3.1.1 | B |
 | Recorrido por vehículo | ~120 km/día | [2], 3.1.1 | B |
-| Recorrido de la flota urbana | 2,670 km/día (rural: 1,456) | [3] | A |
+| Recorrido de la flota urbana | 2,946 km/día de recolección en 2024 (rural: 1,431); 2,670 en 2019 (rural: 1,456) | [15], [3] | A |
 | Personal de recolección | 190 trabajadores | [4] | B |
 | Jornada del trabajador | 8 h/día | [5] | B |
 | Turnos de personal | 06:00–14:30, 13:00–21:30 y 15:00–24:00; un viaje al relleno por turno | [14] | B |
@@ -81,7 +81,7 @@ No son parámetros del modelo, pero lo acotan y sirven para contrastar resultado
 |---|---|---|---|---|
 | `FUEL_PRICE_PER_GALLON` | 3.063 USD | 3.063 USD | Decreto 531 ([05_costos.md](05_costos.md)). Revisar cada mes | A |
 | `KM_PER_GALLON` | 4.5 km/gal | **2.5 km/gal** | Entrevista [14]: 35–60 gal/día para 95–120 km/día [2][3] = 1.6–3.4 km/gal. En EE. UU. se midieron 3.1–3.9 km/gal [05_costos.md, fuente 2] | B |
-| `MAINTENANCE_USD_PER_KM` | 0.282 | 0.282 | ATRI 2026 ([05_costos.md](05_costos.md)) | C |
+| `MAINTENANCE_USD_PER_KM` | 0.282 | 0.282 | ATRI 2026 ([05_costos.md](05_costos.md)). El presupuesto de la EMAC da 0.89–0.97 USD/km: propuesta a los grupos en [propuesta_mantenimiento.md](propuesta_mantenimiento.md) | C |
 | `CO_KG_PER_GALLON` (nuevo, solo se reporta) | No existía | **0.0196 kg CO/gal** | EMEP/EEA 2023, camiones pesados diésel: 6.10 g/kg de diésel (rango 2.79–13.80) × 3.21 kg/gal ([05_costos.md](05_costos.md)) | C |
 | `SALARY_DRIVER` | 801 USD/mes | **722.44 USD/mes** | Salario mínimo sectorial de chofer de camiones pesados, C1 [9], que sigue vigente en 2026 [10] | B |
 | `SALARY_COLLECTOR` | 665 USD/mes | **482 USD/mes** | Salario básico unificado 2026 (piso legal) ([05_costos.md](05_costos.md)) | B |
@@ -125,7 +125,7 @@ La alternativa queda para el análisis de sensibilidad (Hito 6).
 
 | Indicador | Referencia | Fuente |
 |---|---|---|
-| km por camión y día | ~120 km (de diseño); 2,670 / 28 = 95 km en 2019 | [2], [3] |
+| km por camión y día | ~120 km (de diseño); 2,670 / 28 = 95 km en 2019; 2,946 / 28 = 105 km en 2024 | [2], [3], [15] |
 | Toneladas por turno de 8 h, carga posterior | 14–20 t (Quito) | [11] |
 | Productividad puerta a puerta con 3 recolectores | 2.3–2.6 t/h de recolección | [12] |
 | Carga por ruta | 12–12.5 t lunes y martes; 6–8 t de miércoles a sábado | [14] |
@@ -165,3 +165,6 @@ La alternativa queda para el análisis de sensibilidad (Hito 6).
     operations", *Resources, Conservation and Recycling* 114 (2016) 92–102.
 14. Entrevista a un chofer de la EMAC (cuestionario de un grupo anterior del curso,
     sin fecha, un solo informante).
+15. EMAC EP, *Rendición de cuentas 2024*: 2,946 km diarios de recolección en el área
+    urbana y 1,431 en la rural,
+    <https://emac.gob.ec/wp-content/uploads/2025/06/RDC_2024_edicion_1_BCalidad.pdf>.
