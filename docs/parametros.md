@@ -101,12 +101,21 @@ más. Sus remuneraciones (LOTAIP) no se pudieron consultar.
 - **Modelo:**
   - una **ruta** es una tripulación en un turno: una ventana de 4 h y un viaje al
     relleno;
-  - un camión hace hasta 2 rutas al día;
+  - un camión hace hasta 2 rutas al día (`MAX_RUTAS_POR_CAMION` = 2);
   - hay como máximo 28 rutas por ventana;
   - la tripulación se paga por ruta.
 - **Orden de los tramos:** la ruta del modelo (garaje → zona → relleno → garaje)
   recorre los mismos tramos que la real.
 - **Personal:** 190 trabajadores [4] / 5 = 38 tripulaciones por día.
+- **Camiones por día (Hito 10, `src/camiones.py`):** el mínimo con las horas de
+  salida y regreso de cada ruta: dos rutas comparten camión si una regresa al
+  garaje, más `HOLGURA_CAMION_H` = **30 min** (supuesto propio: entregar el camión,
+  revisarlo y cargar combustible), antes de que salga la otra. Supuesto de las
+  horas: cada ruta llega a su primera parada al inicio del horario de su zona. No
+  es un parámetro de la optimización ni compartido: solo cambia el conteo del
+  resumen. La cuenta por turnos, máx(rutas de la mañana, rutas de tarde y noche),
+  queda como respaldo y cota superior. Tampoco cuenta camiones de reserva (en
+  taller): no hay dato de disponibilidad de la flota.
 - **Alternativa para la sensibilidad (Hito 6):** una sola ventana por camión.
 
 ## 4. Decisiones (todas aceptadas)

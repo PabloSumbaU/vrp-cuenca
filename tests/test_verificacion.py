@@ -43,9 +43,14 @@ check("la holgura impide salir justo al regresar", a([(7, 13), (13.25, 19)], hol
       and a([(7, 13), (13.25, 19)], holgura_h=0.0) == (1, 1))
 check("regresar y salir a la misma hora no cuenta como cruce", a([(7, 13), (13, 19)]) == (1, 1))
 check("sin rutas: ningún camión", a([]) == (0, 0))
-# Elegir bien el camión: el que regresó más tarde deja libre al que regresó antes.
-check("usa el camión libre que regresó más tarde",
+# Caso en que una asignación por orden de salida no da el mínimo: la ruta A (6-9)
+# puede ir con C (9.5-15) o con D (12.75-18); B (7-12.5) solo con D. El mínimo empareja
+# A-C y B-D: 2 camiones.
+check("da el mínimo exacto (emparejamiento)",
       a([(6, 9), (7, 12.5), (12.75, 18), (9.5, 15)], max_rutas=2) == (2, 2))
+check("con 30 min de holgura nunca da menos camiones que sin holgura",
+      all(a(iv, 0.0)[0] <= a(iv, 0.5)[0] for iv in ([(7, 13), (13.25, 19), (12, 18), (19.5, 25)],
+                                                    [(7.7, 13), (12.8, 18.2), (14.2, 21.1), (19.7, 25.1)])))
 
 # ---------------------------------------------------------------------------
 print("\n2. Semana ficticia")

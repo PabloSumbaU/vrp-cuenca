@@ -710,7 +710,8 @@ def _parametros(R):
             ("Tiempo en el relleno", f"{C['LANDFILL_TIME_H'] * 60:g} min por viaje", "Pesaje, cola y descarga; medido en rellenos de EE. UU.: 14–22 min."),
             ("Tiempo por parada", f"{C['STOP_TIME_SEC']:g} s", f"Incluido en los {C['SPEED_COLLECTING']:g} km/h de recolección."),
             ("Flota", f"{C['MAX_TRUCKS']} por horario", "Recolectores de carga posterior de la EMAC."),
-            ("Camiones por día", "máx(mañana, tarde + noche)", "Un camión hace la ruta de 08–12 y una de 13–17, 15–19 o 20–24 (turnos del personal, según el chofer)."),
+            ("Camiones por día", f"mínimo con las horas; hasta {C['MAX_RUTAS_POR_CAMION']} rutas por camión", "Dos rutas comparten camión si una regresa al garaje antes de que salga la otra (decisión D5; src/camiones.py). Respaldo y cota superior: máx(mañana, tarde + noche), por los turnos del personal según el chofer."),
+            ("Holgura entre rutas de un camión", f"{C['HOLGURA_CAMION_H'] * 60:g} min", "Supuesto: entregar el camión, revisarlo y cargar combustible. Solo cambia el conteo de camiones."),
         ]),
         ("Velocidades", [
             ("Recolectando", f"{C['SPEED_COLLECTING']:g} km/h", f"Entre paradas a ≤ {C['COLLECTING_THRESHOLD_KM'] * 1000:g} m. Requisito del curso; estudio de 2016 en Cuenca: 2.93–5.13 km/h."),
@@ -811,10 +812,12 @@ def _camiones_tabla(R):
         tarde = [f['rutas'] for f in sorted(fs, key=lambda f: f['hora_inicio']) if f['hora_inicio'] >= 12]
         resto = " + ".join(map(str, tarde)) + f" = {sum(tarde)}" if len(tarde) > 1 else str(sum(tarde))
         cls = " class='destaca'" if d['camiones'] == maxc else ""
-        filas.append(f"<tr{cls}><td>{DIA_LARGO[d['dia']]}</td>{celdas}<td>máx({man}, {resto})</td>"
-                     f"<td><b>{_n(d['camiones'])}</b></td></tr>")
-    return (f"<table class='calc'><tr><th>Día</th>{cab}<th>máx(mañana, tarde + noche)</th><th>Camiones</th></tr>"
-            f"{''.join(filas)}</table>")
+        turnos = f"máx({man}, {resto})" + (f" = {d['camiones_turnos']}" if d.get('camiones_turnos') is not None else "")
+        marca = "" if d.get('camiones_fuente', 'turnos') == 'horas' else " <span class='tenue'>(turnos)</span>"
+        filas.append(f"<tr{cls}><td>{DIA_LARGO[d['dia']]}</td>{celdas}<td>{turnos}</td>"
+                     f"<td>{_n(d.get('a_la_vez'))}</td><td><b>{_n(d['camiones'])}</b>{marca}</td></tr>")
+    return (f"<table class='calc'><tr><th>Día</th>{cab}<th>Turnos: máx(mañana, tarde + noche)</th>"
+            f"<th>Rutas fuera a la vez</th><th>Camiones</th></tr>{''.join(filas)}</table>")
 
 
 def _selector_dia(rutas):
@@ -867,8 +870,9 @@ def _cifras(R):
 <p class="nota">Rutas de un viaje (techo de t ÷ capacidad: el mínimo cuando cada ruta hace {'un solo viaje' if CONFIG['MAX_VIAJES_POR_RUTA'] == 1 else 'hasta ' + str(CONFIG['MAX_VIAJES_POR_RUTA']) + ' viajes, así que es solo una referencia'}), por zona y día: {", ".join(f"z{f['zona']} {'1.º' if f['dia'] == 'primero' else 'otro'}: {f['rutas']} de {_n(f.get('rutas_min'))}" for f in R['filas'])}.</p>'''
 
     camiones = f'''
-<p class="formula">Camiones del día = máx(rutas de 08–12, rutas de 13–17 + 15–19 + 20–24)</p>
-<p class="nota">Un camión hace como máximo dos rutas al día, cada una con su tripulación: la de la mañana y una de la tarde o la noche. Las rutas de la tarde y la noche se cruzan, así que cada una necesita su propio camión. El día de más trabajo ({" y ".join(d.lower() for d in dia_max)}) usa {cam_max} de los {C['MAX_TRUCKS']} recolectores.</p>
+<p class="formula">Camiones del día = rutas − pares de rutas que pueden compartir camión</p>
+<p class="nota">Un camión hace como máximo {C['MAX_RUTAS_POR_CAMION']} rutas al día, cada una con su tripulación. Dos rutas pueden ir en el mismo camión si una regresa al garaje, más {C['HOLGURA_CAMION_H'] * 60:g} min para entregarlo y revisarlo, antes de que salga la otra. Es el mínimo con las horas de la simulación: cada ruta sale del garaje con el tiempo justo para llegar a su primera parada al inicio del horario de su zona. Nunca puede ser menor que las rutas fuera del garaje a la vez. La cuenta por turnos del personal (las rutas de tarde y de noche, en turnos que se cruzan, con camiones distintos) da una cota superior. El día de más trabajo ({" y ".join(d.lower() for d in dia_max)}) usa {cam_max} de los {C['MAX_TRUCKS']} recolectores, sin contar los de reserva.</p>
+{'' if R.get('camiones_con_horas', False) else '<p class="nota"><b>Aviso:</b> a algunos días les faltan las horas de salida y regreso de sus rutas; ahí se usa la cuenta por turnos (marcada).</p>'}
 {_camiones_tabla(R)}'''
 
     km = f'''
@@ -1036,7 +1040,7 @@ def pagina(R, zonas, carpeta, dc=None):
 <figure>{barras_cam}</figure>
 <table><tr><th>Día</th><th>Grupo</th><th>Rutas</th><th>Camiones</th><th>km</th><th>t</th><th>Horas</th><th>Diésel (gal)</th><th>CO2 (kg)</th><th>CO (kg)</th><th>Costo (USD)</th></tr>{filas_dia}</table>
 {(f"""<h3>Horario de un primer día (lunes y martes)</h3>
-<p class="nota">Cada ruta llega a su primera parada al inicio del horario de su zona; antes viaja desde el garaje y después va al relleno y regresa. Las rutas de la mañana (08–12) y las de la tarde y la noche usan turnos distintos; los turnos de tarde (13:00–21:30) y de noche (15:00–24:00) se cruzan, por eso sus rutas se suman al contar camiones.</p>
+<p class="nota">Cada ruta llega a su primera parada al inicio del horario de su zona; antes viaja desde el garaje y después va al relleno y regresa. Un camión puede hacer dos de estas rutas si una regresa al garaje antes de que salga la otra; así se cuentan los camiones del día.</p>
 <figure>{horario_dia}</figure>""") if horario_dia else ""}
 {(f"""<h3>Llegadas al relleno de Pichacay por hora</h3>
 <p class="nota">Camiones que llegan a descargar en cada hora del día. Cada descarga toma {CONFIG['LANDFILL_TIME_H'] * 60:g} min (pesaje, espera y descarga); muchas llegadas en la misma hora pueden formar cola, algo que el modelo no simula.</p>

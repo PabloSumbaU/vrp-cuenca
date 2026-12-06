@@ -37,6 +37,10 @@ CONFIG = {
     # valor mayor, la ruta descarga en el relleno y sigue recogiendo si cabe en la
     # ventana (el modelo anterior; queda para la sensibilidad).
     'MAX_VIAJES_POR_RUTA': 1,
+    # Camiones por día con las horas de cada ruta (src/camiones.py; Hito 10). No son
+    # parámetros de la optimización: solo cambian el conteo del resumen.
+    'MAX_RUTAS_POR_CAMION': 2,     # D5: un camión hace hasta dos rutas al día
+    'HOLGURA_CAMION_H': 0.5,       # entre regresar al garaje y volver a salir (supuesto)
 
     # --- Velocidades (km/h) ---
     # GPS de la EMAC (Orellana Capelo, 2022): planta -> sector 13.9; sector -> planta 20.4.
