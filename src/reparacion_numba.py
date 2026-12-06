@@ -148,16 +148,22 @@ def _datos(vrp):
     return datos
 
 
-def repair_chromosome_numba(chromosome, vrp):
+def repair_posiciones(perm, vrp):
+    """Reparación sobre un cromosoma dado como posiciones (split.preparar(vrp)['pos']);
+    devuelve las posiciones del cromosoma reparado. La usa src/evaluador.py."""
     dt = _datos(vrp)
     d = dt['d']
-    pos, nodos = d['pos'], d['nodos']
-    perm = np.fromiter((pos[c] for c in chromosome), np.int64, len(chromosome))
-    out = _repair_kernel(
+    return _repair_kernel(
         perm, d['D'], d['q'], servicio_h(d['q']), dt['pred'], dt['full_idx'], dt['full2pos'],
         d['g'], d['r'], float(CONFIG['MAX_CAPACITY']), float(jornada_efectiva_h()),
         float(CONFIG['MAX_COLLECTION_TIME']), float(CONFIG['LANDFILL_TIME_H']),
         float(CONFIG['SPEED_FULL_TO_LANDFILL']), float(CONFIG['SPEED_EMPTY_TO_ZONE']),
         float(CONFIG['SPEED_COLLECTING']), float(CONFIG['SPEED_DEADHEAD']),
         float(CONFIG['SPEED_RETURN_EMPTY']), float(CONFIG['COLLECTING_THRESHOLD_KM']))
-    return [nodos[i] for i in out]
+
+
+def repair_chromosome_numba(chromosome, vrp):
+    d = _datos(vrp)['d']
+    pos, nodos = d['pos'], d['nodos']
+    perm = np.fromiter((pos[c] for c in chromosome), np.int64, len(chromosome))
+    return [nodos[i] for i in repair_posiciones(perm, vrp)]

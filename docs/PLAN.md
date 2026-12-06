@@ -66,8 +66,8 @@ alternativas.
 | 5 | Calidad del algoritmo: convergencia | Hecho |
 | 6 | Presentación de resultados | Hecho (23 de noviembre de 2026) |
 | 7 | Observaciones de la presentación | Hecho (3 de diciembre de 2026); resultados finales en `resultados/zona_cw` |
-| 8 | Presentación de resultados y rutas | En curso: falta regenerar las páginas en local |
-| 9 | Rendimiento | Pendiente |
+| 8 | Presentación de resultados y rutas | Hecho (4 de diciembre de 2026) |
+| 9 | Rendimiento | En curso: falta medir en local |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -347,7 +347,7 @@ Resultados, con su cálculo. Las horas se guardan en el JSON de cada corrida
   una ruta puede hacer más de un viaje al relleno (zona 2, primer día: 7 rutas para
   84.5 t). Se renombró a "Rutas de un viaje".
 
-### Hito 8. Presentación de resultados y rutas — en curso
+### Hito 8. Presentación de resultados y rutas — hecho
 
 Mostrar mejor los resultados sin cambiarlos (estilo limpio; no hay que repetir
 corridas). PR `hito-8-presentacion`.
@@ -384,14 +384,24 @@ corridas). PR `hito-8-presentacion`.
   la distancia del garaje a la primera parada de cada ruta). PR
   `hito-8-linea-tiempo`.
 - [x] Pruebas: 183 verificaciones.
-- [ ] Regenerar en local: `semana.py --solo-resumen --reportes --semillas 1 2 3
-  --carpeta resultados/zona_cw`.
+- [x] Regenerado y revisado en local (PR #27, #28 y #29).
 
-### Hito 9. Rendimiento — pendiente
+### Hito 9. Rendimiento — en curso
 
 Bajar el tiempo de las corridas sin cambiar los resultados (mismas semillas, mismas
-soluciones). Se mide primero dónde se va el tiempo ([08_pendientes.md](08_pendientes.md),
-sección 3).
+soluciones). PR `hito-9-rendimiento`; detalle en [04_algoritmo.md](04_algoritmo.md),
+"Rendimiento".
+- [x] Perfil en el grafo sintético: la reparación ya estaba compilada; el tiempo se
+  iba en convertir cromosomas de nodos a posiciones, armar las rutas de cada
+  individuo, repetir evaluaciones y ordenar todas las distancias en el cruce.
+- [x] Cromosomas como posiciones, caché de evaluaciones, rutas solo para la mejor
+  solución, los k más cercanos sin ordenar todo. Bucle unas 3 veces más rápido en
+  el grafo sintético, con las mismas soluciones (`tests/test_rendimiento.py`).
+- [x] `semana.py --paralelo N`: N corridas a la vez (y N páginas de rutas con
+  `--reportes`), con la salida de cada una en `<carpeta>/registros/`.
+- [x] Pruebas: 191 verificaciones.
+- [ ] Medir en local con el grafo real: una zona con el código anterior y el nuevo
+  (mismo resultado, menos tiempo), y la semana con `--paralelo`.
 
 ### Después de esta etapa
 

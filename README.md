@@ -80,6 +80,7 @@ python -X utf8 main.py --zona 1 --dia primero            # zona 1 de la EMAC, lu
 
 python -X utf8 semana.py --population 20 --generations 50 --seed 42   # las 16 corridas y el resumen
 python -X utf8 semana.py --population 20 --generations 5000 --sin-mejora 1000 --semillas 1 2 3   # corridas finales
+python -X utf8 semana.py ... --paralelo 4                               # 4 corridas a la vez (mismos resultados)
 python -X utf8 semana.py --solo-resumen --seed 42                     # solo el resumen y la portada
 python -X utf8 semana.py --solo-resumen --reportes --semillas 1 2 3 --carpeta resultados/final   # también las páginas de rutas
 python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/final --servir     # abrir con fondo de OpenStreetMap

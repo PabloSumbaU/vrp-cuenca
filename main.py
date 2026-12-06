@@ -35,6 +35,8 @@ from src.operators_genetic import (
     mutate, smart_inversion_mutation,
 )
 from src.split import contar_eventos
+from src.evaluador import Evaluador
+from src.operators_genetic import cruce_pos, mutar_pos, inversion_pos
 from src.simulacion import resumen_horas
 from src.costos import (desglose, imprimir_desglose, costo_variable_km,
                         costo_tripulacion_jornada, emisiones_kg_km)
@@ -317,18 +319,23 @@ def main():
     historial = []
     ultima_mejora = 0
 
+    # Hito 9: los cromosomas son arreglos de posiciones y la evaluación usa caché
+    # (src/evaluador.py). Mismas soluciones que repair_chromosome + evaluate_chromosome.
+    ev = Evaluador(vrp, reparar=CONFIG['REPARAR'])
+    pop = [ev.a_posiciones(ind) for ind in pop]
     for gen in range(args.generations):
+        ev.nueva_generacion()
         scored = []
         for ind in pop:
-            repaired = repair_chromosome(ind, vrp) if CONFIG['REPARAR'] else ind
-            fitness, routes, info = evaluate_chromosome(repaired, vrp, con_desglose=True)
-            scored.append((fitness, repaired, routes))
+            r = ev.evaluar(ind)
+            fitness = r[0]
+            scored.append((fitness, r[1]))
             if fitness < best_fitness:
                 if fitness < best_fitness - 1e-9:
                     ultima_mejora = gen
                 best_fitness = fitness
-                best_sol = routes
-                best_info = info
+                best_sol = ev.rutas(r)
+                best_info = {'km': r[2], 'eventos': None, 'camiones': r[3]}
 
         scored.sort(key=lambda x: x[0])
         historial.append([gen, round(best_fitness, 2), best_info['camiones'], round(best_info['km'], 2)])
@@ -338,11 +345,10 @@ def main():
         while len(new_pop) < args.population:
             p1 = random.choice(scored[:n_padres])[1]
             p2 = random.choice(scored[:n_padres])[1]
-            child = greedy_subtour_crossover(vrp, p1, p2,
-                                             k_neighbors=CONFIG['CROSSOVER_K_NEIGHBORS'])
+            child = cruce_pos(vrp, p1, p2, k_neighbors=CONFIG['CROSSOVER_K_NEIGHBORS'])
             if random.random() < CONFIG['MUTATION_PROBABILITY']:
-                child = (mutate(vrp, child) if random.random() < 0.5
-                         else smart_inversion_mutation(vrp, child))
+                child = (mutar_pos(vrp, child) if random.random() < 0.5
+                         else inversion_pos(vrp, child))
             new_pop.append(child)
         pop = new_pop
 
@@ -363,6 +369,10 @@ def main():
                   f"(última mejora en la {ultima_mejora}).")
             break
 
+    t_ga = time.time() - t_etapa[0]
+    print(f"  [tiempo] algoritmo genético: {t_ga:.1f} s ({t_ga / (gen + 1) * 1000:.1f} ms por generación)")
+    print(f"  Evaluaciones: {ev.evaluados:,} nuevas, {ev.repetidos:,} tomadas de la caché "
+          f"({ev.repetidos / max(1, ev.evaluados + ev.repetidos) * 100:.0f} %)")
     # Reportes finales
     print("\n" + "=" * 60)
     print(f"RESULTADOS FINALES (Aptitud: {best_fitness:,.2f} USD)")
