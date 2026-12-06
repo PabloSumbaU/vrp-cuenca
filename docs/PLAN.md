@@ -67,7 +67,7 @@ alternativas.
 | 6 | Presentación de resultados | Hecho (23 de noviembre de 2026) |
 | 7 | Observaciones de la presentación | Hecho (3 de diciembre de 2026); resultados finales en `resultados/zona_cw` |
 | 8 | Presentación de resultados y rutas | Hecho (4 de diciembre de 2026) |
-| 9 | Rendimiento | En curso: falta medir en local |
+| 9 | Rendimiento | Hecho (6 de diciembre de 2026) |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -386,7 +386,7 @@ corridas). PR `hito-8-presentacion`.
 - [x] Pruebas: 183 verificaciones.
 - [x] Regenerado y revisado en local (PR #27, #28 y #29).
 
-### Hito 9. Rendimiento — en curso
+### Hito 9. Rendimiento — hecho
 
 Bajar el tiempo de las corridas sin cambiar los resultados (mismas semillas, mismas
 soluciones). PR `hito-9-rendimiento`; detalle en [04_algoritmo.md](04_algoritmo.md),
@@ -400,8 +400,13 @@ soluciones). PR `hito-9-rendimiento`; detalle en [04_algoritmo.md](04_algoritmo.
 - [x] `semana.py --paralelo N`: N corridas a la vez (y N páginas de rutas con
   `--reportes`), con la salida de cada una en `<carpeta>/registros/`.
 - [x] Pruebas: 191 verificaciones.
-- [ ] Medir en local con el grafo real: una zona con el código anterior y el nuevo
-  (mismo resultado, menos tiempo), y la semana con `--paralelo`.
+- [x] Medido en local con el grafo real (zona 3, primer día, semilla 1, población
+  20, 300 generaciones): **mismas rutas y mismo costo** que el código anterior; la
+  corrida completa baja de 0.58 a 0.38 min. Sin la preparación (~13 s, igual en los
+  dos), el algoritmo genético pasa de ~22 s a 9.8 s (32.6 ms por generación; unas
+  2.2 veces más rápido) y el 43 % de las evaluaciones sale de la caché.
+- `--paralelo` queda disponible y probado con el grafo sintético; no se midió con
+  el grafo real (opcional).
 
 ### Después de esta etapa
 
