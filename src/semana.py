@@ -37,6 +37,7 @@ import os
 
 from src.camiones import camiones_minimos, max_a_la_vez
 from src.config import CONFIG
+from src.escenario import cambios
 from src.parametros_demanda import GPC_URBANA_KG
 from src.reporte_rutas import nombre_rutas_json
 from src.zonas import cargar_zonas, CALENDARIO
@@ -80,6 +81,10 @@ def resumir(carpeta="resultados", semillas=(42,), zonas=None):
         semillas = (semillas,)
     Z = zonas if zonas is not None else cargar_zonas()
     filas, faltan = [], []
+    # Escenario (Hito 11): parámetros de este resumen frente a los de cada corrida. Las
+    # corridas anteriores al Hito 11 no guardan 'parametros': se toman por defecto.
+    actuales = cambios(CONFIG)
+    distintas = []
     for _, z in Z.iterrows():
         for dia in ('primero', 'otro'):
             corridas = []
@@ -91,6 +96,8 @@ def resumir(carpeta="resultados", semillas=(42,), zonas=None):
             if not corridas:
                 faltan.append(f"zona {int(z['zona'])}, día {dia}")
                 continue
+            distintas += [f"zona {int(z['zona'])}, día {dia}, semilla {s}" for c, s in corridas
+                          if not _mismos(c.get('parametros') or {}, actuales)]
             c, sem = min(corridas, key=lambda x: x[0]['fitness'])
             d = c.get('desglose') or {}
             t = c.get('toneladas')
@@ -148,7 +155,13 @@ def resumir(carpeta="resultados", semillas=(42,), zonas=None):
             'habitantes_zona': hab, 'repartos': sorted({f['reparto'] for f in filas}),
             'completo': not faltan, 'faltan': faltan, 'max_trucks': CONFIG['MAX_TRUCKS'],
             'holgura_camion_h': CONFIG['HOLGURA_CAMION_H'],
+            'parametros': actuales, 'parametros_distintos': distintas,
             'camiones_con_horas': all(d['camiones_fuente'] == 'horas' for d in por_dia if d['camiones'] is not None)}
+
+
+def _mismos(a, b):
+    """True si dos conjuntos de cambios de parámetros son iguales (con tolerancia)."""
+    return a.keys() == b.keys() and all(math.isclose(a[k], b[k], rel_tol=1e-12, abs_tol=0) for k in a)
 
 
 # Cifras que se suman por día y por semana; None si falta en alguna corrida.
@@ -172,6 +185,12 @@ def tabla_md(R):
          f"# Resumen de la semana (mejor de las semillas {', '.join(map(str, sem))})", ""]
     if R['faltan']:
         L += [f"**Incompleto:** faltan {len(R['faltan'])} corridas.", ""]
+    from src.escenario import texto_cambios
+    par = R.get('parametros') or {}
+    L += [f"Parámetros: {('escenario; ' + texto_cambios(par)) if par else 'los de src/config.py'}", ""]
+    if R.get('parametros_distintos'):
+        L += [f"**Aviso:** {len(R['parametros_distintos'])} corridas se hicieron con otros parámetros "
+              "(las cifras no son comparables).", ""]
     rep = R.get('repartos') or []
     L += [f"Reparto de la basura: {', '.join(rep) or '—'}"
           + (" (**mezclado**: las corridas no son comparables)" if len(rep) > 1 else ""), ""]

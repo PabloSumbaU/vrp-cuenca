@@ -2,7 +2,7 @@
 src/pagina_semana.py
 =====================
 Portada de la semana: una página HTML que reúne las 16 corridas por zona y tipo de
-día (src/semana.py) para presentarlas. Tiene cuatro pestañas:
+día (src/semana.py) para presentarlas. Tiene seis pestañas:
 
   - Mapa: las 8 zonas de la EMAC (recortadas al límite urbano) a pantalla completa,
     con sus días, horario, toneladas, rutas y costo, y el enlace a la página de rutas
@@ -14,6 +14,11 @@ día (src/semana.py) para presentarlas. Tiene cuatro pestañas:
   - Parámetros: cada valor del modelo con su cálculo y su fuente.
   - Resultados: la semana en cifras; cada cifra muestra cómo se calculó. Debajo, por
     día, por zona y el contraste con las cifras de referencia.
+  - Zonas: indicadores de eficiencia de cada zona.
+  - Escenario (Hito 11): los parámetros de src/config.py como campos editables, con
+    su valor por defecto. Con la página abierta desde semana.py --servir, corre la
+    semana con esos valores (src/servidor.py) y enlaza la portada del escenario; sin
+    servidor, permite descargar el archivo de parámetros para semana.py --parametros.
 
 La genera semana.py junto al resumen en Markdown.
 """
@@ -24,6 +29,8 @@ import os
 from collections import defaultdict
 
 from src.config import CONFIG
+from src.escenario import (GRUPOS as GRUPOS_ESCENARIO, LIMITES_CORRIDA, MAX_SEMILLAS, ARCHIVO as ARCHIVO_ESCENARIO,
+                           por_defecto, texto_cambios)
 from src.costos import (costo_combustible_km, costo_variable_km, costo_mensual_trabajador,
                         costo_tripulacion_jornada)
 from src.parametros_demanda import (GPC_URBANA_KG, POBLACION_CANTON_2022, PROPORCION_URBANA,
@@ -775,6 +782,83 @@ def _html_parametros(R):
 
 
 # ---------------------------------------------------------------------------
+# Pestaña Escenario (Hito 11): los parámetros como campos editables
+# ---------------------------------------------------------------------------
+def _num_campo(x):
+    """Valor de un campo: hasta 6 cifras significativas, sin ceros de más."""
+    return f"{x:.6g}"
+
+
+def _html_escenario(R):
+    """Formulario con los parámetros editables (src/escenario.py), sus valores por defecto
+    y las opciones de la corrida; el último guion de _GUION lo envía al servidor."""
+    d = por_defecto()
+    par = R.get('parametros') or {}
+    grupos = []
+    for titulo, ps in GRUPOS_ESCENARIO:
+        filas = []
+        for p in ps:
+            k, esc = p['clave'], p['escala']
+            defecto = _num_campo(d[k] * esc)
+            pagina = _num_campo(CONFIG[k] * esc)
+            paso = "1" if p['entero'] else "any"
+            ayuda = f'<span class="ayuda">{_e(p["ayuda"])}</span>' if p['ayuda'] else ""
+            filas.append(
+                f'<tr><td><label for="e-{k}">{_e(p["nombre"])}</label>{ayuda}</td>'
+                f'<td class="campo"><input type="number" id="e-{k}" data-clave="{k}" data-escala="{esc:g}" '
+                f'data-defecto="{defecto}" data-pagina="{pagina}" min="{p["min"]:g}" max="{p["max"]:g}" '
+                f'step="{paso}" value="{defecto}" inputmode="decimal"> <span class="uni">{_e(p["unidad"])}</span></td>'
+                f'<td class="defecto">{defecto} {_e(p["unidad"])}</td></tr>')
+        grupos.append(f'<h3>{_e(titulo)}</h3><table class="esc"><tr><th>Parámetro</th><th>Valor</th>'
+                      f'<th>Por defecto</th></tr>{"".join(filas)}</table>')
+    lim = LIMITES_CORRIDA
+    zonas = "".join(f'<label class="zona"><input type="checkbox" name="esc-zona" value="{z}" checked> {z}</label>'
+                    for z in range(1, 9))
+    desde_pagina = ("" if not par else
+                    '<button type="button" id="esc-pagina">Partir de los valores de esta portada</button>')
+    return f"""<h2>Escenario: correr la semana con otros parámetros</h2>
+<p class="nota">Cada campo empieza con el valor por defecto (el de src/config.py, el mismo de la pestaña Parámetros).
+Cambie los que quiera y corra la semana: se repiten las 16 corridas (8 zonas × 2 tipos de día) con esos valores
+y se arma su propia portada, en <code>escenarios/&lt;nombre&gt;/</code> dentro de la carpeta de resultados.
+Los campos que cambian se resaltan; solo esos se guardan en el archivo del escenario.</p>
+<p class="nota"><b>La basura no se cambia aquí:</b> la población, la generación por habitante, el reparto entre zonas
+y esquinas y los días acumulados se calculan con los datos (pestaña Basura). Tampoco las paradas (esquinas a ≤ {FUSION_M} m).</p>
+<p id="esc-sin-servidor" class="aviso" hidden>Esta página no está abierta desde el servidor local, así que no puede
+correr escenarios. Ábrala con <code>python -X utf8 semana.py --solo-resumen ... --servir</code>, o descargue el archivo
+de parámetros y córralo con <code>semana.py --parametros {ARCHIVO_ESCENARIO} --carpeta ...</code>.</p>
+<form id="esc-form" novalidate>
+<p class="esc-cuenta"><span id="esc-n"></span>
+<button type="button" id="esc-defecto">Volver a los valores por defecto</button> {desde_pagina}</p>
+{"".join(grupos)}
+<h3>Corrida</h3>
+<table class="esc">
+<tr><td><label for="esc-nombre">Nombre del escenario</label><span class="ayuda">Letras sin tilde, números, - o _ (hasta 40). Es el nombre de la carpeta.</span></td>
+<td class="campo" colspan="2"><input type="text" id="esc-nombre" maxlength="40" pattern="[A-Za-z0-9_-]{{1,40}}" spellcheck="false"></td></tr>
+<tr><td><label for="esc-poblacion">Población</label></td>
+<td class="campo" colspan="2"><input type="number" id="esc-poblacion" min="{lim['poblacion'][0]}" max="{lim['poblacion'][1]}" step="1" value="{CONFIG['POPULATION_SIZE']}"> individuos</td></tr>
+<tr><td><label for="esc-generaciones">Generaciones</label></td>
+<td class="campo" colspan="2"><input type="number" id="esc-generaciones" min="{lim['generaciones'][0]}" max="{lim['generaciones'][1]}" step="1" value="{CONFIG['GENERATIONS']}"></td></tr>
+<tr><td><label for="esc-sin-mejora">Parar sin mejora</label><span class="ayuda">Generaciones seguidas sin mejorar antes de parar; 0 = correr todas.</span></td>
+<td class="campo" colspan="2"><input type="number" id="esc-sin-mejora" min="{lim['sin_mejora'][0]}" max="{lim['sin_mejora'][1]}" step="1" value="0"></td></tr>
+<tr><td><label for="esc-semillas">Semillas</label><span class="ayuda">Hasta {MAX_SEMILLAS}, separadas por espacios o comas. Por cada zona y día se queda la de menor costo.</span></td>
+<td class="campo" colspan="2"><input type="text" id="esc-semillas" value="1" spellcheck="false"></td></tr>
+<tr><td>Zonas</td><td class="campo" colspan="2">{zonas}</td></tr>
+<tr><td><label for="esc-paralelo">Corridas a la vez</label><span class="ayuda">Cada una carga el grafo: tantas como núcleos y memoria tenga el computador.</span></td>
+<td class="campo" colspan="2"><input type="number" id="esc-paralelo" min="{lim['paralelo'][0]}" max="{lim['paralelo'][1]}" step="1" value="1"></td></tr>
+</table>
+<p class="esc-botones"><button type="submit" id="esc-correr" class="principal">Correr escenario</button>
+<button type="button" id="esc-detener" hidden>Detener la corrida</button>
+<button type="button" id="esc-descargar">Descargar {ARCHIVO_ESCENARIO}</button></p>
+<div id="esc-msg" role="alert"></div>
+</form>
+<h3>Estado</h3>
+<div id="esc-estado" class="tenue">—</div>
+<h3>Escenarios anteriores</h3>
+<div id="esc-anteriores" class="tenue">—</div>
+"""
+
+
+# ---------------------------------------------------------------------------
 # Pestaña de resultados: cifras y cómo se calcularon
 # ---------------------------------------------------------------------------
 def _por_zona(R, campo, d=0, unidad=""):
@@ -993,6 +1077,17 @@ def pagina(R, zonas, carpeta, dc=None):
     if R['semana'].get('horas') is None:
         aviso += ('<p class="aviso">Algunas corridas no guardaron las horas ni el CO (son anteriores a esta versión): '
                   'esas cifras quedan en blanco.</p>')
+    par = R.get('parametros') or {}
+    if par:
+        sub += " · escenario"
+    if R.get('parametros_distintos'):
+        aviso += (f'<p class="aviso">{len(R["parametros_distintos"])} corridas se hicieron con otros parámetros que '
+                  'este resumen (por ejemplo, ' + _e(R["parametros_distintos"][0]) + '): las cifras no son comparables. '
+                  'Repita esas corridas o resuma con el mismo archivo de parámetros.</p>')
+    aviso_par = ("" if not par else
+                 '<p class="aviso">Esta portada es de un <b>escenario</b>: ' + _e(texto_cambios(par))
+                 + '. Los demás valores son los de src/config.py. La columna «Cómo se obtuvo» describe el valor '
+                 'por defecto.</p>')
     resumen_mapa = (f"{_n(s['costo_usd'], 0)} USD · {s['rutas']} rutas · {cam_max} camiones el día de más trabajo · "
                     f"{_n(s['km'], 0)} km · {_n(s['toneladas'], 0)} t")
 
@@ -1000,7 +1095,7 @@ def pagina(R, zonas, carpeta, dc=None):
 <div class="titulo"><h1>Recolección de basura domiciliaria en Cuenca: la semana</h1>
 <p>8 zonas de la EMAC × 2 tipos de día · algoritmo genético · {_e(sub)}</p></div>
 <nav class="pestanas" role="tablist">
-<button role="tab" data-p="mapa">Mapa</button><button role="tab" data-p="basura">Basura</button><button role="tab" data-p="parametros">Parámetros</button><button role="tab" data-p="resultados">Resultados</button><button role="tab" data-p="zonas">Zonas</button>
+<button role="tab" data-p="mapa">Mapa</button><button role="tab" data-p="basura">Basura</button><button role="tab" data-p="parametros">Parámetros</button><button role="tab" data-p="resultados">Resultados</button><button role="tab" data-p="zonas">Zonas</button><button role="tab" data-p="escenario">Escenario</button>
 </nav></header>
 
 <section id="p-mapa" class="pestana">
@@ -1022,12 +1117,17 @@ def pagina(R, zonas, carpeta, dc=None):
 </section>
 
 <section id="p-parametros" class="pestana contenido" hidden>
+{aviso_par}
 <p class="nota">Todos los valores que usa el modelo, con su cálculo o su fuente. Las fuentes completas están en docs/parametros.md y en la propuesta de parámetros comunes compartida con los demás grupos.</p>
 {_html_parametros(R)}
 </section>
 
 <section id="p-zonas" class="pestana contenido" hidden>
 {_html_zonas(R, rutas)}
+</section>
+
+<section id="p-escenario" class="pestana contenido" hidden>
+{_html_escenario(R)}
 </section>
 
 <section id="p-resultados" class="pestana contenido" hidden>
@@ -1153,6 +1253,24 @@ tr.total td { border-top:2px solid var(--tinta); font-weight:600; }
 tr.destaca td { background:#EEF3FB; }
 figure { margin:0; } figure svg { width:100%; height:auto; } svg .lbl { font-size:13px; fill:var(--tinta); } svg .val { font-size:12px; fill:var(--tinta); }
 svg .ref { stroke:var(--ocre); stroke-width:2; stroke-dasharray:4 3; } svg .tick { font-size:12px; fill:var(--ocre); }
+/* Pestaña Escenario */
+table.esc { table-layout:fixed; margin-bottom:8px; } table.esc th:nth-child(1) { width:46%; } table.esc th:nth-child(2) { width:30%; }
+table.esc td { text-align:left !important; vertical-align:middle; }
+table.esc td .ayuda { display:block; font-size:12.5px; color:var(--tenue); }
+table.esc td.campo input[type=number] { width:120px; font:inherit; padding:3px 6px; text-align:right; }
+table.esc td.campo input[type=text] { width:260px; max-width:100%; font:inherit; padding:3px 6px; }
+table.esc td.defecto { color:var(--tenue); }
+table.esc tr.cambiado td { background:#EEF3FB; } table.esc tr.cambiado td.campo input { border:2px solid var(--domo); font-weight:600; }
+label.zona { margin-right:12px; white-space:nowrap; }
+.esc-cuenta { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; font-weight:600; }
+.esc-botones { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
+#p-escenario button { font:600 14px inherit; padding:7px 14px; border:1px solid var(--linea); background:var(--blanco); color:var(--tinta); border-radius:3px; cursor:pointer; }
+#p-escenario button.principal { background:var(--domo); border-color:var(--domo); color:#fff; }
+#p-escenario button:disabled { opacity:.5; cursor:not-allowed; }
+#esc-msg ul { margin:8px 0; color:#A8455A; }
+#esc-estado pre { background:var(--blanco); border:1px solid var(--linea); padding:10px 12px; font-size:12px; max-height:320px; overflow:auto; white-space:pre-wrap; color:var(--tinta); }
+#esc-estado .ok { color:#2E7D4F; font-weight:600; } #esc-estado .mal { color:#A8455A; font-weight:600; }
+#esc-anteriores li { margin:4px 0; }
 @media (max-width: 900px) {
   header { flex-direction:column; align-items:flex-start; } :root { --alto-cab:120px; }
   #p-mapa { grid-template-columns:1fr; grid-template-rows:65vh auto; height:auto; } #panel { border-left:0; }
@@ -1164,8 +1282,8 @@ _GUION = '''<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/le
 <script src="clave_carto.js"></script>
 <script>
 const D = __DATOS__;
-// ---- Pestañas (la dirección guarda la pestaña: #mapa, #basura, #parametros, #resultados) ----
-const PEST = ['mapa', 'basura', 'parametros', 'resultados', 'zonas'];
+// ---- Pestañas (la dirección guarda la pestaña: #mapa, #basura, #parametros, #resultados, #zonas, #escenario) ----
+const PEST = ['mapa', 'basura', 'parametros', 'resultados', 'zonas', 'escenario'];
 // ---- Selector de parroquia ----
 const selPar = document.getElementById('sel-par');
 function verPar() { document.querySelectorAll('.bloque-par').forEach(b => { b.hidden = b.dataset.p !== selPar.value; }); }
@@ -1378,6 +1496,129 @@ window.ajustarMapa = () => { const el = document.getElementById('mapa');
   mapa.fitBounds(capa.getBounds().extend(D.relleno), { padding: [10, 10] }); window.mapaAjustado = true; };
 mostrar(location.hash.slice(1));
 ajustarMapa();
+</script>
+<script>
+// ---- Escenario (Hito 11): parámetros editables y corrida en el servidor local ----
+// Guion aparte del del mapa: funciona aunque Leaflet no cargue.
+(function () {
+  const raiz = document.getElementById('p-escenario');
+  if (!raiz) return;
+  const $ = id => document.getElementById(id);
+  const campos = [...raiz.querySelectorAll('input[data-clave]')];
+  const num = x => Number(String(x).trim().replace(',', '.'));
+  const distinto = i => i.value.trim() !== '' && num(i.value) !== num(i.dataset.defecto);
+  const etiqueta = i => raiz.querySelector(`label[for="${i.id}"]`).textContent;
+  function marcar() {
+    let n = 0;
+    campos.forEach(i => { const c = distinto(i); i.closest('tr').classList.toggle('cambiado', c); if (c) n++; });
+    $('esc-n').textContent = n ? n + (n === 1 ? ' parámetro cambiado' : ' parámetros cambiados')
+                               : 'Todos los parámetros con su valor por defecto';
+  }
+  campos.forEach(i => i.addEventListener('input', marcar));
+  $('esc-defecto').addEventListener('click', () => { campos.forEach(i => { i.value = i.dataset.defecto; }); marcar(); });
+  if ($('esc-pagina')) $('esc-pagina').addEventListener('click', () => { campos.forEach(i => { i.value = i.dataset.pagina; }); marcar(); });
+  marcar();
+  const nombre = $('esc-nombre');
+  const dos = n => String(n).padStart(2, '0'), t = new Date();
+  nombre.value = `escenario-${t.getFullYear()}${dos(t.getMonth() + 1)}${dos(t.getDate())}-${dos(t.getHours())}${dos(t.getMinutes())}`;
+
+  // Solo se envían los campos que cambian, en las unidades de src/config.py: los demás
+  // conservan el valor exacto de config.py.
+  function parametros(errores) {
+    const out = {};
+    campos.forEach(i => {
+      if (i.value.trim() === '' || !Number.isFinite(num(i.value))) { errores.push(`${etiqueta(i)}: escriba un número.`); return; }
+      const v = num(i.value);
+      if (v < num(i.min) || v > num(i.max) || (i.step === '1' && !Number.isInteger(v))) {
+        errores.push(`${etiqueta(i)}: entre ${i.min} y ${i.max}` + (i.step === '1' ? ', entero.' : '.')); return;
+      }
+      if (distinto(i)) out[i.dataset.clave] = v / Number(i.dataset.escala);
+    });
+    return out;
+  }
+  function pedido() {
+    const errores = [];
+    const par = parametros(errores);
+    const semillas = $('esc-semillas').value.split(/[\\s,;]+/).filter(Boolean).map(num);
+    const zonas = [...raiz.querySelectorAll('input[name="esc-zona"]:checked')].map(z => Number(z.value));
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(nombre.value)) errores.push('Nombre: de 1 a 40 letras sin tilde, números, - o _.');
+    if (!semillas.length || semillas.some(x => !Number.isInteger(x))) errores.push('Semillas: números enteros separados por espacios o comas.');
+    if (!zonas.length) errores.push('Zonas: elija al menos una.');
+    const corrida = { semillas, zonas };
+    [['esc-poblacion', 'poblacion'], ['esc-generaciones', 'generaciones'], ['esc-sin-mejora', 'sin_mejora'],
+     ['esc-paralelo', 'paralelo']].forEach(([id, k]) => {
+      const i = $(id), v = num(i.value);
+      if (i.value.trim() === '' || !Number.isInteger(v) || v < num(i.min) || v > num(i.max))
+        errores.push(`${etiqueta(i)}: un entero entre ${i.min} y ${i.max}.`);
+      corrida[k] = v;
+    });
+    return { errores, cuerpo: { nombre: nombre.value, parametros: par, corrida } };
+  }
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function mensaje(errores) {
+    $('esc-msg').innerHTML = errores.length ? '<ul>' + errores.map(e => `<li>${esc(e)}</li>`).join('') + '</ul>' : '';
+  }
+
+  // Descargar el archivo de parámetros (sirve también sin servidor: semana.py --parametros).
+  $('esc-descargar').addEventListener('click', () => {
+    const errores = []; const par = parametros(errores);
+    mensaje(errores); if (errores.length) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([JSON.stringify({ parametros: par }, null, 2)], { type: 'application/json' }));
+    a.download = 'parametros.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  });
+
+  // ---- Servidor local (src/servidor.py) ----
+  let sondeo = null;
+  function sinServidor() {
+    $('esc-sin-servidor').hidden = false; $('esc-correr').disabled = true;
+    $('esc-estado').textContent = 'Sin servidor.'; $('esc-anteriores').textContent = 'Sin servidor.';
+  }
+  function pintar(r) {
+    const e = $('esc-estado'); const corriendo = r.estado === 'corriendo';
+    $('esc-correr').disabled = corriendo; $('esc-detener').hidden = !corriendo;
+    if (r.estado === 'libre') e.innerHTML = 'No se ha corrido ningún escenario desde que se abrió el servidor.';
+    else {
+      const min = r.minutos != null ? ` · ${r.minutos.toFixed(1)} min` : '';
+      const cab = { corriendo: `Corriendo «${esc(r.nombre)}»${min}…`,
+        terminado: `<span class="ok">Terminó «${esc(r.nombre)}»${min}.</span>` +
+          (r.pagina ? ` <a href="/${esc(r.pagina)}">Abrir la portada del escenario</a>` : ' No se encontró su portada: revise el registro.'),
+        fallo: `<span class="mal">Falló «${esc(r.nombre)}» (código ${esc(r.codigo)})${min}.</span> El final del registro:`,
+        detenido: `<span class="mal">Se detuvo «${esc(r.nombre)}»${min}.</span>` }[r.estado];
+      e.innerHTML = `<p>${cab}</p>` + (r.registro ? `<pre>${esc(r.registro)}</pre>` : '');
+    }
+    const ant = r.anteriores || [];
+    $('esc-anteriores').innerHTML = ant.length ? '<ul>' + ant.map(x => `<li><b>${esc(x.nombre)}</b>` +
+      (x.creado ? ` <span class="tenue">(${esc(x.creado.replace('T', ' '))})</span>` : '') +
+      ` — ${esc(x.cambios || 'valores por defecto')}` +
+      (x.pagina ? ` · <a href="/${esc(x.pagina)}">portada</a>` : ' · <span class="tenue">sin portada</span>') + '</li>').join('') + '</ul>'
+      : 'Todavía no hay escenarios en esta carpeta.';
+    clearTimeout(sondeo);
+    if (corriendo) sondeo = setTimeout(consultar, 3000);
+  }
+  async function api(ruta, cuerpo) {
+    const o = cuerpo === undefined ? {} : { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cuerpo) };
+    const r = await fetch('/api/' + ruta, o);
+    let datos = {}; try { datos = await r.json(); } catch (e) { /* respuesta sin JSON */ }
+    if (!r.ok) throw Object.assign(new Error('api'), { estado: r.status, errores: datos.errores || [`Error ${r.status}`] });
+    return datos;
+  }
+  async function consultar() {
+    try { pintar(await api('estado')); } catch (e) { if (e.estado === 404 || !e.estado) sinServidor(); }
+  }
+  $('esc-form').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const p = pedido(); mensaje(p.errores); if (p.errores.length) return;
+    const n = Object.keys(p.cuerpo.parametros).length, c = p.cuerpo.corrida;
+    if (!confirm(`¿Correr «${p.cuerpo.nombre}» con ${n} parámetro(s) cambiado(s), ${c.zonas.length} zona(s) y ${c.semillas.length} semilla(s)?`)) return;
+    try { pintar(await api('correr', p.cuerpo)); }
+    catch (e) { mensaje(e.errores || ['No se pudo contactar al servidor.']); }
+  });
+  $('esc-detener').addEventListener('click', async () => {
+    try { pintar(await api('detener', {})); } catch (e) { mensaje(e.errores || ['No se pudo contactar al servidor.']); }
+  });
+  if (location.protocol.startsWith('http')) consultar(); else sinServidor();
+})();
 </script>
 </body></html>
 '''

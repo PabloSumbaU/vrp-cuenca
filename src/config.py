@@ -1,10 +1,10 @@
 """
 src/config.py
 ==============
-Parámetros centralizados del proyecto. Durante el desarrollo, se editan directamente
-aquí (sin consola interactiva) para poder correr el pipeline repetidas veces rápido.
-La interfaz de consola del proyecto original se puede volver a agregar al final,
-cuando todo el resto ya esté funcionando.
+Parámetros centralizados del proyecto. Los valores de este archivo son los valores
+por defecto. Para correr con otros sin editarlo, se usa un escenario
+(src/escenario.py): la pestaña Escenario de la portada (semana.py --servir),
+semana.py --parametros o main.py --parametros.
 """
 
 CONFIG = {
@@ -132,6 +132,16 @@ CONFIG = {
     # Jornadas de 8 h que trabaja una persona al mes (5 por semana x 52 / 12).
     'WORKDAYS_PER_MONTH': 5 * 52 / 12,
 }
+
+# Valores por defecto, antes de aplicar un escenario (src/escenario.py, Hito 11).
+POR_DEFECTO = dict(CONFIG)
+
+# Escenario: si la variable de entorno VRP_PARAMETROS apunta a un archivo de
+# parámetros (semana.py --parametros la pone para sus procesos), se aplica aquí,
+# antes de que otro módulo lea CONFIG.
+from src.escenario import aplicar_entorno  # noqa: E402
+
+aplicar_entorno(CONFIG)
 
 
 def safe_hours_mins(decimal_hours):

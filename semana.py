@@ -22,6 +22,15 @@ cada semilla y el resumen toma la de menor costo (semana_seeds1-2-3.md).
 Con --paralelo N corren N corridas a la vez (cada una en su proceso; mismos
 resultados). Primero todos los días 'primero' y después los 'otro'.
 
+Escenarios (Hito 11): --parametros ARCHIVO corre con otros valores de los parámetros
+de src/config.py (src/escenario.py); el archivo pasa a todas las corridas por la
+variable de entorno VRP_PARAMETROS. Si la carpeta tiene un parametros.json y no se
+da --parametros, se usa ese: así --solo-resumen sobre la carpeta de un escenario
+usa sus mismos parámetros. Con --servir, la pestaña Escenario de la portada arma el
+archivo y lanza estas mismas corridas en <carpeta>/escenarios/<nombre>/:
+    python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/final --servir
+    python -X utf8 semana.py --parametros mi_escenario.json --carpeta resultados/mi_escenario ...
+
 Arranque en caliente: el día 'otro' de cada zona recibe con --inicial la mejor
 solución del primer día de esa zona que haya en la carpeta (--sin-arranque lo
 apaga). Para repetir solo los días 'otro':
@@ -36,6 +45,8 @@ import time
 
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
+from src.config import CONFIG
+from src.escenario import ARCHIVO as ARCHIVO_ESCENARIO, texto_cambios, usar_archivo
 from src.semana import resumir, guardar, ruta_resultado, tabla_md
 from src.pagina_semana import generar as generar_pagina, nombre_reporte
 
@@ -133,7 +144,27 @@ def main():
                          "<carpeta>/registros/")
     ap.add_argument("--reportes", action="store_true",
                     help="Regenerar la página de rutas de la semilla elegida de cada zona y día")
+    ap.add_argument("--parametros", default=None,
+                    help="Archivo JSON de un escenario (src/escenario.py): otros valores de los "
+                         "parámetros de src/config.py para todas las corridas y el resumen. Sin él, "
+                         f"el {ARCHIVO_ESCENARIO} de la carpeta, si hay; si no, los de config.py")
     a = ap.parse_args()
+
+    # Escenario (Hito 11): se aplica aquí (resumen y portada) y, por VRP_PARAMETROS, en
+    # cada main.py y reporte_rutas.py que se lance.
+    parametros = a.parametros
+    if not parametros and os.path.exists(os.path.join(a.carpeta, ARCHIVO_ESCENARIO)):
+        parametros = os.path.join(a.carpeta, ARCHIVO_ESCENARIO)
+        print(f"[semana] La carpeta tiene un escenario: se usa {parametros}")
+    if parametros:
+        cambiados = usar_archivo(CONFIG, parametros)
+        print(f"[semana] Escenario {parametros}: "
+              f"{texto_cambios(cambiados) if cambiados else 'sin cambios (valores por defecto)'}")
+        copia = os.path.join(a.carpeta, ARCHIVO_ESCENARIO)
+        if not os.path.exists(copia) and not a.solo_resumen:
+            # La carpeta queda con su escenario: un --solo-resumen posterior lo encuentra.
+            from src.escenario import guardar as guardar_escenario
+            guardar_escenario(copia, cambiados)
 
     semillas = a.semillas or [a.seed]
     if not a.solo_resumen:
@@ -193,7 +224,7 @@ def main():
         guardar_clave_carto(a.carpeta, a.carto_key)
     if a.servir:
         from src.servidor import servir
-        servir(os.path.abspath(a.carpeta), os.path.basename(pagina), a.puerto)
+        servir(os.path.abspath(a.carpeta), os.path.basename(pagina), a.puerto, escenarios=True)
 
 
 if __name__ == "__main__":

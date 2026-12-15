@@ -22,6 +22,11 @@ La basura es la domiciliaria de la zona urbana: población del censo × generaci
 per cápita de la EMAC = 204.6 t/día. Se reparte por parroquia en partes iguales
 entre sus esquinas.
 
+Los parámetros de `src/config.py` son los valores por defecto. Para correr con
+otros valores sin editar el código, hay escenarios: se arman en la pestaña
+**Escenario** de la portada, abierta con `--servir`, o en un archivo JSON
+([docs/09_escenarios.md](docs/09_escenarios.md)).
+
 El modelo se está ajustando a la operación real (días, zonas y turnos), con
 parámetros revisados y con fuente. El plan y su avance están en
 [docs/PLAN.md](docs/PLAN.md).
@@ -45,6 +50,8 @@ main.py               población inicial -> bucle genético (reparar, split, cos
 reportes              consola, JSON de la solución, reporte HTML con el mapa de rutas
        |
 semana.py             las 16 corridas (8 zonas × 2 tipos de día) y el resumen semanal
+       |              (--servir: la portada con la pestaña Escenario, que corre la semana
+       |               con otros parámetros; src/escenario.py, src/servidor.py)
 verificar_operacion.py revisa una semana ya corrida contra las reglas del modelo (Hito 10)
 ```
 
@@ -84,7 +91,8 @@ python -X utf8 semana.py --population 20 --generations 5000 --sin-mejora 1000 --
 python -X utf8 semana.py ... --paralelo 4                               # 4 corridas a la vez (mismos resultados)
 python -X utf8 semana.py --solo-resumen --seed 42                     # solo el resumen y la portada
 python -X utf8 semana.py --solo-resumen --reportes --semillas 1 2 3 --carpeta resultados/final   # también las páginas de rutas
-python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/final --servir     # abrir con fondo de OpenStreetMap
+python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/final --servir     # abrir con fondo de OpenStreetMap y la pestaña Escenario
+python -X utf8 semana.py --parametros escenario.json --carpeta resultados/escenario ...           # la semana con otros parámetros (docs/09_escenarios.md)
 python -X utf8 convergencia.py --zonas 1 3 --poblaciones 20 60 --generaciones 1000 --semillas 1 2 3
 python -X utf8 verificar_operacion.py --carpeta resultados/zona_cw --semillas 1 2 3   # viajes por ruta, camiones con las horas, mantenimiento
 
@@ -109,6 +117,7 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 | `--carpeta` | `resultados` | Carpeta del JSON y del reporte HTML de la corrida |
 | `--export` | no | Al final, exporta mapas Folium, un GeoPackage y un JSON de las rutas |
 | `--sin-reporte` | no | No genera el reporte HTML de resultados |
+| `--parametros` | ninguno | Archivo JSON de un escenario: otros valores para los parámetros de `src/config.py` ([docs/09_escenarios.md](docs/09_escenarios.md)). `semana.py` acepta el mismo argumento y, si no se da, usa el `parametros.json` de la carpeta |
 
 ### Salidas
 
@@ -120,6 +129,7 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 | `resultados/semana_seed<N>.html` | Con `semana.py`: portada para presentar la semana (mapa de las 8 zonas, cifras por día y por zona, contraste con datos de la EMAC, el modelo en breve y enlaces a la página de rutas de cada zona y día). Con `--reportes` se regeneran esas páginas |
 | `resultados/semana_seed<N>.md` y `.json` (o `semana_seeds1-2-3` con `--semillas`) | Con `semana.py`: rutas (y mínimo por capacidad), km, toneladas y costo por zona y por día, camiones por día y costo de la semana. Con varias semillas, la de menor costo de cada zona y día |
 | `rutas_optimizadas.html`, `rutas_optimizadas.json`, `solucion_gis.gpkg` | Con `--export`, en el directorio de trabajo |
+| `<carpeta>/escenarios/<nombre>/` | Con la pestaña Escenario (`semana.py --servir`): el `parametros.json` del escenario, el registro `escenario.log`, sus corridas, su resumen y su portada |
 
 La carpeta `resultados/` no se versiona. Detalle en
 [docs/06_reportes.md](docs/06_reportes.md).
@@ -131,8 +141,8 @@ python -X utf8 tests/test_demanda.py           # y el resto de la tabla de docs/
 python -X utf8 tests/humo_main_sintetico.py    # main.py completo sobre un grafo sintético
 ```
 
-Hay ocho scripts de prueba que corren sin conexión y sin el grafo común, con
-139 verificaciones en total. Cada script se ejecuta por separado y termina con
+Hay 14 scripts de prueba que corren sin conexión y sin el grafo común, con
+281 verificaciones en total. Cada script se ejecuta por separado y termina con
 `TODO OK: n/n pruebas`. El detalle está en [docs/07_pruebas.md](docs/07_pruebas.md).
 
 ## Documentación
@@ -151,6 +161,7 @@ Hay ocho scripts de prueba que corren sin conexión y sin el grafo común, con
 | [docs/propuesta_parametros_comunes.md](docs/propuesta_parametros_comunes.md) | Parámetros propuestos para todos los grupos, con valor y fuente |
 | [docs/propuesta_zonas.md](docs/propuesta_zonas.md) | Zonas oficiales de la EMAC: dónde están, cómo usarlas y basura de referencia |
 | [docs/08_pendientes.md](docs/08_pendientes.md) | Pendientes verificados en el código, datos por confirmar y deuda técnica |
+| [docs/09_escenarios.md](docs/09_escenarios.md) | Escenarios: la pestaña Escenario de la portada, `--parametros`, qué se puede cambiar, cómo llega a cada proceso y la API del servidor local |
 
 ## Estructura
 
@@ -163,7 +174,8 @@ vrp-cuenca/
 ├── requirements.txt
 ├── data/                      límite urbano y zonas de la EMAC (el grafo es local)
 ├── src/
-│   ├── config.py              todos los parámetros (CONFIG)
+│   ├── config.py              todos los parámetros (CONFIG): los valores por defecto
+│   ├── escenario.py           parámetros editables, sus límites y el archivo de escenario
 │   ├── recorte.py             genera el grafo de la zona urbana
 │   ├── accesibilidad.py       verificación opcional de ida y vuelta
 │   ├── parametros_demanda.py  población y GPC, con su fuente
@@ -185,7 +197,7 @@ vrp-cuenca/
 │   ├── metrics.py             reportes en consola
 │   ├── exporters.py           mapas Folium, GeoPackage y JSON (--export)
 │   ├── reporte_rutas.py       reporte HTML de una corrida
-│   └── servidor.py            servidor local para abrir el reporte; clave de CARTO
+│   └── servidor.py            servidor local para abrir las páginas; clave de CARTO; corridas de la pestaña Escenario
 ├── tests/                     pruebas (scripts independientes)
 ├── docs/                      documentación técnica
 └── informes/                  fuentes LaTeX

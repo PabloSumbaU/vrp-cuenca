@@ -69,6 +69,7 @@ alternativas.
 | 8 | Presentación de resultados y rutas | Hecho (4 de diciembre de 2026) |
 | 9 | Rendimiento | Hecho (6 de diciembre de 2026) |
 | 10 | Revisión de la última reunión: verificación de la operación y mantenimiento | En curso: falta llevar la propuesta de mantenimiento a los grupos |
+| 11 | Interfaz gráfica de parámetros (punto 2 de la revisión del 21 de diciembre) | Código listo (14 de diciembre de 2026); falta probarlo con el grafo común |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -493,6 +494,45 @@ la jornada de 8 h tienen además otra fuente.
   rutas fuera del garaje. Sin camiones de reserva.
 - [ ] Llevar la propuesta de mantenimiento a los grupos.
 
+### Hito 11. Escenarios: los parámetros como variables — código listo
+
+Para la revisión del lunes 21 de diciembre de 2026, el profesor pidió tres puntos:
+
+1. Parámetros de mantenimiento de los recolectores.
+2. Interfaz gráfica para el ingreso de los parámetros del sistema informático.
+3. Definición de la interfaz para transferir los resultados de Clarke & Wright a
+   los otros algoritmos.
+
+**Esta iteración cubre solo el punto 2.** Los puntos 1 y 3 quedan para otras
+iteraciones. El punto 1 ya tiene la propuesta del Hito 10 (0.89–0.97 USD/km), y
+con esta interfaz su efecto se puede correr como escenario sin editar `config.py`.
+
+La interfaz es una pestaña más de la portada que se abre con `--servir`, con los
+parámetros como variables. Los valores actuales de `config.py` son los valores por
+defecto. La basura, que se calcula con los datos, no cambia. PR
+`hito-11-escenarios`. Detalle en [09_escenarios.md](09_escenarios.md).
+
+- [x] `src/escenario.py`: 38 parámetros editables en 6 grupos, con nombre, unidad,
+  límites y escala de la unidad mostrada (min, %, m). Valida, aplica, compara con
+  el defecto y lee y escribe el archivo de escenario.
+- [x] `src/config.py`: guarda `POR_DEFECTO` y aplica el escenario de
+  `VRP_PARAMETROS` al importarse, para que todos los procesos usen los mismos
+  valores.
+- [x] `main.py --parametros` y `semana.py --parametros`. `semana.py` usa el
+  `parametros.json` de la carpeta si no se da el argumento. Cada corrida guarda
+  sus `parametros`, y el resumen avisa si alguna se hizo con otros.
+- [x] Pestaña **Escenario** de la portada: campos con su valor por defecto, cambios
+  resaltados, opciones de la corrida, estado con el registro, escenarios
+  anteriores y descarga del `parametros.json`.
+- [x] `src/servidor.py`: API `/api/estado`, `/api/correr` y `/api/detener`
+  (solo con `semana.py --servir`). Una corrida a la vez, en
+  `<carpeta>/escenarios/<nombre>/`, y solo peticiones de la misma página.
+- [x] Pruebas: `tests/test_escenario.py` (47); 281 verificaciones en total.
+  Prueba de punta a punta con el grafo sintético, desde el servidor hasta la
+  portada del escenario.
+- [ ] Probar en local con el grafo común: un escenario chico (una zona, pocas
+  generaciones) y el de mantenimiento de la propuesta (0.97 USD/km).
+
 ### Después de esta etapa
 
 Mejoras de calidad del algoritmo que no cambian el modelo: operadores, búsqueda
@@ -688,3 +728,7 @@ Estudios de velocidad que hay que revisar en el Hito 3:
   (semana: 139 rutas, 37,117 USD). Camiones por día = mínimo exacto con las horas
   de salida y regreso (emparejamiento, 30 min de holgura): 12–16 frente a 15–21 por
   turnos. La fórmula queda como respaldo y cota superior.
+- **Hito 11, escenarios** (PR `hito-11-escenarios`, 14 de diciembre de 2026): pestaña
+  Escenario en la portada servida, para correr la semana con otros parámetros. Los
+  de `config.py` quedan como valores por defecto, y la basura no se edita. Código y
+  pruebas listos (281 verificaciones); falta la prueba con el grafo común.

@@ -4,6 +4,10 @@ Cada parámetro del modelo con su valor, unidad, fuente y confianza. Lo que se c
 en `src/config.py` tiene que coincidir con esta tabla y llevar la fuente en un
 comentario.
 
+Estos son los valores por defecto. Para medir el efecto de otro valor (por ejemplo,
+el mantenimiento de la propuesta para los grupos) no hace falta editar
+`config.py`: se corre un escenario ([09_escenarios.md](09_escenarios.md)).
+
 **Confianza:**
 - **A**: dato oficial o medido en Cuenca;
 - **B**: dato de Cuenca indirecto (especificación, estudio con datos de la EMAC) o
