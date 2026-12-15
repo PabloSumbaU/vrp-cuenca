@@ -144,6 +144,7 @@ toneladas por día. El archivo se llama `reporte_rutas_zona<Z>_<dia>_seed<N>.htm
 | Por zona y tipo de día | Toneladas, rutas, mínimo por capacidad, km, costo y enlace a la página de rutas de la semilla elegida |
 | Contraste con datos de la EMAC | Toneladas, camiones, personal, km por camión y carga por ruta frente a las referencias |
 | El modelo en breve | Resumen; la explicación completa está en la página de rutas |
+| Escenario | Los parámetros de `src/config.py` como campos editables, con su valor por defecto. Con `--servir`, corre la semana con esos valores en `escenarios/<nombre>/` y enlaza su portada; sin servidor, descarga el `parametros.json` para `semana.py --parametros`. Detalle en [09_escenarios.md](09_escenarios.md) |
 
 **Fondo del mapa.** Hay tres opciones:
 
@@ -153,9 +154,12 @@ toneladas por día. El archivo se llama `reporte_rutas_zona<Z>_<dia>_seed<N>.htm
 | OpenStreetMap | Sin clave, pero OpenStreetMap no entrega su mapa a una página abierta como archivo suelto. Hay que abrirla desde un servidor local con `semana.py --servir` |
 | CARTO Voyager | Requiere una clave de CARTO (`--carto-key`), que se guarda en `clave_carto.js` |
 
-Sigue siendo una página HTML: `--servir` solo levanta un servidor en
+Sigue siendo una página HTML: `--servir` levanta un servidor en
 `http://127.0.0.1:8000` con la carpeta de resultados. Desde ahí también se abren
-las páginas de rutas, con los mismos fondos.
+las páginas de rutas, con los mismos fondos. Desde el Hito 11, ese servidor también
+atiende la pestaña Escenario: guarda el escenario, lanza `semana.py` y muestra el
+avance ([09_escenarios.md](09_escenarios.md), sección 5). Sin servidor, la pestaña
+no puede correr.
 
 ```
 python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/final --servir
@@ -176,6 +180,11 @@ agrega las cifras "horas", "diésel" y "emisiones" con su cálculo, y la pestañ
 Basura muestra el reparto de las corridas (por zona: *P<sub>p,z</sub>*,
 *P<sub>z</sub>*, *B<sub>z</sub>*, *Q<sub>z</sub>*). Si las corridas mezclan repartos,
 o alguna no guardó las horas, la portada lo avisa.
+
+**Escenarios (Hito 11).** El resumen dice con qué parámetros se hizo: los de
+`src/config.py`, o los que cambian en el escenario. Si alguna corrida de la carpeta
+se hizo con otros parámetros, el `.md` y la portada lo avisan. La portada de un
+escenario lo dice en el subtítulo y en la pestaña Parámetros.
 
 ## 5. Exportación (`--export`, `src/exporters.py`)
 

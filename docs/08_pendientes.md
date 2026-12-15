@@ -76,7 +76,18 @@ Hito 5 de [PLAN.md](PLAN.md), si las corridas por zona y día resultan lentas.
 - [ ] **Clarke & Wright compilado** lee atributos internos de `VRPSystem`, igual que
   `split.preparar`. Un método público en `VRPSystem` quitaría ese acoplamiento.
 
-## 5. Descartado (con evidencia)
+## 5. Escenarios (Hito 11)
+
+[09_escenarios.md](09_escenarios.md), sección 6.
+
+- [ ] **Progreso de la corrida:** hoy la pestaña muestra el final del registro.
+  Podría contar las corridas terminadas de las 16 por semilla.
+- [ ] **Validación entre parámetros:** hoy solo hay límites por parámetro (por
+  ejemplo, no avisa si la recolección máxima supera la jornada efectiva).
+- [ ] **Comparar escenarios:** una tabla con el costo, las rutas y los camiones de
+  cada escenario frente a los valores por defecto.
+
+## 6. Descartado (con evidencia)
 
 - **Quitar la reparación:** sin ella, el costo final es 50–60 % mayor.
 - **Split en dos niveles** (primero los viajes, después las jornadas): dio más

@@ -41,13 +41,14 @@ la población urbana es la misma que en el grafo común, porque usa el mismo lí
 | `test_convergencia.py` | 5 | Costo en cada corte de generaciones según el historial; última generación con mejora; promedio y rango entre semillas; tabla |
 | `test_reporte_rutas.py` | 32 | Cifras por ruta de la página iguales a `metrics.py` (km por sección, horas, carga); codificación de la geometría; pestañas de la página; «Ruta» en vez de «Camión»; horario de cada ruta (tramos consecutivos, recolección desde el inicio del horario, hora pasada la medianoche); horas del día en Viajes; archivo `.rutas.json` (con los viajes y la salida y el regreso que usa la verificación); animación (el tiempo avanza y termina con la jornada, la carga se vacía en el relleno, estados en orden, codificación); reconstrucción desde el JSON |
 | `test_verificacion.py` | 22 | Hito 10: rutas asignadas a camiones con las horas (casos a mano: cruces, holgura, hasta 2 rutas por camión, un caso donde asignar por orden de salida no da el mínimo); semana ficticia con horas conocidas: rutas de más de un viaje, camiones por día con la fórmula y con las horas, rutas que regresan después de medianoche, km de la semana y costo con otro mantenimiento; informe y aviso cuando faltan `.rutas.json` |
+| `test_escenario.py` | 47 | Hito 11: parámetros editables (defectos iguales a `config.py`, validación de tipos, enteros y límites en la unidad mostrada, cambios); el escenario llega a un proceso nuevo por `VRP_PARAMETROS` (y un archivo inexistente o con valores fuera de límites detiene el programa); el resumen nombra el escenario y avisa si alguna corrida se hizo con otros parámetros; `semana.py --solo-resumen` usa el `parametros.json` de la carpeta; pestaña Escenario de la portada (un campo por parámetro, con su valor por defecto); servidor con un proceso de prueba (validación, una corrida a la vez, estado, detener, escenarios anteriores, comando de `semana.py`); API HTTP (rechazo por origen, por `Host` y por tipo de contenido); `main.py --parametros` sobre el grafo sintético |
 | `test_camiones.py` | 14 | Hito 10: rutas compatibles y rutas fuera del garaje a la vez; mínimo de camiones por emparejamiento igual a la fuerza bruta en 600 casos al azar y nunca menor que las rutas a la vez; en el resumen, horas del JSON de la corrida o del `.rutas.json`, fórmula por turnos con aviso si faltan, y efecto de la holgura |
 
-En total son 234 verificaciones; cada script tarda segundos o pocos minutos.
+En total son 281 verificaciones; cada script tarda segundos o pocos minutos.
 
 `test_demanda.py`, prueba 4, compara con `src/demanda.py` del commit `05d9cba`
 leyéndolo con `git show`. En un clon superficial que no tenga ese commit, la prueba
-se omite: `test_demanda.py` queda con 24 y el total con 138.
+se omite: `test_demanda.py` queda con una verificación menos, y el total también.
 
 ## 3. Prueba de punta a punta
 

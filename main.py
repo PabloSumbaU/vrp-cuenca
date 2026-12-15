@@ -22,6 +22,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 import osmnx as ox
 
 from src.config import CONFIG
+from src.escenario import cambios, texto_cambios, usar_archivo
 from src.accesibilidad import verificar_accesibilidad
 from src.demanda import calcular_demanda
 from src.compactacion import compactar_esquinas, dividir_demandas_grandes, validar_cobertura
@@ -86,6 +87,9 @@ def parse_args():
     parser.add_argument("--sin-reporte", action="store_true",
                          help="No generar el reporte HTML de resultados (mapa de rutas, "
                               "resumen y modelo; src/reporte_rutas.py)")
+    parser.add_argument("--parametros", default=None,
+                         help="Archivo JSON de un escenario: otros valores de los parámetros "
+                              "de src/config.py (src/escenario.py). Sin él, los de config.py")
     args = parser.parse_args()
     completar_args(args)
     return args
@@ -199,6 +203,8 @@ def guardar_checkpoint(ruta, gen, fitness, rutas, args, desglose_costo=None, his
                    'zona': args.zona, 'dia': args.dia if args.zona is not None else None,
                    'reparto': args.reparto, 'toneladas': toneladas, 'horas': horas,
                    'max_viajes_por_ruta': CONFIG['MAX_VIAJES_POR_RUTA'],
+                   # Parámetros que difieren de src/config.py (escenario; {} = por defecto).
+                   'parametros': cambios(CONFIG),
                    'inicial': (os.path.basename(args.inicial)
                                if getattr(args, 'inicial', None) else None),
                    'minutos': minutos, 'historial': historial or [],
@@ -217,6 +223,11 @@ def main():
             pass
 
     args = parse_args()
+    if args.parametros:
+        # Escenario (Hito 11). También queda en VRP_PARAMETROS para reporte_rutas.
+        cambiados = usar_archivo(CONFIG, args.parametros)
+        print(f"[escenario] {args.parametros}: "
+              f"{texto_cambios(cambiados) if cambiados else 'sin cambios'}")
     CONFIG['REPARAR'] = args.reparar == "si"
     random.seed(args.seed)
     import numpy as np
