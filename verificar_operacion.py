@@ -29,9 +29,10 @@ from src.pagina_semana import rutas_semana
 from src.verificacion import informe_md
 
 # Costos de mantenimiento para la sensibilidad (USD/km); docs/propuesta_mantenimiento.md.
-MANTENIMIENTO = [0.45 / 1.609344,   # NREL (2022), recolector diésel clase 8: 0.45 USD/mi
+MANTENIMIENTO = [0.454 / 1.609344,  # valor anterior (0.282 USD/km)
+                 0.45 / 1.609344,   # NREL (2022), recolector diésel clase 8: 0.45 USD/mi
                  0.888,             # EMAC, presupuesto 2021 / km de 2019
-                 0.967]             # EMAC, proforma 2024 / km de 2024
+                 1.44]              # EMAC 2024, solo km urbanos
 
 
 def main():

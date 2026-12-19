@@ -26,9 +26,9 @@ costo (USD) = (combustible + mantenimiento + carbono) por km × km
 
 | Parámetro (`config.py`) | Valor | Fuente | Confianza |
 |---|---|---|---|
-| `FUEL_PRICE_PER_GALLON` | 3.063 USD/gal | Precio vigente del 12 de noviembre al 11 de diciembre de 2026 (Decreto 531) [1] | Alta, pero cambia cada mes (sección 5) |
+| `FUEL_PRICE_PER_GALLON` | 3.019 USD/gal | Precio de la ARCH vigente del 12 de diciembre de 2026 al 11 de enero de 2027 [1] | Alta, pero cambia cada mes (sección 5) |
 | `KM_PER_GALLON` | 2.5 km/gal | Chofer de la EMAC: 35–60 gal/día para 95–120 km/día ([parametros.md](parametros.md)) | Media: recolectores medidos en EE. UU. rinden 3.1–3.9 km/gal [2] |
-| `MAINTENANCE_USD_PER_KM` | 0.282 USD/km | ATRI: 0.404 USD/mi de reparación y mantenimiento + 0.050 USD/mi de llantas [3] | Baja: son camiones pesados de larga distancia en EE. UU. |
+| `MAINTENANCE_USD_PER_KM` | 0.967 USD/km | EMAC 2024: mantenimiento y reparación de vehículos + repuestos (1,320,414.19 USD/año) ÷ km de recolección (4,377 km/día × 312 días) [3] ([propuesta_mantenimiento.md](propuesta_mantenimiento.md)) | Media: presupuesto de toda la flota, no solo de los recolectores |
 | `CO2_KG_PER_GALLON` | 10.21 kg CO2/gal | EPA, *Emission Factors for Greenhouse Gas Inventories*, diésel [4] | Alta |
 | `CO_KG_PER_GALLON` | 0.0196 kg CO/gal | EMEP/EEA 2023, 1.A.3.b, Tier 1, tabla 3-5: camiones pesados diésel, 6.10 g/kg de diésel (rango 2.79–13.80) [7]. kg de diésel por galón = 10.21 ÷ 3.180 kg CO2/kg (tabla 3-12) = 3.21. Solo se reporta | Baja: depende del motor y de su mantenimiento |
 | `SALARY_COLLECTOR`, `SALARY_DRIVER` | 482 y 722.44 USD/mes | Salario básico unificado 2026; mínimo sectorial de chofer de camión pesado C1 ([parametros.md](parametros.md)) | Media: son pisos legales |
@@ -41,14 +41,14 @@ Valores derivados (los comprueba `tests/test_costos.py`):
 
 | Fórmula (`costos.py`) | Valor |
 |---|---|
-| Combustible: `costo_combustible_km()` = precio ÷ rendimiento | 1.225 USD/km |
-| Combustible + mantenimiento: `costo_variable_km()` | **1.507 USD/km** |
+| Combustible: `costo_combustible_km()` = precio ÷ rendimiento | 1.208 USD/km |
+| Combustible + mantenimiento: `costo_variable_km()` | **2.175 USD/km** |
 | Costo mensual de un trabajador = salario × (1 + cargas) + SBU/12: recolector / conductor | 681.15 / 1,000.89 USD |
 | Tripulación: `costo_tripulacion_jornada()` = (4 × recolector + conductor) ÷ jornadas por mes | **171.95 USD** |
 | Emisiones: `emisiones_kg_km()` | 4.084 kg CO2/km |
 
 **Qué significa:**
-- Un camión adicional cuesta lo mismo que ~114 km.
+- Un camión adicional cuesta lo mismo que ~79 km (antes, con 1.507 USD/km, ~114 km).
 - La aptitud del código heredado medía km más penalizaciones: un camión "costaba"
   2,000 km y un evento de deadheading 5,000 km. El algoritmo cambiaba un camión por
   menos de un evento evitado, y agregaba camiones casi vacíos
@@ -85,10 +85,9 @@ del 12 de octubre al 11 de noviembre de 2026 [7]) daba 0.974 USD/km; las cifras 
 ## 5. Limitaciones
 
 - El mantenimiento y el rendimiento son los parámetros menos confiables (sección
-  2). Para el mantenimiento, el presupuesto de la EMAC da 0.89–0.97 USD/km, 3 a 3.5
-  veces el valor actual: está propuesto a los grupos en
-  [propuesta_mantenimiento.md](propuesta_mantenimiento.md), y `verificar_operacion.py`
-  recalcula el costo de la semana con esos valores.
+  2). El mantenimiento sale del presupuesto de toda la flota de la EMAC, no solo de
+  los recolectores ([propuesta_mantenimiento.md](propuesta_mantenimiento.md));
+  `verificar_operacion.py` recalcula el costo de la semana con otros valores.
 - **No incluye el costo fijo del vehículo** (depreciación, seguro). Si se agrega,
   va como costo por camión usado, junto a la tripulación.
 - **No hay horas extra:** la jornada efectiva (6.8 h de un turno de 8 h) es un límite duro. No se modela pagar
@@ -96,12 +95,14 @@ del 12 de octubre al 11 de noviembre de 2026 [7]) daba 0.974 USD/km; las cifras 
 
 ## Fuentes
 
-1. El Universo (2026). Decreto 531: precio del diésel del 12 de noviembre al 11 de
-   diciembre de 2026.
+1. Primicias, *Precios de las gasolinas extra, ecopaís y diésel premium desde el 12 de
+   diciembre de 2026* (comunicado de la ARCH): diésel premium a 3.019 USD/gal hasta el
+   11 de enero de 2027.
+   <https://www.primicias.ec/economia/precio-gasolina-extra-ecopais-diesel-diciembre2026-enero2027-ecuador-139276/>
 2. K. Simpson, "Ideal Idle Idea", *Waste360*, 2006 (recolectores de Abilene, Texas:
    1.9 mi/gal sin y 2.4 mi/gal con sistema de ralentí).
-3. ATRI, *An Analysis of the Operational Costs of Trucking: 2026 Update* (datos de
-   2025), reportado por Transport Topics.
+3. EMAC EP, *Informe ejecutivo, proforma presupuestaria 2024* y *Rendición de cuentas
+   2024* ([propuesta_mantenimiento.md](propuesta_mantenimiento.md), fuentes 4 y 6).
 4. U.S. EPA, *Emission Factors for Greenhouse Gas Inventories*, 1 de abril de 2022,
    tabla 2.
 5. Código del Trabajo del Ecuador e IESS: aporte patronal, fondos de reserva,
