@@ -225,7 +225,7 @@ garaje → π[i] → … → (relleno → …)* → π[j−1] → relleno → ga
 - **Descargas:** dentro de la jornada, el camión va al relleno cuando el siguiente
   cliente no cabe en la carga, si le quedan viajes; si no, la jornada no puede
   seguir creciendo. Con un viaje por ruta, la jornada termina al llenarse.
-- **Costo:** `w_km × km + w_camión`: 1.507 USD/km y 171.95 USD por camión, los
+- **Costo:** `w_km × km + w_camión`: 2.175 USD/km y 171.95 USD por camión, los
   mismos de la aptitud (`pesos_aptitud`).
 - **Factibilidad:** la jornada es factible si
   - el tiempo total (traslados con las velocidades por umbral, servicio, 20 min en
@@ -296,7 +296,7 @@ que es lo más caro. La aptitud no los usa, así que la evaluación no los cuent
 `costos.aptitud(km, camiones)`:
 
 ```
-aptitud = 1.507 USD/km × km + 171.95 USD × camiones + 10⁷ × máx(0, camiones − 28)
+aptitud = 2.175 USD/km × km + 171.95 USD × camiones + 10⁷ × máx(0, camiones − 28)
 ```
 
 Con `con_desglose=True` devuelve además `{'km', 'eventos', 'camiones'}`, con

@@ -49,8 +49,8 @@ class con_config:
 
 # ---------------------------------------------------------------------------
 print("1. Parámetros de costo (cálculo a mano)")
-fuel_km = 3.063 / 2.5                                   # USD/gal / km/gal
-mant_km = 0.454 / 1.609344                              # ATRI, USD/mi -> USD/km
+fuel_km = 3.019 / 2.5                                   # USD/gal / km/gal
+mant_km = 1_320_414.19 / (4377 * 312)                   # EMAC 2024: USD/año ÷ km/año
 factor = 1 + 0.1215 + 1 / 12 + 1 / 12 + 1 / 24          # cargas de ley
 recolector = 482 * factor + 482 / 12                    # + décimo cuarto
 conductor = 722.44 * factor + 482 / 12

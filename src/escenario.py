@@ -76,7 +76,7 @@ GRUPOS = [
         _p('FUEL_PRICE_PER_GALLON', "Precio del diésel", "USD/gal", 0, 20),
         _p('KM_PER_GALLON', "Rendimiento", "km/gal", 0.5, 20),
         _p('MAINTENANCE_USD_PER_KM', "Mantenimiento y llantas", "USD/km", 0, 10,
-           ayuda="Propuesta de mantenimiento con el presupuesto de la EMAC: ≈ 0.97"),
+           ayuda="Presupuesto 2024 de la EMAC ÷ km de recolección (docs/propuesta_mantenimiento.md)"),
         _p('CO2_KG_PER_GALLON', "CO2 por galón", "kg/gal", 0, 50),
         _p('CO_KG_PER_GALLON', "CO por galón", "g/gal", 0, 1000, escala=1000),
         _p('CO2_PRICE_USD_PER_KG', "Precio del carbono", "USD/kg CO2", 0, 10,

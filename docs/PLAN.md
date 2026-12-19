@@ -69,7 +69,7 @@ alternativas.
 | 8 | Presentación de resultados y rutas | Hecho (4 de diciembre de 2026) |
 | 9 | Rendimiento | Hecho (6 de diciembre de 2026) |
 | 10 | Revisión de la última reunión: verificación de la operación y mantenimiento | En curso: falta llevar la propuesta de mantenimiento a los grupos |
-| 11 | Interfaz gráfica de parámetros (punto 2 de la revisión del 21 de diciembre) | Código listo (14 de diciembre de 2026); falta probarlo con el grafo común |
+| 11 | Revisión del 21 de diciembre: interfaz de parámetros (punto 2) y mantenimiento (punto 1) | Interfaz probada con el grafo común; mantenimiento y diésel actualizados (18 de diciembre de 2026); falta repetir las corridas finales |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -431,7 +431,7 @@ Apuntes de la revisión con el profesor (diciembre de 2026) y resultados de otro
   basura en L-M-V y un 5.6 % más en M-J-S que la tabla común.
 - *Mantenimiento:* investigado en
   [propuesta_mantenimiento.md](propuesta_mantenimiento.md). El presupuesto de la EMAC
-  da ≈ 0.97 USD/km (0.282 hoy). Se propone a los grupos; `config.py` no cambia.
+  da ≈ 0.97 USD/km (0.282 hoy). Se propone a los grupos (Hito 11: adoptado, 0.967 USD/km).
 
 **Comparación con el otro grupo:** mismos parámetros de costo (171.95 USD por ruta,
 1.225 USD/km de diésel, 0.282 de mantenimiento) y mismo total de basura. Tienen 150
@@ -530,8 +530,22 @@ defecto. La basura, que se calcula con los datos, no cambia. PR
 - [x] Pruebas: `tests/test_escenario.py` (47); 281 verificaciones en total.
   Prueba de punta a punta con el grafo sintético, desde el servidor hasta la
   portada del escenario.
-- [ ] Probar en local con el grafo común: un escenario chico (una zona, pocas
-  generaciones) y el de mantenimiento de la propuesta (0.97 USD/km).
+- [x] Probado en local con el grafo común (18 de diciembre de 2026): un escenario
+  chico y la semana completa con 0.97 USD/km de mantenimiento (139 rutas, 43,149 USD;
+  las rutas no cambian frente a 0.282).
+
+**Punto 1, mantenimiento** (PR `hito-11-mantenimiento`):
+- [x] Fuentes verificadas en los PDF originales. La atribución del 0.282 a ATRI era
+  errónea (0.404 USD/mi es la compra del camión y el remolque; la reparación y el
+  mantenimiento son 0.215 USD/mi). Detalle en
+  [propuesta_mantenimiento.md](propuesta_mantenimiento.md), sección 1.
+- [x] `MAINTENANCE_USD_PER_KM` = 0.967 USD/km (presupuesto 2024 de la EMAC ÷ km de
+  recolección), valor común propuesto a los grupos. Considerados y no incluidos:
+  lavado, llantas aparte, lubricantes y mantenimiento por hora (sección 6).
+- [x] `FUEL_PRICE_PER_GALLON` = 3.019 USD/gal (ARCH, 12 de diciembre de 2026 al 11
+  de enero de 2027). Costo por km: 1.208 + 0.967 = 2.175 USD/km.
+- [ ] Repetir las corridas finales con los valores nuevos (`resultados/final_2175`).
+- [ ] Punto 3 (transferir resultados de Clarke & Wright): siguiente iteración.
 
 ### Después de esta etapa
 
@@ -732,3 +746,7 @@ Estudios de velocidad que hay que revisar en el Hito 3:
   Escenario en la portada servida, para correr la semana con otros parámetros. Los
   de `config.py` quedan como valores por defecto, y la basura no se edita. Código y
   pruebas listos (281 verificaciones); falta la prueba con el grafo común.
+- **Hito 11, mantenimiento** (PR `hito-11-mantenimiento`, 18 de diciembre de 2026):
+  mantenimiento 0.967 USD/km (EMAC 2024) y diésel 3.019 USD/gal (ARCH, diciembre);
+  costo por km 2.175 USD/km. Con 0.97 la semana no cambia de rutas y sube un 16.3 %.
+  Se corrige la fuente atribuida a ATRI. Falta repetir las corridas finales.

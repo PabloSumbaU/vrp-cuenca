@@ -374,14 +374,19 @@ def svg_horario(D, ancho=760, alto_fila=22):
 # Fuentes
 # ---------------------------------------------------------------------------
 FUENTES = [
-    ("dec531", "El Universo (2026). Decreto 531: el diésel cuesta 3.063 USD/gal del 12 de noviembre al "
-               "11 de diciembre de 2026.",
-     "https://www.eluniverso.com/economia/industrias/precios-combustibles-ecuador-noviembre-2026-presidente-daniel-noboa-nota/"),
+    ("diesel", "Primicias (2026). Precios de las gasolinas extra, ecopaís y diésel premium desde el 12 de "
+               "diciembre de 2026 (comunicado de la ARCH): diésel premium a 3.019 USD/gal hasta el 11 de enero "
+               "de 2027.",
+     "https://www.primicias.ec/economia/precio-gasolina-extra-ecopais-diesel-diciembre2026-enero2027-ecuador-139276/"),
     ("simpson", "Simpson, K. (2006). Ideal Idle Idea. Waste360 (recolectores de Abilene, Texas: 1.9 a "
                 "2.4 mi/gal).", None),
-    ("atri", "ATRI (2026). An Analysis of the Operational Costs of Trucking: 2026 Update (datos de "
-             "2025): reparación y mantenimiento 0.404 USD/mi, llantas 0.050 USD/mi.",
-     "https://truckingresearch.org/wp-content/uploads/2026/07/ATRI-Operational-Costs-of-Trucking-07-2026.pdf"),
+    ("emac2024", "EMAC EP (2024). Informe ejecutivo, proforma presupuestaria 2024: mantenimiento y "
+                 "reparación de vehículos (53/73.04.05) 802,554.54 USD y repuestos y accesorios "
+                 "(53/73.08.13) 517,859.65 USD.",
+     "https://emac.gob.ec/wp-content/uploads/2025/02/1.-INFORME-EJECUTIVO-PROFORMA-PRESUPUESTARIA-2024.pdf"),
+    ("rdc2024", "EMAC EP (2025). Rendición de cuentas 2024: 2,946 km diarios de recolección en el área "
+                "urbana y 1,431 en la rural.",
+     "https://emac.gob.ec/wp-content/uploads/2025/06/RDC_2024_edicion_1_BCalidad.pdf"),
     ("epa", "U.S. EPA (2022). Emission Factors for Greenhouse Gas Inventories, tabla 2: diésel, "
             "10.21 kg CO2 por galón.",
      "https://www.epa.gov/system/files/documents/2022-04/ghg_emission_factors_hub.pdf"),
@@ -813,9 +818,9 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
      f"{C['FUEL_PRICE_PER_GALLON']:.3f} / {C['KM_PER_GALLON']:g} + {C['MAINTENANCE_USD_PER_KM']:.4f} = {c_comb:.4f} + {C['MAINTENANCE_USD_PER_KM']:.4f} = <b>{D['c_km']:.4f} USD/km</b>")}
 </div></div>
 {_tabla_vars([
-    ('<i>p</i>', 'Precio del diésel Premium automotor', f"{C['FUEL_PRICE_PER_GALLON']:.3f} USD/gal", _ref('dec531') + ' <span class="conf alta">Alta; cambia cada mes</span>'),
+    ('<i>p</i>', 'Precio del diésel Premium automotor', f"{C['FUEL_PRICE_PER_GALLON']:.3f} USD/gal", _ref('diesel') + ' <span class="conf alta">Alta; cambia cada mes</span>'),
     ('<i>r</i>', 'Rendimiento del camión', f"{C['KM_PER_GALLON']:g} km/gal", _ref('chofer', 'pliego') + ' <span class="conf media">Media: en EE. UU. se midió 3.1 a 3.9 km/gal</span> ' + _ref('simpson')),
-    ('<i>m</i>', 'Mantenimiento y llantas: (0.404 + 0.050) USD/mi ÷ 1.609 km/mi', f"{C['MAINTENANCE_USD_PER_KM']:.4f} USD/km", _ref('atri') + ' <span class="conf baja">Baja: camiones pesados de EE. UU.</span>'),
+    ('<i>m</i>', 'Mantenimiento y llantas: presupuesto de mantenimiento ÷ km de recolección al año', f"{C['MAINTENANCE_USD_PER_KM']:.4f} USD/km", _ref('emac2024', 'rdc2024') + ' <span class="conf media">Media: presupuesto de toda la flota</span>'),
     ('<i>p</i> / <i>r</i>', 'Diésel por km', f"{c_comb:.4f} USD/km", ''),
 ])}
 <p class="nota">El precio del diésel cambia cada mes: <code>FUEL_PRICE_PER_GALLON</code> se revisa antes de cada corrida que se vaya a presentar.</p>
