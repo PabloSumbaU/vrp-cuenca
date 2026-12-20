@@ -904,6 +904,27 @@ def _camiones_tabla(R):
             f"<th>Rutas fuera a la vez</th><th>Camiones</th></tr>{''.join(filas)}</table>")
 
 
+def _archivo_grafo(carpeta):
+    from src.mapa_grafo import ARCHIVO
+    return ARCHIVO if os.path.exists(os.path.join(carpeta, ARCHIVO)) else None
+
+
+def _html_capas_grafo(carpeta):
+    """Casillas de las capas del grafo (src/mapa_grafo.py)."""
+    if not _archivo_grafo(carpeta):
+        return ('<div class="capas-grafo"><h3>Grafo de calles</h3><p class="tenue">Las calles, los nodos y las '
+                'paradas se dibujan si la portada se genera con el grafo (data/grafo_urbano_cuenca.graphml).</p></div>')
+    casillas = [('calles', 'Calles (aristas del grafo)', '<span class="raya" style="background:#5B6670"></span>'
+                 '<span class="raya" style="background:#C0392B"></span>'),
+                ('nodos', 'Nodos del grafo', '<span class="punto" style="background:#5B6670"></span>'),
+                ('paradas', 'Paradas de recolección', '<span class="punto" style="background:#1D7A5F"></span>'),
+                ('fusiones', 'Esquinas fusionadas en cada parada', '<span class="raya" style="background:#E67E22"></span>')]
+    filas = "".join(f'<label><input type="checkbox" data-capa="{k}"> {ic} {_e(t)}</label>' for k, t, ic in casillas)
+    return (f'<div class="capas-grafo"><h3>Grafo de calles</h3>{filas}'
+            '<p id="g-info" class="tenue">Las capas se cargan al encenderlas. Acerque el mapa para ver los nodos y '
+            'las paradas.</p></div>')
+
+
 def _selector_dia(rutas):
     if not rutas:
         return ('<span class="tenue">Las rutas de cada día aparecen aquí al generar las páginas de rutas '
@@ -1067,7 +1088,8 @@ def pagina(R, zonas, carpeta, dc=None):
              'anim': {k: [[x.get('d', 0), x['p'], x['e'], x['c']] for x in v['rutas'] if 'p' in x]
                       for k, v in rutas.items() if v.get('con_hora')},
              'estados': next((v['estados'] for v in rutas.values() if 'estados' in v), []),
-             'calendario': {d: {'grupo': g, 'tipo': t} for d, g, t in DIAS_SEMANA}}
+             'calendario': {d: {'grupo': g, 'tipo': t} for d, g, t in DIAS_SEMANA},
+             'grafo': _archivo_grafo(carpeta)}
     horario_dia = svg_horario_dia(R, rutas)
     aviso = ("" if R['completo'] else
              f'<p class="aviso">Faltan corridas: {_e(", ".join(R["faltan"]))}. Las cifras están incompletas.</p>')
@@ -1107,6 +1129,7 @@ def pagina(R, zonas, carpeta, dc=None):
 <span class="punto" style="background:#1C2B36"></span>Garaje <span class="punto" style="background:#A8455A"></span>Relleno de Pichacay</p>
 <p class="tenue">Haga clic en una zona para ver sus toneladas, rutas y costo, y abrir sus rutas.</p></div>
 <p class="dia-rutas">{_selector_dia(rutas)}</p>
+{_html_capas_grafo(carpeta)}
 <p class="semana">{resumen_mapa}<br><a href="#resultados">Ver los resultados</a></p>
 <p class="fondo"><label for="fondo">Fondo:</label> <select id="fondo"></select> <span id="aviso-fondo" class="tenue"></span></p>
 </aside>
@@ -1209,6 +1232,14 @@ header h1 { margin:0; font-size:21px; font-weight:800; line-height:1.25; } heade
 .anim-dia .explica { grid-column:1 / -1; font-size:12px; line-height:1.4; }
 .tabla-ancha { overflow-x:auto; }
 .fondo { margin:auto 0 0; color:var(--tenue); }
+.capas-grafo h3 { margin:0 0 6px; }
+.leaflet-grafo-pane, .leaflet-grafo-pane canvas, .leaflet-paradas-pane, .leaflet-paradas-pane svg { pointer-events:none; }
+.capas-grafo label { display:block; margin:3px 0; cursor:pointer; }
+.capas-grafo .raya { display:inline-block; width:14px; height:3px; vertical-align:3px; margin-right:2px; }
+.capas-grafo .punto { display:inline-block; width:9px; height:9px; border-radius:50%; vertical-align:0; margin-right:2px; }
+.capas-grafo #g-info { font-size:13px; margin:6px 0 0; }
+.capas-grafo .clases { font-size:13px; color:var(--tenue); margin:4px 0 0 20px; }
+.capas-grafo .clases i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; }
 .num-zona { font:800 15px "Public Sans",sans-serif; color:#1C2B36; text-shadow:0 0 3px #fff, 0 0 3px #fff; text-align:center; }
 .leaflet-interactive:focus { outline:none; }
 /* Pestañas de texto */
@@ -1487,6 +1518,79 @@ if (selDia) {
     if (capaRutas) capaRutas.eachLayer(l => l.setStyle({ opacity: AD ? .3 : .9 }));
   });
 }
+// ---- Capas del grafo (src/mapa_grafo.py): se cargan de grafo_mapa.js al encender una ----
+(function () {
+  const cajas = [...document.querySelectorAll('.capas-grafo input[data-capa]')];
+  if (!cajas.length || !D.grafo) return;
+  const info = document.getElementById('g-info');
+  // Calles, nodos y fusiones: lienzo que no recibe el ratón (las zonas siguen respondiendo).
+  // Paradas: SVG en un panel encima, solo los círculos reciben el ratón (su ficha).
+  [['grafo', 405], ['paradas', 420]].forEach(([n, z]) => { mapa.createPane(n); mapa.getPane(n).style.zIndex = z; });
+  const lienzo = L.canvas({ padding: 0.3, pane: 'grafo' }), svgP = L.svg({ pane: 'paradas' }), capas = {};
+  const COLOR_NODO = { esquina: '#3D4852', fin_calle: '#8E44AD', paso: '#95A5A6', punto_propio: '#2980B9',
+                       transito: '#D35400', estacion: '#1C2B36', relleno: '#A8455A' };
+  const lim = (x, a, b) => Math.max(a, Math.min(b, x));
+  const radio = () => lim((mapa.getZoom() - 12) * 0.6, 1, 3);                  // nodos
+  const radioP = kg => lim((mapa.getZoom() - 11) * 0.9, 1.2, 7) * lim(Math.sqrt(kg / 30), 0.7, 1.6);   // paradas
+  const ORDEN = ['calles', 'nodos', 'fusiones'];                                // de abajo hacia arriba en el lienzo
+  const alFrente = l => l.eachLayer ? l.eachLayer(alFrente) : l.bringToFront();
+  function ordenar() { ORDEN.forEach(k => { if (capas[k] && mapa.hasLayer(capas[k])) alFrente(capas[k]); }); }
+  let cargando = null;
+  function cargar() {
+    if (window.GRAFO) return Promise.resolve(window.GRAFO);
+    if (!cargando) cargando = new Promise((ok, mal) => {
+      info.textContent = 'Cargando el grafo…';
+      const s = document.createElement('script'); s.src = D.grafo;
+      s.onload = () => window.GRAFO ? ok(window.GRAFO) : mal(); s.onerror = mal;
+      document.head.appendChild(s);
+    });
+    return cargando;
+  }
+  const P = (c) => { const o = []; let x = 0, y = 0; for (let i = 0; i < c.length; i += 2) { x += c[i]; y += c[i + 1]; o.push([y / 1e5, x / 1e5]); } return o; };
+  const construir = {
+    calles: g => L.layerGroup([
+      L.polyline(g.calles.doble.map(decod), { renderer: lienzo, color: '#5B6670', weight: 1, opacity: .75, interactive: false }),
+      L.polyline(g.calles.un_sentido.map(decod), { renderer: lienzo, color: '#C0392B', weight: 1.2, opacity: .8, interactive: false })]),
+    nodos: g => { const grupo = L.layerGroup();
+      g.clases.forEach(([c]) => P(g.nodos[c]).forEach(ll => L.circleMarker(ll, { renderer: lienzo, radius: radio(),
+        stroke: false, fillColor: COLOR_NODO[c] || '#333', fillOpacity: .85, interactive: false, clase: c }).addTo(grupo)));
+      return grupo; },
+    paradas: g => { const grupo = L.layerGroup();
+      g.paradas.forEach(([x, y, z, kg, ne, np]) => L.circleMarker([y, x], { renderer: svgP, pane: 'paradas',
+        radius: radioP(kg), color: '#fff', weight: .8, fillColor: '#1D7A5F', fillOpacity: .9, kg })
+        .bindTooltip(`<b>Parada de la zona ${z}</b><br>${fmt(kg, 1)} kg por día de basura` +
+          `<br>${fmt(kg * 3, 0)} kg el primer día de la semana · ${fmt(kg * 2, 0)} kg los otros` +
+          `<br>${ne === 1 ? '1 esquina' : ne + ' esquinas fusionadas'} · ${np} nodos del grafo atendidos`)
+        .addTo(grupo));
+      return grupo; },
+    fusiones: g => L.polyline(g.fusiones.map(([a, b, c, d]) => [[b, a], [d, c]]),
+      { renderer: lienzo, color: '#E67E22', weight: 2, opacity: .9, interactive: false }),
+  };
+  function resumen(g) {
+    const n = g.paradas.length, z = {};
+    g.paradas.forEach(p => { z[p[2]] = (z[p[2]] || 0) + 1; });
+    const leyenda = g.clases.map(([c, t, k]) => `<i style="background:${COLOR_NODO[c] || '#333'}"></i>${t}: ${fmt(k, 0)}`).join('<br>');
+    info.innerHTML = `Grafo: ${fmt(g.grafo.nodos, 0)} nodos y ${fmt(g.grafo.aristas, 0)} aristas dirigidas ` +
+      `(${fmt(g.grafo.calles, 0)} tramos de calle; <span style="color:#C0392B">rojo</span>: un solo sentido).<br>` +
+      `${fmt(n, 0)} paradas, cada una compactada dentro de su zona (fusión ≤ ${g.fusion_m} m en la misma calle): ` +
+      Object.keys(z).map(k => `zona ${k}: ${fmt(z[k], 0)}`).join(', ') + '.' +
+      `<div class="clases">${leyenda}</div>`;
+  }
+  cajas.forEach(cj => cj.addEventListener('change', async () => {
+    const k = cj.dataset.capa;
+    if (!cj.checked) { if (capas[k]) mapa.removeLayer(capas[k]); return; }
+    try {
+      const g = await cargar();
+      if (!capas[k]) capas[k] = construir[k](g);
+      capas[k].addTo(mapa); ordenar(); resumen(g);
+      if (cajas.some(c => c.checked)) capa.setStyle({ fillOpacity: .12 });
+    } catch (e) { cj.checked = false; info.textContent = 'No se pudo cargar ' + D.grafo + ' (debe estar junto a esta página).'; }
+  }));
+  mapa.on('zoomend', () => {
+    if (capas.nodos) capas.nodos.eachLayer(l => l.setRadius(radio()));
+    if (capas.paradas) capas.paradas.eachLayer(l => l.setRadius(radioP(l.options.kg)));
+  });
+})();
 L.circleMarker(D.garaje, { radius: 8, color: '#fff', weight: 3, fillColor: '#1C2B36', fillOpacity: 1 }).bindTooltip('Garaje (Planta de Operaciones)', { permanent: true, direction: 'right' }).addTo(mapa);
 L.circleMarker(D.relleno, { radius: 8, color: '#fff', weight: 3, fillColor: '#A8455A', fillOpacity: 1 }).bindTooltip('Relleno de Pichacay', { permanent: true, direction: 'right' }).addTo(mapa);
 // El mapa se ajusta a las zonas cuando se ve por primera vez (si la página se abre en
@@ -1630,9 +1734,34 @@ def generar(R, carpeta="resultados", zonas=None):
     sem = R['semillas']
     nombre = (f"semana_seed{sem[0]}.html" if len(sem) == 1 else "semana_seeds" + "-".join(map(str, sem)) + ".html")
     ruta = os.path.join(carpeta, nombre)
+    G = _cargar_grafo()
+    dc = _demanda_para_pagina(Z, reparto_de(R), G)
+    _capas_grafo(carpeta, G, Z, reparto_de(R))
     with open(ruta, "w", encoding="utf-8") as f:
-        f.write(pagina(R, Z, carpeta, dc=_demanda_para_pagina(Z, reparto_de(R))))
+        f.write(pagina(R, Z, carpeta, dc=dc))
     return ruta
+
+
+def _cargar_grafo():
+    if not os.path.exists(CONFIG['GRAFO_ZONA_PATH']):
+        return None
+    import osmnx as ox
+    print("[portada] Cargando el grafo...")
+    return ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
+
+
+def _capas_grafo(carpeta, G, Z, reparto):
+    """Escribe grafo_mapa.js (capas del grafo del mapa) si falta o cambió el grafo o el reparto."""
+    from src import mapa_grafo
+    if G is None or mapa_grafo.vigente(carpeta, reparto):
+        return
+    print("[portada] Preparando las capas del grafo para el mapa (calles, nodos y paradas)...")
+    try:
+        ruta, d = mapa_grafo.escribir(carpeta, G, Z, reparto)
+        print(f"  {ruta}: {d['grafo']['calles']:,} calles, {d['grafo']['nodos']:,} nodos, "
+              f"{len(d['paradas']):,} paradas")
+    except Exception as e:                            # la portada sale igual, sin esas capas
+        print(f"[portada] Sin capas del grafo: {e}")
 
 
 def reparto_de(R):
@@ -1641,17 +1770,14 @@ def reparto_de(R):
     return rep[0] if len(rep) == 1 else CONFIG['REPARTO']
 
 
-def _demanda_para_pagina(Z, reparto="parroquia"):
-    """Basura para la pestaña Basura, con el reparto de las corridas; con el grafo si existe."""
+def _demanda_para_pagina(Z, reparto="parroquia", G=None):
+    """Basura para la pestaña Basura, con el reparto de las corridas; con el grafo si se da."""
     import geopandas as gpd
     try:
         limite = gpd.read_file(CONFIG['POLIGONO_ZONA_PATH'])
     except Exception as e:                            # sin límite no hay pestaña
         print(f"[portada] Sin basura por parroquia: {e}")
         return None
-    G = None
-    if os.path.exists(CONFIG['GRAFO_ZONA_PATH']):
-        import osmnx as ox
+    if G is not None:
         print("[portada] Calculando la basura por parroquia y por zona con el grafo...")
-        G = ox.load_graphml(CONFIG['GRAFO_ZONA_PATH'])
     return demanda_ciudad(limite, Z, G, reparto)

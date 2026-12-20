@@ -71,6 +71,8 @@ alternativas.
 | 10 | Revisión de la última reunión: verificación de la operación y mantenimiento | En curso: falta llevar la propuesta de mantenimiento a los grupos |
 | 11 | Revisión del 21 de diciembre: interfaz de parámetros (punto 2) y mantenimiento (punto 1) | Hecho (19 de diciembre de 2026); resultados finales en `resultados/final_2175` |
 | 12 | Revisión del 21 de diciembre, punto 3: transferir resultados de Clarke & Wright a los otros algoritmos | Hecho (19 de diciembre de 2026); resultados finales en `resultados/cw_grupo` (41,419 USD por semana) |
+| 13 | Siguiente iteración: búsqueda local entre rutas (la mejora del otro grupo) | Pendiente |
+| 14 | Grafo y paradas en el mapa de la portada | Hecho (20 de diciembre de 2026) |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -495,7 +497,7 @@ la jornada de 8 h tienen además otra fuente.
   rutas fuera del garaje. Sin camiones de reserva.
 - [ ] Llevar la propuesta de mantenimiento a los grupos.
 
-### Hito 11. Escenarios: los parámetros como variables — código listo
+### Hito 11. Escenarios: los parámetros como variables — hecho
 
 Para la revisión del lunes 21 de diciembre de 2026, el profesor pidió tres puntos:
 
@@ -553,7 +555,7 @@ defecto. La basura, que se calcula con los datos, no cambia. PR
   camiones del jueves y el sábado pasan de 15 a 16 (sigue dentro de la flota).
 - [x] Punto 3 (transferir resultados de Clarke & Wright): Hito 12.
 
-### Hito 12. Interfaz para transferir resultados entre algoritmos — código listo
+### Hito 12. Interfaz para transferir resultados entre algoritmos — hecho
 
 Punto 3 de la revisión del 21 de diciembre: los resultados de Clarke & Wright del
 otro grupo como punto de partida de nuestro genético. Detalle en
@@ -577,6 +579,47 @@ otro grupo como punto de partida de nuestro genético. Detalle en
   Mejora en 14 de las 16 zonas y días.
 - [x] `resultados/cw_grupo` pasa a ser el resultado final del proyecto
   (`verificar_operacion.py`, README y docs apuntan ahí).
+
+### Hito 13. Búsqueda local entre rutas — pendiente
+
+Siguiente iteración. El genético mejora poco su punto de partida: arrancar desde el
+C&W del otro grupo bajó la semana 3.6 % (Hito 12). Su mejora entre rutas les baja el
+costo un 13 % (51,367 → 44,476 USD). La idea es llevar esa mejora a nuestro
+genético, sobre las rutas que da el split.
+
+- [ ] Leer su mejora en `Clarke_Wright` (vaciar rutas pequeñas, reubicar una parada
+  en otra ruta, intercambiar paradas entre dos rutas) y anotar sus reglas de
+  aceptación.
+- [ ] Implementarla sobre nuestras rutas, con nuestro modelo de costo (2.175 USD/km
+  + 171.95 USD por ruta, carga, 4 h de recolección y 6.8 h de turno). Respetar las
+  descargas al relleno y el límite de flota por franja.
+- [ ] Decidir dónde se aplica: al mejor individuo de cada generación, cada cierto
+  número de generaciones, o solo al final. Medir el tiempo en el grafo real.
+- [ ] Devolver las rutas mejoradas al cromosoma (gran tour), para que el genético
+  siga desde ahí.
+- [ ] Pruebas: la mejora nunca empeora el costo ni rompe la factibilidad.
+- [ ] Comparar con `resultados/cw_grupo` (41,418.60 USD), con y sin sus planes como
+  punto de partida.
+
+También queda para después el mantenimiento por hora (ralentí y compactador): cambia
+la función de costo de todos los grupos y requiere acordarlo con ellos.
+
+### Hito 14. Grafo y paradas en el mapa — hecho
+
+Pedido en una reunión anterior: ver en el mapa los nodos o puntos de recolección y
+las aristas (calles) del grafo. Se agrega a la portada que ya existe, en el mapa de
+la pestaña Mapa, como capas que se encienden. Así se ven junto a las zonas y a las
+rutas del día. Detalle en [06_reportes.md](06_reportes.md), sección 4.1.
+
+- [x] `src/mapa_grafo.py`: calles (doble sentido y un sentido), nodos por clase y
+  paradas por zona como las arma `main.py`, con las esquinas fusionadas en cada una.
+- [x] `grafo_mapa.js` junto a la portada; se carga al encender una capa y se rehace si
+  cambia el grafo, el reparto o la fusión.
+- [x] Portada: casillas Calles, Nodos, Paradas y Esquinas fusionadas, con conteos y
+  leyenda. Cada parada muestra su zona, su basura y lo que fusiona.
+- [x] Probado en el grafo común (convertido a coordenadas geográficas): 14,302
+  tramos de calle, 10,652 nodos y 4,317 paradas.
+- [x] Pruebas: `tests/test_mapa_grafo.py` (19); 317 verificaciones en total.
 
 ### Después de esta etapa
 
@@ -788,3 +831,5 @@ Estudios de velocidad que hay que revisar en el Hito 3:
   2026): formato común de rutas; el C&W del otro grupo entra como individuo inicial.
   Arrancando desde sus rutas: 137 rutas, 8,214.4 km, 41,418.60 USD (−3.6 %).
   `resultados/cw_grupo` pasa a ser el resultado final del proyecto.
+- **Hito 14, grafo en el mapa** (PR `hito-14-mapa-grafo`, 20 de diciembre de 2026):
+  capas de calles, nodos y paradas en el mapa de la portada (`src/mapa_grafo.py`).

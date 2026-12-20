@@ -35,7 +35,10 @@ la red **en ambos sentidos**. Su basura se suma.
 **Qué devuelve:** además de las paradas, un mapa de cada nodo cliente original a su
 parada, pasando por su esquina. Lo usan `validar_cobertura` y los reportes.
 
-En el grafo común, con 80 m, quedan **4,255 paradas**.
+En el grafo común, con 80 m, quedan **4,255 paradas**. Las corridas compactan cada
+zona por separado, así que la fusión no une esquinas de zonas distintas, y en total
+quedan unas 4,320. El mapa de la portada las muestra con la casilla «Paradas de
+recolección» ([06_reportes.md](06_reportes.md), sección 4.1).
 
 `python src/compactacion.py` muestra en el grafo común cuántas paradas quedan con
 umbrales de 0, 40, 80 y 120 m.

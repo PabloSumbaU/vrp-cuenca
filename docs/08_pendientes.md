@@ -19,7 +19,9 @@ sección 9). Es lo que más limita la calidad.
   - `mutate` y `smart_inversion_mutation` deciden con la distancia en km, no con la
     aptitud.
   - Falta una búsqueda local sobre las rutas que da el split (2-opt dentro de una
-    ruta, reubicar un cliente entre rutas), como en el algoritmo de Prins.
+    ruta, reubicar un cliente entre rutas), como en el algoritmo de Prins. Es el
+    Hito 13 de [PLAN.md](PLAN.md): llevar la mejora entre rutas del grupo de C&W,
+    que a ellos les baja el costo un 13 %.
 - [ ] **Orden inicial espacialmente coherente** (curva de Hilbert, ángulo polar
   desde el garaje). Como el cruce y las mutaciones aportan poco, la población
   inicial pesa mucho.
