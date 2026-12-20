@@ -294,13 +294,16 @@ ao_ = argparse.Namespace(zona=7, dia='otro', dias_acumulados=None, fusion_m=80.0
 main.completar_args(ao_)
 Go, clo, do_, _, _ = main.preparar_instancia(ao_)
 vrp_o = VRPSystem(Go, clo, do_, s['garaje'], s['relleno'])
-ind, n_plan, n_falt = main.individuo_inicial(semana.ruta_resultado(tmp7, 7, 'primero', 1), vrp_o.customers)
+ind, info_ini = main.individuo_inicial(semana.ruta_resultado(tmp7, 7, 'primero', 1), vrp_o.customers)
+n_falt = info_ini['faltan']
+n_plan = len(ind) - n_falt
 check("el individuo inicial tiene todas las paradas del día 'otro', una vez",
       sorted(map(str, ind)) == sorted(map(str, vrp_o.customers)) and n_falt == 0, f"{n_plan:,} paradas")
 fit_o, _ = evaluate_chromosome(repair_chromosome(ind, vrp_o), vrp_o)
 check("con esa solución el día 'otro' no cuesta más que el primero",
       fit_o <= fit_p + 1e-6, f"{fit_o:,.2f} ≤ {fit_p:,.2f} USD")
-ind2, n2, f2 = main.individuo_inicial(semana.ruta_resultado(tmp7, 7, 'primero', 1), vrp_o.customers[:-3])
+ind2, info2 = main.individuo_inicial(semana.ruta_resultado(tmp7, 7, 'primero', 1), vrp_o.customers[:-3])
+f2 = info2['faltan']
 check("las paradas que no son de la instancia se saltan",
       len(ind2) == len(vrp_o.customers) - 3 and f2 == 0)
 main.guardar_checkpoint(semana.ruta_resultado(tmp7, 7, 'primero', 2), 0, fit_p - 1, rutas_p, ap_)

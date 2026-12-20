@@ -31,6 +31,12 @@ archivo y lanza estas mismas corridas en <carpeta>/escenarios/<nombre>/:
     python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/final --servir
     python -X utf8 semana.py --parametros mi_escenario.json --carpeta resultados/mi_escenario ...
 
+Rutas de otro algoritmo (Hito 12): --inicial-de CARPETA da a cada zona y día, como
+individuo de la población inicial, el plan zona<Z>_<dia>.json de esa carpeta (formato
+común; importar_resultados.py convierte la salida del script de Clarke & Wright):
+    python -X utf8 importar_resultados.py C&W/Resultados_<fecha> --salida resultados/cw_grupo/entrada
+    python -X utf8 semana.py --inicial-de resultados/cw_grupo/entrada --carpeta resultados/cw_grupo ...
+
 Arranque en caliente: el día 'otro' de cada zona recibe con --inicial la mejor
 solución del primer día de esa zona que haya en la carpeta (--sin-arranque lo
 apaga). Para repetir solo los días 'otro':
@@ -47,6 +53,7 @@ sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from src.config import CONFIG
 from src.escenario import ARCHIVO as ARCHIVO_ESCENARIO, texto_cambios, usar_archivo
+from src.intercambio import nombre_archivo
 from src.semana import resumir, guardar, ruta_resultado, tabla_md
 from src.pagina_semana import generar as generar_pagina, nombre_reporte
 
@@ -126,6 +133,9 @@ def main():
                     help="Pasa a main.py el reparto de la basura (por defecto, el de src/config.py)")
     ap.add_argument("--zonas", type=int, nargs="+", default=list(range(1, 9)))
     ap.add_argument("--dias", nargs="+", choices=["primero", "otro"], default=["primero", "otro"])
+    ap.add_argument("--inicial-de", default=None,
+                    help="Carpeta con planes de otro algoritmo en el formato común (zona<Z>_<dia>.json, "
+                         "importar_resultados.py): cada corrida los recibe como individuo inicial")
     ap.add_argument("--sin-arranque", action="store_true",
                     help="No arrancar el día 'otro' desde la mejor solución del primer día")
     ap.add_argument("--rehacer", action="store_true", help="Repetir las corridas que ya existen")
@@ -190,13 +200,23 @@ def main():
                     cmd += ["--generations", str(a.generations)]
                 if a.sin_reporte:
                     cmd.append("--sin-reporte")
+                iniciales = []
+                if a.inicial_de:
+                    # Hito 12: rutas de otro algoritmo (formato común, importar_resultados.py).
+                    plan = os.path.join(a.inicial_de, nombre_archivo(z, fase))
+                    if os.path.exists(plan):
+                        iniciales.append(plan)
+                    else:
+                        print(f"[semana] zona {z}, día {fase}: no está {plan}; arranca sin ese plan")
                 if fase == 'otro' and not a.sin_arranque:
                     ini = mejor_primero(a.carpeta, z, semillas)
                     if ini:
-                        cmd += ["--inicial", ini]
+                        iniciales.append(ini)
                     else:
                         print(f"[semana] zona {z}: no hay corridas del primer día en {a.carpeta}; "
                               f"el día 'otro' arranca sin solución previa")
+                if iniciales:
+                    cmd += ["--inicial", *iniciales]
                 trabajos.append((f"zona {z}, día {fase}, semilla {sem}", cmd,
                                  f"zona{z}_{fase}_seed{sem}"))
             correr(trabajos, a.paralelo, a.carpeta)

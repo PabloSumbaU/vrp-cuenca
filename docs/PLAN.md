@@ -69,7 +69,8 @@ alternativas.
 | 8 | Presentación de resultados y rutas | Hecho (4 de diciembre de 2026) |
 | 9 | Rendimiento | Hecho (6 de diciembre de 2026) |
 | 10 | Revisión de la última reunión: verificación de la operación y mantenimiento | En curso: falta llevar la propuesta de mantenimiento a los grupos |
-| 11 | Revisión del 21 de diciembre: interfaz de parámetros (punto 2) y mantenimiento (punto 1) | Hecho (19 de diciembre de 2026); resultados finales en `resultados/final_2175`. El punto 3 queda para la siguiente iteración |
+| 11 | Revisión del 21 de diciembre: interfaz de parámetros (punto 2) y mantenimiento (punto 1) | Hecho (19 de diciembre de 2026); resultados finales en `resultados/final_2175` |
+| 12 | Revisión del 21 de diciembre, punto 3: transferir resultados de Clarke & Wright a los otros algoritmos | Código listo (19 de diciembre de 2026); falta correr la semana desde las rutas del otro grupo |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -550,7 +551,27 @@ defecto. La basura, que se calcula con los datos, no cambia. PR
   139 rutas, 8,773.8 km, 42,979 USD (30.01 USD/t), frente a 37,117 USD con los
   valores anteriores (+15.8 %). El número de rutas por zona y día es el mismo; los
   camiones del jueves y el sábado pasan de 15 a 16 (sigue dentro de la flota).
-- [ ] Punto 3 (transferir resultados de Clarke & Wright): siguiente iteración.
+- [x] Punto 3 (transferir resultados de Clarke & Wright): Hito 12.
+
+### Hito 12. Interfaz para transferir resultados entre algoritmos — código listo
+
+Punto 3 de la revisión del 21 de diciembre: los resultados de Clarke & Wright del
+otro grupo como punto de partida de nuestro genético. Detalle en
+[10_interfaz_resultados.md](10_interfaz_resultados.md). PR `hito-12-intercambio`.
+
+- [x] Formato común (`src/intercambio.py`): un JSON por zona y día con las rutas como
+  listas ordenadas de nodos del grafo común, más grupo, algoritmo, parámetros y
+  resumen.
+- [x] `main.py --inicial` acepta varios planes, traduce los nodos a nuestras paradas
+  con el mapa de compactación y guarda el costo de cada plan en la generación 0.
+- [x] `importar_resultados.py`: convierte la carpeta `Resultados_<fecha>` del script de
+  C&W y, con `--comparar`, arma la tabla por zona y día.
+- [x] `semana.py --inicial-de CARPETA`: cada zona y día arranca desde su plan.
+- [x] El otro grupo corrió su script con los parámetros comunes sobre el mismo grafo
+  (10,652 nodos): 149 rutas, 8,670.7 km, 44,476 USD por semana (C&W base: 175
+  rutas, 51,367 USD). Nosotros: 139 rutas, 42,979 USD.
+- [x] Pruebas: `tests/test_intercambio.py` (17); 298 verificaciones en total.
+- [ ] Correr la semana desde sus rutas (`resultados/cw_grupo`) y la comparación.
 
 ### Después de esta etapa
 

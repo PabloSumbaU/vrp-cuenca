@@ -97,7 +97,7 @@ Con 4,255 clientes, las distancias ocupan unos 4,257 × 10,652 valores de 8 byte
 | 5 | **Clarke & Wright** (`clarke_wright_numba.generate_cw_chromosome_numba`). Uno es determinista y 4 ignoran al azar el 15 % de los ahorros | `CW_INDIVIDUALS`, `CW_RANDOMNESS` |
 | 40 % de la población | **Vecino más cercano** (`create_nearest_neighbor_individual`): desde el garaje, ir a un cliente elegido al azar entre el 20 % más cercano de los no visitados | `NN_FRACTION`, `NN_RANDOMNESS` |
 | El resto | **Aleatorios** (`create_individual`) | — |
-| 1 (opcional) | **Arranque en caliente** (`main.individuo_inicial`, `--inicial`): las paradas de una solución guardada, en su orden; reemplaza al último individuo | `semana.py` lo usa en el día `otro` (abajo) |
+| 1 o más (opcional) | **Planes iniciales** (`main.individuo_inicial`, `--inicial`): las paradas de una solución guardada o de otro algoritmo, en su orden, con sus nodos traducidos a nuestras paradas; cada uno reemplaza a un individuo del final | `semana.py` lo usa en el día `otro` (abajo) y con `--inicial-de` ([10_interfaz_resultados.md](10_interfaz_resultados.md)) |
 
 ### Clarke & Wright
 
