@@ -78,10 +78,11 @@ CONFIG = {
     # Chofer de la EMAC: 35-60 gal/día para 95-120 km/día = 1.6-3.4 km/gal.
     # Medidos en EE. UU.: 3.1-3.9 km/gal; Cuenca está a 2,500 m y tiene pendientes de hasta 30 %.
     'KM_PER_GALLON': 2.5,
-    # Diésel, precio vigente del 12 de noviembre al 11 de diciembre de 2026
-    # (Decreto 531; El Universo, 2026). Cambia cada mes: revisarlo antes de cada
-    # corrida que se vaya a presentar. Heredado: 2.99.
-    'FUEL_PRICE_PER_GALLON': 3.063,
+    # Diésel premium, precio de la ARCH vigente del 12 de diciembre de 2026 al 11 de
+    # enero de 2027 (Primicias, 12 de diciembre de 2026). Cambia cada mes: revisarlo
+    # antes de cada corrida que se vaya a presentar. Antes: 3.063 (Decreto 531,
+    # 12 de noviembre al 11 de diciembre de 2026).
+    'FUEL_PRICE_PER_GALLON': 3.019,
     # EPA, "Emission Factors for Greenhouse Gas Inventories" (2022), Tabla 2:
     # diésel, 10.21 kg CO2 por galón.
     'CO2_KG_PER_GALLON': 10.21,
@@ -96,10 +97,13 @@ CONFIG = {
     'CO2_PRICE_USD_PER_KG': 0.0,
 
     # --- Mantenimiento ---
-    # ATRI, "An Analysis of the Operational Costs of Trucking" (2026, datos 2025):
-    # reparación y mantenimiento 0.404 USD/mi + llantas 0.050 USD/mi = 0.454 USD/mi
-    # = 0.282 USD/km. Referencia de camiones pesados de EE. UU.; por confirmar con la EMAC.
-    'MAINTENANCE_USD_PER_KM': 0.454 / 1.609344,
+    # Presupuesto de mantenimiento de la EMAC ÷ km de recolección al año (Hito 11,
+    # docs/propuesta_mantenimiento.md): proforma 2024, partidas 53/73.04.05
+    # (mantenimiento y reparación de vehículos, 802,554.54 USD) + 53/73.08.13
+    # (repuestos y accesorios, 517,859.65 USD) = 1,320,414.19 USD/año; rendición de
+    # cuentas 2024: 2,946 km diarios urbanos + 1,431 rurales, × 312 días = 0.967 USD/km.
+    # Antes: 0.282 USD/km.
+    'MAINTENANCE_USD_PER_KM': 1_320_414.19 / ((2946 + 1431) * 312),
 
     # --- Algoritmo Genético (valores chicos para desarrollo; subir al escalar) ---
     'POPULATION_SIZE': 20,

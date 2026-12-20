@@ -94,11 +94,11 @@ mismos tramos que garaje → zona → relleno → garaje.
 
 | # | Parámetro | Valor | Unidad | Cómo se obtuvo | Conf. |
 |---|---|---|---|---|---|
-| 7.1 | Precio del diésel | 3.063 | USD/gal | Decreto 531, vigente del 12 de noviembre al 11 de diciembre de 2026 [10]. Cambia cada mes | A |
+| 7.1 | Precio del diésel | 3.019 | USD/gal | ARCH, vigente del 12 de diciembre de 2026 al 11 de enero de 2027 [10]. Cambia cada mes | A |
 | 7.2 | Rendimiento | 2.5 | km/gal | Consumo diario de ½ a ¾ de un tanque de 70–80 gal = 35–60 gal [22], para 95–120 km al día [2][18]: 1.6–3.4 km/gal. En EE. UU. se midieron 3.1–3.9 [11], pero Cuenca está a 2,500 m, con pendientes de hasta 30 % [2] | B |
-| 7.3 | Combustible por km | 1.225 | USD/km | 3.063 / 2.5 | — |
-| 7.4 | Mantenimiento y llantas | 0.282 | USD/km | 0.454 USD/mi [12] | C |
-| 7.5 | **Costo variable** | **1.507** | USD/km | 7.3 + 7.4 | — |
+| 7.3 | Combustible por km | 1.208 | USD/km | 3.019 / 2.5 | — |
+| 7.4 | Mantenimiento y llantas | 0.967 | USD/km | Presupuesto 2024 de la EMAC: 1,320,414.19 USD/año ÷ (4,377 km/día × 312 días) [12] | B |
+| 7.5 | **Costo variable** | **2.175** | USD/km | 7.3 + 7.4 | — |
 | 7.6 | Emisiones | 10.21 kg/gal = 4.084 kg/km | kg CO2 | [13] | A |
 | 7.7 | Salario del chofer | 722.44 | USD/mes | Mínimo sectorial, chofer de camión pesado C1 [14], vigente en 2026 [15] | B |
 | 7.8 | Salario del recolector | 482 | USD/mes | Salario básico unificado 2026 [16] | B |
@@ -107,7 +107,7 @@ mismos tramos que garaje → zona → relleno → garaje.
 | 7.11 | Días laborables por persona | 21.67 | días/mes | 5 × 52 / 12 | A |
 | 7.12 | Costo mensual por persona | 1,000.89 (chofer) · 681.15 (recolector) | USD/mes | Salario × 1.3298 + 40.17 | — |
 | 7.13 | **Costo de tripulación** | **171.95** | USD/ruta | (1,000.89 + 4 × 681.15) / 21.67 | — |
-| 7.14 | Función de costo | 1.507 × km + 171.95 × rutas | USD/día | 7.5 y 7.13 | — |
+| 7.14 | Función de costo | 2.175 × km + 171.95 × rutas | USD/día | 7.5 y 7.13 | — |
 
 ## 8. Cifras para contrastar resultados
 
@@ -155,9 +155,9 @@ mismos tramos que garaje → zona → relleno → garaje.
 7. G. Tchobanoglous, H. Theisen y S. Vigil, *Integrated Solid Waste Management*, McGraw-Hill, 1993, cap. 8.
 8. M. K. Jaunich et al., "Characterization of municipal solid waste collection operations", *Resources, Conservation and Recycling* 114 (2016) 92–102, <https://econpapers.repec.org/RePEc:eee:recore:v:114:y:2016:i:c:p:92-102>.
 9. P. I. Orellana Capelo, *Localización de una estación de transferencia de residuos sólidos para el cantón Cuenca*, Universidad de Cuenca, 2022 (GPS de la EMAC, julio de 2020 a junio de 2021).
-10. Decreto Ejecutivo 531, precios de combustibles (El Universo, noviembre de 2026).
+10. ARCH, precios de combustibles del 12 de diciembre de 2026 al 11 de enero de 2027 (Primicias, 12 de diciembre de 2026), <https://www.primicias.ec/economia/precio-gasolina-extra-ecopais-diesel-diciembre2026-enero2027-ecuador-139276/>.
 11. K. Simpson, "Ideal Idle Idea", *Waste360*, 2006 (1.9–2.4 mi/gal).
-12. ATRI, *An Analysis of the Operational Costs of Trucking: 2026 Update*.
+12. EMAC EP, *Informe ejecutivo, proforma presupuestaria 2024*, <https://emac.gob.ec/wp-content/uploads/2025/02/1.-INFORME-EJECUTIVO-PROFORMA-PRESUPUESTARIA-2024.pdf>, y *Rendición de cuentas 2024*, <https://emac.gob.ec/wp-content/uploads/2025/06/RDC_2024_edicion_1_BCalidad.pdf>. Detalle en [propuesta_mantenimiento.md](propuesta_mantenimiento.md).
 13. U.S. EPA, *Emission Factors for Greenhouse Gas Inventories*, 2022, tabla 2.
 14. WageIndicator, salarios mínimos sectoriales, choferes y conductores (tabla del Ministerio del Trabajo, 2025), <https://wageindicator.org/es-ec/trabajo-en-ecuador/salario-minimo/5184-transporte-almacenamiento-y-logistica/5185-choferes-conductores>.
 15. El Diario, "Salarios mínimos sectoriales en Ecuador 2026", 7 de febrero de 2026.

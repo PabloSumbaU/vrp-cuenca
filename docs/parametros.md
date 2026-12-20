@@ -84,9 +84,9 @@ No son parámetros del modelo, pero lo acotan y sirven para contrastar resultado
 
 | Parámetro | Hoy | Propuesto | Fuente | Conf. |
 |---|---|---|---|---|
-| `FUEL_PRICE_PER_GALLON` | 3.063 USD | 3.063 USD | Decreto 531 ([05_costos.md](05_costos.md)). Revisar cada mes | A |
+| `FUEL_PRICE_PER_GALLON` | 3.063 USD | **3.019 USD** | ARCH, 12 de diciembre de 2026 al 11 de enero de 2027 ([05_costos.md](05_costos.md)). Revisar cada mes | A |
 | `KM_PER_GALLON` | 4.5 km/gal | **2.5 km/gal** | Entrevista [14]: 35–60 gal/día para 95–120 km/día [2][3] = 1.6–3.4 km/gal. En EE. UU. se midieron 3.1–3.9 km/gal [05_costos.md, fuente 2] | B |
-| `MAINTENANCE_USD_PER_KM` | 0.282 | 0.282 | ATRI 2026 ([05_costos.md](05_costos.md)). El presupuesto de la EMAC da 0.89–0.97 USD/km: propuesta a los grupos en [propuesta_mantenimiento.md](propuesta_mantenimiento.md) | C |
+| `MAINTENANCE_USD_PER_KM` | 0.282 | **0.967** | Presupuesto 2024 de la EMAC ÷ km de recolección ([propuesta_mantenimiento.md](propuesta_mantenimiento.md)) | B |
 | `CO_KG_PER_GALLON` (nuevo, solo se reporta) | No existía | **0.0196 kg CO/gal** | EMEP/EEA 2023, camiones pesados diésel: 6.10 g/kg de diésel (rango 2.79–13.80) × 3.21 kg/gal ([05_costos.md](05_costos.md)) | C |
 | `SALARY_DRIVER` | 801 USD/mes | **722.44 USD/mes** | Salario mínimo sectorial de chofer de camiones pesados, C1 [9], que sigue vigente en 2026 [10] | B |
 | `SALARY_COLLECTOR` | 665 USD/mes | **482 USD/mes** | Salario básico unificado 2026 (piso legal) ([05_costos.md](05_costos.md)) | B |
