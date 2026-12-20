@@ -70,7 +70,7 @@ alternativas.
 | 9 | Rendimiento | Hecho (6 de diciembre de 2026) |
 | 10 | Revisión de la última reunión: verificación de la operación y mantenimiento | En curso: falta llevar la propuesta de mantenimiento a los grupos |
 | 11 | Revisión del 21 de diciembre: interfaz de parámetros (punto 2) y mantenimiento (punto 1) | Hecho (19 de diciembre de 2026); resultados finales en `resultados/final_2175` |
-| 12 | Revisión del 21 de diciembre, punto 3: transferir resultados de Clarke & Wright a los otros algoritmos | Código listo (19 de diciembre de 2026); falta correr la semana desde las rutas del otro grupo |
+| 12 | Revisión del 21 de diciembre, punto 3: transferir resultados de Clarke & Wright a los otros algoritmos | Hecho (19 de diciembre de 2026); resultados finales en `resultados/cw_grupo` (41,419 USD por semana) |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -571,7 +571,12 @@ otro grupo como punto de partida de nuestro genético. Detalle en
   (10,652 nodos): 149 rutas, 8,670.7 km, 44,476 USD por semana (C&W base: 175
   rutas, 51,367 USD). Nosotros: 139 rutas, 42,979 USD.
 - [x] Pruebas: `tests/test_intercambio.py` (17); 298 verificaciones en total.
-- [ ] Correr la semana desde sus rutas (`resultados/cw_grupo`) y la comparación.
+- [x] Semana corrida desde sus rutas (`resultados/cw_grupo`): 137 rutas, 8,214.4 km,
+  **41,418.60 USD** (28.92 USD/t), −3.6 % frente a nuestro genético solo (42,979 USD)
+  y −6.9 % frente a su resultado (44,476 USD). Camiones por día: 16, 16, 11, 14, 11, 14.
+  Mejora en 14 de las 16 zonas y días.
+- [x] `resultados/cw_grupo` pasa a ser el resultado final del proyecto
+  (`verificar_operacion.py`, README y docs apuntan ahí).
 
 ### Después de esta etapa
 
@@ -779,3 +784,7 @@ Estudios de velocidad que hay que revisar en el Hito 3:
 - **Hito 11, resultados finales** (`resultados/final_2175`, 19 de diciembre de 2026):
   139 rutas, 8,773.8 km, 42,979 USD (30.01 USD/t); camiones por día 16, 16, 12, 16,
   12, 16. Reemplazan a `resultados/zona_cw` como resultados finales del proyecto.
+- **Hito 12, interfaz de resultados** (PR `hito-12-intercambio`, 19 de diciembre de
+  2026): formato común de rutas; el C&W del otro grupo entra como individuo inicial.
+  Arrancando desde sus rutas: 137 rutas, 8,214.4 km, 41,418.60 USD (−3.6 %).
+  `resultados/cw_grupo` pasa a ser el resultado final del proyecto.

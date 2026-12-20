@@ -13,7 +13,7 @@ solo los parámetros que cambian.
 1. Abrir una portada con el servidor local:
 
    ```bash
-   python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/final_2175 --servir
+   python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/cw_grupo --servir
    ```
 
 2. Ir a la pestaña **Escenario** (`http://127.0.0.1:8000/<portada>#escenario`).
