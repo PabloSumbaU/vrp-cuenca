@@ -5,9 +5,9 @@ El profesor pidió estimar mejor el costo de mantenimiento. Es un parámetro com
 este documento reúne la información para que **todos los grupos** usen el mismo
 valor.
 
-**Decisión (Hito 11, 18 de diciembre de 2026):** 0.967 USD/km (EMAC 2024), ya en
-`src/config.py`. Se propone a los grupos como valor común único, para que los
-resultados sean comparables. Las secciones 1 a 5 son el análisis que lo respalda;
+**Decisión (Hito 11):** 0.967 USD/km (EMAC 2024), en `src/config.py` desde el 18 de
+diciembre de 2026. Se propuso a los grupos como valor común único, para que los
+resultados sean comparables, y quedó aceptado sin objeciones. Las secciones 1 a 5 son el análisis que lo respalda;
 la sección 6, lo que se consideró y no se incluyó.
 
 ## 1. Qué se usaba antes y una corrección
@@ -92,6 +92,11 @@ Escenario, con 0.97; mismas opciones que las corridas finales):
   compensarse. El aumento coincide con km × (0.97 − 0.282).
 - Afecta igual a todos los grupos: no cambia la comparación entre algoritmos, sí el
   costo total que se presenta.
+
+**Resultados finales con los valores adoptados** (0.967 USD/km de mantenimiento y
+3.019 USD/gal de diésel; `resultados/final_2175`, mismas opciones): 139 rutas,
+8,773.8 km, **42,979 USD** por semana (30.01 USD/t). Camiones por día: 16, 16, 12,
+16, 12, 16 (el jueves y el sábado, uno más que antes; dentro de la flota de 28).
 
 ## 5. Propuesta para los grupos
 

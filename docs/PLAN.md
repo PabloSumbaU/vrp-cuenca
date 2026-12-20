@@ -69,7 +69,7 @@ alternativas.
 | 8 | Presentación de resultados y rutas | Hecho (4 de diciembre de 2026) |
 | 9 | Rendimiento | Hecho (6 de diciembre de 2026) |
 | 10 | Revisión de la última reunión: verificación de la operación y mantenimiento | En curso: falta llevar la propuesta de mantenimiento a los grupos |
-| 11 | Revisión del 21 de diciembre: interfaz de parámetros (punto 2) y mantenimiento (punto 1) | Interfaz probada con el grafo común; mantenimiento y diésel actualizados (18 de diciembre de 2026); falta repetir las corridas finales |
+| 11 | Revisión del 21 de diciembre: interfaz de parámetros (punto 2) y mantenimiento (punto 1) | Hecho (19 de diciembre de 2026); resultados finales en `resultados/final_2175`. El punto 3 queda para la siguiente iteración |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -544,7 +544,12 @@ defecto. La basura, que se calcula con los datos, no cambia. PR
   lavado, llantas aparte, lubricantes y mantenimiento por hora (sección 6).
 - [x] `FUEL_PRICE_PER_GALLON` = 3.019 USD/gal (ARCH, 12 de diciembre de 2026 al 11
   de enero de 2027). Costo por km: 1.208 + 0.967 = 2.175 USD/km.
-- [ ] Repetir las corridas finales con los valores nuevos (`resultados/final_2175`).
+- [x] Propuesta enviada a los grupos (18 de diciembre de 2026): aceptada sin objeciones.
+- [x] Corridas finales repetidas con los valores nuevos (`resultados/final_2175`,
+  población 20, hasta 5000 generaciones, parar tras 1000 sin mejora, semillas 1 a 3):
+  139 rutas, 8,773.8 km, 42,979 USD (30.01 USD/t), frente a 37,117 USD con los
+  valores anteriores (+15.8 %). El número de rutas por zona y día es el mismo; los
+  camiones del jueves y el sábado pasan de 15 a 16 (sigue dentro de la flota).
 - [ ] Punto 3 (transferir resultados de Clarke & Wright): siguiente iteración.
 
 ### Después de esta etapa
@@ -749,4 +754,7 @@ Estudios de velocidad que hay que revisar en el Hito 3:
 - **Hito 11, mantenimiento** (PR `hito-11-mantenimiento`, 18 de diciembre de 2026):
   mantenimiento 0.967 USD/km (EMAC 2024) y diésel 3.019 USD/gal (ARCH, diciembre);
   costo por km 2.175 USD/km. Con 0.97 la semana no cambia de rutas y sube un 16.3 %.
-  Se corrige la fuente atribuida a ATRI. Falta repetir las corridas finales.
+  Se corrige la fuente atribuida a ATRI. Propuesta aceptada por los grupos.
+- **Hito 11, resultados finales** (`resultados/final_2175`, 19 de diciembre de 2026):
+  139 rutas, 8,773.8 km, 42,979 USD (30.01 USD/t); camiones por día 16, 16, 12, 16,
+  12, 16. Reemplazan a `resultados/zona_cw` como resultados finales del proyecto.
