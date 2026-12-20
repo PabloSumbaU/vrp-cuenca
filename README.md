@@ -94,7 +94,7 @@ python -X utf8 semana.py --solo-resumen --reportes --semillas 1 2 3 --carpeta re
 python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/final --servir     # abrir con fondo de OpenStreetMap y la pestaña Escenario
 python -X utf8 semana.py --parametros escenario.json --carpeta resultados/escenario ...           # la semana con otros parámetros (docs/09_escenarios.md)
 python -X utf8 convergencia.py --zonas 1 3 --poblaciones 20 60 --generaciones 1000 --semillas 1 2 3
-python -X utf8 verificar_operacion.py --carpeta resultados/zona_cw --semillas 1 2 3   # viajes por ruta, camiones con las horas, mantenimiento
+python -X utf8 verificar_operacion.py --carpeta resultados/final_2175 --semillas 1 2 3   # viajes por ruta, camiones con las horas, mantenimiento
 
 python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json --servir
 ```
