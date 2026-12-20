@@ -10,10 +10,10 @@ corridas (Hito 10; src/verificacion.py):
   4. costo de la semana con otros costos de mantenimiento (docs/propuesta_mantenimiento.md).
 
 Necesita los .rutas.json de las páginas de rutas. Si no están:
-    python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/final_2175 --reportes
+    python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/cw_grupo --reportes
 
 Uso:
-    python -X utf8 verificar_operacion.py --carpeta resultados/final_2175 --semillas 1 2 3
+    python -X utf8 verificar_operacion.py --carpeta resultados/cw_grupo --semillas 1 2 3
 
 Escribe <carpeta>/verificacion.md y lo muestra en la consola.
 """
@@ -37,7 +37,7 @@ MANTENIMIENTO = [0.454 / 1.609344,  # valor anterior (0.282 USD/km)
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--carpeta", default="resultados/final_2175")
+    ap.add_argument("--carpeta", default="resultados/cw_grupo")
     ap.add_argument("--semillas", type=int, nargs="+", default=[1, 2, 3])
     ap.add_argument("--holguras", type=float, nargs="+", default=[0, 30],
                     help="Minutos entre regresar al garaje y volver a salir")

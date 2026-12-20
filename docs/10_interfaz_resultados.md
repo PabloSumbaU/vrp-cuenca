@@ -86,12 +86,13 @@ nuestro arranque en caliente (la mejor solución del primer día).
 Su script, con los parámetros comunes, sobre el mismo grafo (10,652 nodos y 23,048
 aristas):
 
-| | Su C&W base | Su C&W + mejora entre rutas | Nuestro genético (`resultados/final_2175`) |
-|---|---|---|---|
-| Rutas por semana | 175 | 149 | 139 |
-| km por semana | — | 8,670.7 | 8,773.8 |
-| Costo de la semana | 51,366.77 USD | 44,475.93 USD | 42,978.85 USD |
-| Camiones por día (L a S) | — | 20, 19, 17, 17, 17, 17 | 16, 16, 12, 16, 12, 16 |
+| | Su C&W base | Su C&W + mejora entre rutas | Nuestro genético solo (`resultados/final_2175`) | **Nuestro genético desde su C&W (`resultados/cw_grupo`)** |
+|---|---|---|---|---|
+| Rutas por semana | 175 | 149 | 139 | **137** |
+| km por semana | — | 8,670.7 | 8,773.8 | **8,214.4** |
+| Costo de la semana | 51,366.77 USD | 44,475.93 USD | 42,978.85 USD | **41,418.60 USD** |
+| Costo por tonelada | 35.87 USD/t | 31.05 USD/t | 30.01 USD/t | **28.92 USD/t** |
+| Camiones por día (L a S) | — | 20, 19, 17, 17, 17, 17 | 16, 16, 12, 16, 12, 16 | **16, 16, 11, 14, 11, 14** |
 
 - Sus 16 corridas son factibles (carga, 4 h de recolección y 6.8 h de turno).
 - Usan más paradas que nosotros (5,696 frente a 4,255): su compactación fusiona menos
@@ -103,7 +104,26 @@ aristas):
   rutas) baja su costo un 13 %. Es la búsqueda local que a nuestro genético le falta
   ([08_pendientes.md](08_pendientes.md)).
 
-## 5. Pruebas
+## 5. Resultado: su C&W como punto de partida de nuestro genético
+
+Semana corrida con `--inicial-de` (19 de diciembre de 2026; población 20, hasta 5000
+generaciones, parar tras 1000 sin mejora, semillas 1 a 3), comparada con
+`importar_resultados.py --comparar` (`resultados/cw_grupo/comparacion_cw.md`):
+
+- Su plan evaluado en nuestro modelo cuesta 43,558.27 USD por semana: más que nuestro
+  resultado sin sus planes (42,978.85 USD).
+- Arrancando desde él, nuestro genético llega a **41,418.60 USD (−3.6 %)**, con 137
+  rutas, 8,214.4 km (−6.4 %) y menos camiones el miércoles, el viernes, el jueves y el
+  sábado. Mejora en 14 de las 16 zonas y días; solo la zona 5 queda entre 2 y 26 USD
+  peor. La zona 3 da dos tercios de la mejora (−1,031 USD por semana; el día `otro`
+  pasa de 7 a 6 rutas).
+- **Por qué:** su plan tiene otra estructura que la de nuestro C&W, y nuestro genético
+  mejora poco su punto de partida, así que el punto de partida pesa mucho. Confirma la
+  debilidad de [08_pendientes.md](08_pendientes.md): falta búsqueda local entre rutas.
+- **Decisión:** `resultados/cw_grupo` pasa a ser el resultado final del proyecto.
+  Tomar la mejor de las dos corridas en cada zona y día ahorraría solo 29 USD más.
+
+## 6. Pruebas
 
 `tests/test_intercambio.py` (17 verificaciones):
 - escribir y leer el formato común, las corridas de `main.py` y las secuencias de C&W;
