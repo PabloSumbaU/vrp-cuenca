@@ -76,10 +76,11 @@ def parse_args():
     parser.add_argument("--sin-mejora", type=int, default=0,
                          help="Parar si pasan tantas generaciones sin mejorar la mejor solución "
                               "(0 = correr todas las generaciones)")
-    parser.add_argument("--inicial", default=None,
-                         help="JSON de una corrida anterior de la misma zona (por ejemplo, su "
-                              "primer día): su recorrido entra como un individuo de la población "
-                              "inicial (arranque en caliente; docs/04_algoritmo.md)")
+    parser.add_argument("--inicial", nargs="+", default=None,
+                         help="Uno o más planes de rutas de la misma zona: una corrida anterior "
+                              "(por ejemplo, su primer día) o las rutas de otro algoritmo en el "
+                              "formato común (src/intercambio.py, docs/10_interfaz_resultados.md). "
+                              "Cada uno entra como un individuo de la población inicial")
     parser.add_argument("--carpeta", default="resultados",
                          help="Carpeta de los resultados (JSON y reporte HTML)")
     parser.add_argument("--export", action="store_true",
@@ -110,27 +111,18 @@ def completar_args(args):
         args.reparto = CONFIG['REPARTO']
 
 
-def individuo_inicial(ruta_json, clientes):
-    """Recorrido gigante con las paradas de una solución guardada, en su orden.
+def individuo_inicial(ruta_json, clientes, mapa=None):
+    """Recorrido gigante con las paradas de un plan de rutas, en su orden.
 
-    Las rutas del JSON se leen una tras otra, sin el relleno; las paradas que no son
-    clientes de esta instancia se saltan y los clientes que faltan van al final. El
-    split vuelve a cortar el recorrido en rutas con la basura de esta instancia.
-    Devuelve (individuo, en_el_plan, faltan).
+    El plan puede ser una corrida de main.py, un archivo del formato común o las
+    secuencias del script de C&W (src/intercambio.leer). Las rutas se leen una tras
+    otra; cada nodo que no es cliente se lleva a su parada con el mapa de compactación
+    (otro grupo agrupa las esquinas a su manera), y los clientes que faltan van al
+    final. El split vuelve a cortar el recorrido en rutas con la basura de esta
+    instancia. Devuelve (individuo, info) (src/intercambio.traducir).
     """
-    import json
-    with open(ruta_json, encoding="utf-8") as f:
-        plan = json.load(f)
-    por_str = {str(n): n for n in clientes}
-    tour, vistos = [], set()
-    for r in plan['rutas']:
-        for x in r:
-            n = por_str.get(x)
-            if n is not None and n not in vistos:
-                tour.append(n)
-                vistos.add(n)
-    faltan = [n for n in clientes if n not in vistos]
-    return tour + faltan, len(tour), len(faltan)
+    from src.intercambio import leer, traducir
+    return traducir(leer(ruta_json)['rutas'], clientes, mapa)
 
 
 def nombre_corrida(args):
@@ -205,8 +197,10 @@ def guardar_checkpoint(ruta, gen, fitness, rutas, args, desglose_costo=None, his
                    'max_viajes_por_ruta': CONFIG['MAX_VIAJES_POR_RUTA'],
                    # Parámetros que difieren de src/config.py (escenario; {} = por defecto).
                    'parametros': cambios(CONFIG),
-                   'inicial': (os.path.basename(args.inicial)
+                   'inicial': (", ".join(os.path.basename(x) for x in args.inicial)
                                if getattr(args, 'inicial', None) else None),
+                   # Cada plan inicial evaluado en la generación 0 (Hito 12).
+                   'iniciales': getattr(args, 'iniciales_evaluados', None),
                    'minutos': minutos, 'historial': historial or [],
                    'rutas': [[str(n) for n in r] for r in rutas]},
                   f, ensure_ascii=False)
@@ -304,12 +298,18 @@ def main():
         pop.append(create_nearest_neighbor_individual(vrp, randomness=CONFIG['NN_RANDOMNESS']))
     for _ in range(random_count):
         pop.append(create_individual(vrp.customers))
+    iniciales = []      # (archivo, posición en la población, info de la traducción)
     if getattr(args, 'inicial', None):
-        # Arranque en caliente: reemplaza al último individuo (aleatorio si los hay).
-        ind, n_plan, n_faltan = individuo_inicial(args.inicial, vrp.customers)
-        pop[-1] = ind
-        print(f"  -> Arranque en caliente desde {args.inicial}: {n_plan:,} paradas en su orden"
-              + (f", {n_faltan:,} al final (no estaban en el plan)" if n_faltan else ""))
+        # Arranque en caliente y planes de otros algoritmos: cada uno reemplaza a un
+        # individuo del final de la población (aleatorios, si los hay).
+        from src.intercambio import texto_info
+        if len(args.inicial) > len(pop) - 1:
+            raise SystemExit(f"--inicial: {len(args.inicial)} planes no caben en una población de {len(pop)}.")
+        for k, archivo in enumerate(args.inicial, start=1):
+            ind, info = individuo_inicial(archivo, vrp.customers, mapa_compactacion)
+            pop[-k] = ind
+            iniciales.append((archivo, len(pop) - k, info))
+            print(f"  -> Plan inicial {os.path.basename(archivo)}: {texto_info(info, vrp.customers)}")
 
     marcar("población inicial")
     best_fitness = float('inf')
@@ -335,6 +335,13 @@ def main():
     # (src/evaluador.py). Mismas soluciones que repair_chromosome + evaluate_chromosome.
     ev = Evaluador(vrp, reparar=CONFIG['REPARAR'])
     pop = [ev.a_posiciones(ind) for ind in pop]
+    args.iniciales_evaluados = []
+    for archivo, pos, info in iniciales:
+        # Costo de cada plan inicial en este modelo: su orden, reparado y cortado por el split.
+        r = ev.evaluar(pop[pos])
+        args.iniciales_evaluados.append({'archivo': os.path.basename(archivo), 'aptitud': round(r[0], 2),
+                                         'camiones': r[3], 'km': round(r[2], 2), **info})
+        print(f"  -> {os.path.basename(archivo)} en este modelo: {r[3]} rutas, {r[2]:,.1f} km, {r[0]:,.2f} USD")
     for gen in range(args.generations):
         ev.nueva_generacion()
         scored = []

@@ -53,6 +53,9 @@ semana.py             las 16 corridas (8 zonas × 2 tipos de día) y el resumen 
        |              (--servir: la portada con la pestaña Escenario, que corre la semana
        |               con otros parámetros; src/escenario.py, src/servidor.py)
 verificar_operacion.py revisa una semana ya corrida contra las reglas del modelo (Hito 10)
+importar_resultados.py convierte las rutas de otro algoritmo (Clarke & Wright del otro
+                      grupo) al formato común; semana.py --inicial-de las usa como
+                      punto de partida del genético (Hito 12)
 ```
 
 ## Instalación
@@ -95,6 +98,8 @@ python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/fi
 python -X utf8 semana.py --parametros escenario.json --carpeta resultados/escenario ...           # la semana con otros parámetros (docs/09_escenarios.md)
 python -X utf8 convergencia.py --zonas 1 3 --poblaciones 20 60 --generaciones 1000 --semillas 1 2 3
 python -X utf8 verificar_operacion.py --carpeta resultados/final_2175 --semillas 1 2 3   # viajes por ruta, camiones con las horas, mantenimiento
+python -X utf8 importar_resultados.py "RUTA/Resultados_<fecha>" --salida resultados/cw_grupo/entrada   # rutas del C&W del otro grupo al formato común
+python -X utf8 semana.py --inicial-de resultados/cw_grupo/entrada --carpeta resultados/cw_grupo ...      # la semana arrancando desde esas rutas (docs/10_interfaz_resultados.md)
 
 python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json --servir
 ```
@@ -108,7 +113,7 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 | `--fusion-m` | 80 | Distancia máxima (m) para unir dos esquinas de la misma calle en una parada. Con 0, cada esquina es un cliente |
 | `--zona` | ninguna | Zona de la EMAC (1 a 8). Solo entran las esquinas de esa zona; el camión puede usar todas las calles. Sin `--zona`, la ciudad entera |
 | `--dia` | `primero` | Con `--zona`: `primero` de la semana (lunes o martes, 3 días acumulados) u `otro` (2 días) |
-| `--inicial` | ninguno | JSON de una corrida anterior de la misma zona: su recorrido entra en la población inicial (arranque en caliente; `semana.py` lo usa en el día `otro`) |
+| `--inicial` | ninguno | Uno o más planes de rutas de la misma zona: una corrida anterior (arranque en caliente; `semana.py` lo usa en el día `otro`) o las rutas de otro algoritmo en el formato común ([docs/10_interfaz_resultados.md](docs/10_interfaz_resultados.md)). Cada uno entra en la población inicial; sus nodos se traducen a nuestras paradas |
 | `--reparto` | `zona` | Reparto de la basura: `zona` (habitantes de la zona por área, decisión D11) o `parroquia` (el anterior) ([docs/02_demanda.md](docs/02_demanda.md)) |
 | `--dias-acumulados` | 3 o 2 con `--zona`; 1 sin ella | Días de basura que recoge cada visita ([docs/02_demanda.md](docs/02_demanda.md), sección 4) |
 | `--reparar` | `si` | `no` apaga la reparación ("recoger al pasar"). Úsalo solo para experimentos |
@@ -141,8 +146,8 @@ python -X utf8 tests/test_demanda.py           # y el resto de la tabla de docs/
 python -X utf8 tests/humo_main_sintetico.py    # main.py completo sobre un grafo sintético
 ```
 
-Hay 14 scripts de prueba que corren sin conexión y sin el grafo común, con
-281 verificaciones en total. Cada script se ejecuta por separado y termina con
+Hay 15 scripts de prueba que corren sin conexión y sin el grafo común, con
+298 verificaciones en total. Cada script se ejecuta por separado y termina con
 `TODO OK: n/n pruebas`. El detalle está en [docs/07_pruebas.md](docs/07_pruebas.md).
 
 ## Documentación
@@ -162,6 +167,7 @@ Hay 14 scripts de prueba que corren sin conexión y sin el grafo común, con
 | [docs/propuesta_zonas.md](docs/propuesta_zonas.md) | Zonas oficiales de la EMAC: dónde están, cómo usarlas y basura de referencia |
 | [docs/08_pendientes.md](docs/08_pendientes.md) | Pendientes verificados en el código, datos por confirmar y deuda técnica |
 | [docs/09_escenarios.md](docs/09_escenarios.md) | Escenarios: la pestaña Escenario de la portada, `--parametros`, qué se puede cambiar, cómo llega a cada proceso y la API del servidor local |
+| [docs/10_interfaz_resultados.md](docs/10_interfaz_resultados.md) | Interfaz para transferir resultados entre algoritmos: formato común de rutas, traducción a nuestras paradas, uso con el C&W del otro grupo y comparación |
 
 ## Estructura
 
@@ -169,6 +175,7 @@ Hay 14 scripts de prueba que corren sin conexión y sin el grafo común, con
 vrp-cuenca/
 ├── main.py                    programa principal (una corrida)
 ├── semana.py                  las 16 corridas de la semana y su resumen
+├── importar_resultados.py     rutas de otro algoritmo al formato común, y comparación
 ├── convergencia.py            experimento de convergencia del algoritmo genético
 ├── diagnostico_poblacion.py   habitantes por zona de cuatro maneras (con WorldPop; no cambia el modelo)
 ├── requirements.txt
@@ -176,6 +183,7 @@ vrp-cuenca/
 ├── src/
 │   ├── config.py              todos los parámetros (CONFIG): los valores por defecto
 │   ├── escenario.py           parámetros editables, sus límites y el archivo de escenario
+│   ├── intercambio.py         formato común de rutas entre algoritmos y traducción a paradas
 │   ├── recorte.py             genera el grafo de la zona urbana
 │   ├── accesibilidad.py       verificación opcional de ida y vuelta
 │   ├── parametros_demanda.py  población y GPC, con su fuente
