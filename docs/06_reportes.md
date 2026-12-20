@@ -137,6 +137,7 @@ toneladas por día. El archivo se llama `reporte_rutas_zona<Z>_<dia>_seed<N>.htm
 | Cifras | Costo de la semana (y USD/t), rutas, camiones del día de más trabajo, km y toneladas |
 | Zonas de recolección | Mapa de las 8 zonas de la EMAC recortadas al límite urbano, con garaje y relleno. Al hacer clic en una zona: días, horario, toneladas, rutas, km, costo y enlace a sus rutas |
 | Rutas del día (mapa) | Selector de día (lunes a sábado): dibuja la recolección de todas las rutas de ese día sobre la ciudad, con el color de su zona, y **reproduce el día**: todas las rutas se mueven con un reloj común, dejan su estela, y se cuentan las rutas trabajando, las que descargan en Pichacay y las toneladas recogidas. Velocidad y barra para ir a cualquier hora. Debajo del reloj, una línea de tiempo con una fila por zona (tramo claro: de la primera salida al último regreso; oscuro: el horario de recolección; cursor en la hora actual; clic para saltar) y el estado de cada zona en palabras (aún no sale, en camino, recolectando, terminó). Explica por qué el día empieza antes de las 08:00 y a distinta hora cada día: cada ruta sale con el tiempo justo para llegar a su primera parada al inicio del horario. Usa los `.rutas.json` de las páginas de rutas; sin ellos, la portada indica cómo generarlos (`--reportes`) |
+| Grafo de calles (mapa) | Cuatro casillas en el panel del mapa: **calles** (las aristas del grafo; en rojo las de un solo sentido), **nodos del grafo** (con un color por clase: esquina, fin de calle, punto intermedio, punto propio, tránsito, garaje y relleno), **paradas de recolección** (las que usa cada corrida, con su tamaño según la basura; al pasar el ratón: zona, kg por día, kg del primer día y de los otros, esquinas fusionadas y nodos atendidos) y **esquinas fusionadas** (una línea de cada esquina a su parada). Debajo, cuántos nodos, aristas y paradas hay, por zona y por clase. Los datos están en `grafo_mapa.js` (sección 4.1) |
 | Basura | Primero las zonas: habitantes de cada zona divididos por parroquia (gráfico), las fórmulas, qué es cada variable con su valor y su fuente, y la tabla por zona. Al final, desplegable, el detalle por parroquia |
 | Zonas | Estadísticas por zona en la semana: costo por tonelada dividido en tripulación, diésel y mantenimiento; km por tonelada divididos por tipo; tabla de indicadores (USD/t, km/t, t por ruta y por viaje, % recolectando, USD por habitante al mes, kg CO2/t), con sus fórmulas y variables |
 | Por día | Camiones por día frente a la flota (gráfico), tabla de rutas, camiones, km, toneladas, horas, diésel, CO2, CO y costo, el **horario de un primer día** (por zona, de la primera salida al último regreso y la ventana de recolección) y las **llegadas al relleno por hora** de cada tipo de día |
@@ -172,6 +173,26 @@ volver a correr el algoritmo:
 ```
 python -X utf8 semana.py --solo-resumen --reportes --semillas 1 2 3 --carpeta resultados/final
 ```
+
+### 4.1 Capas del grafo en el mapa (`src/mapa_grafo.py`, Hito 14)
+
+Si existe el grafo (`data/grafo_urbano_cuenca.graphml`), `semana.py` escribe
+`grafo_mapa.js` junto a la portada, con las calles, los nodos y las paradas. La
+portada lo carga solo al encender una capa, así que no se vuelve más pesada (el
+archivo pesa unos 0.8 MB). Es un `.js` y no un `.json` para que funcione también al
+abrir la portada sin `--servir`.
+
+- **Calles:** cada tramo una vez, sin repetir el sentido contrario. En el grafo común
+  son 23,048 aristas dirigidas y unos 14,300 tramos.
+- **Nodos:** los 10,652 nodos, en la clase que les da `src/esquinas.construir_red`.
+- **Paradas:** se arman como en `main.py` (`preparar_instancia`): basura de un día por
+  esquina, filtro por zona y fusión de esquinas a ≤ 80 m de la misma calle. Como la
+  fusión se hace dentro de cada zona, no une esquinas de zonas distintas. Por eso hay
+  algunas paradas más que al compactar toda la ciudad junta: unas 4,320 frente a
+  4,255 ([03_compactacion.md](03_compactacion.md)).
+- El archivo guarda con qué grafo (tamaño y fecha), reparto y umbral de fusión se
+  hizo. Si alguno cambia, `semana.py` lo vuelve a escribir; si no, lo reutiliza.
+  Sin el grafo, la portada sale igual y el panel indica que faltan esas capas.
 
 **Cifras nuevas (Hito 6).** El resumen (`.md` y `.json`) y la portada traen, por zona
 y tipo de día, por día y por semana: habitantes de la zona (toneladas ÷ (GPC ×

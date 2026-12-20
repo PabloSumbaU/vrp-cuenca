@@ -134,6 +134,7 @@ python -X utf8 src/reporte_rutas.py --plan resultados/mejor_solucion_seed42.json
 | `resultados/semana_seed<N>.html` | Con `semana.py`: portada para presentar la semana (mapa de las 8 zonas, cifras por día y por zona, contraste con datos de la EMAC, el modelo en breve y enlaces a la página de rutas de cada zona y día). Con `--reportes` se regeneran esas páginas |
 | `resultados/semana_seed<N>.md` y `.json` (o `semana_seeds1-2-3` con `--semillas`) | Con `semana.py`: rutas (y mínimo por capacidad), km, toneladas y costo por zona y por día, camiones por día y costo de la semana. Con varias semillas, la de menor costo de cada zona y día |
 | `rutas_optimizadas.html`, `rutas_optimizadas.json`, `solucion_gis.gpkg` | Con `--export`, en el directorio de trabajo |
+| `<carpeta>/grafo_mapa.js` | Con `semana.py`, si existe el grafo: calles, nodos y paradas para las capas del mapa de la portada ([docs/06_reportes.md](docs/06_reportes.md), sección 4.1) |
 | `<carpeta>/escenarios/<nombre>/` | Con la pestaña Escenario (`semana.py --servir`): el `parametros.json` del escenario, el registro `escenario.log`, sus corridas, su resumen y su portada |
 
 La carpeta `resultados/` no se versiona. Detalle en
@@ -147,7 +148,7 @@ python -X utf8 tests/humo_main_sintetico.py    # main.py completo sobre un grafo
 ```
 
 Hay 15 scripts de prueba que corren sin conexión y sin el grafo común, con
-298 verificaciones en total. Cada script se ejecuta por separado y termina con
+317 verificaciones en total. Cada script se ejecuta por separado y termina con
 `TODO OK: n/n pruebas`. El detalle está en [docs/07_pruebas.md](docs/07_pruebas.md).
 
 ## Documentación
@@ -205,6 +206,8 @@ vrp-cuenca/
 │   ├── metrics.py             reportes en consola
 │   ├── exporters.py           mapas Folium, GeoPackage y JSON (--export)
 │   ├── reporte_rutas.py       reporte HTML de una corrida
+│   ├── pagina_semana.py       portada de la semana (mapa, pestañas y cifras)
+│   ├── mapa_grafo.py          capas del grafo para el mapa de la portada (calles, nodos, paradas)
 │   └── servidor.py            servidor local para abrir las páginas; clave de CARTO; corridas de la pestaña Escenario
 ├── tests/                     pruebas (scripts independientes)
 ├── docs/                      documentación técnica

@@ -72,6 +72,7 @@ alternativas.
 | 11 | Revisión del 21 de diciembre: interfaz de parámetros (punto 2) y mantenimiento (punto 1) | Hecho (19 de diciembre de 2026); resultados finales en `resultados/final_2175` |
 | 12 | Revisión del 21 de diciembre, punto 3: transferir resultados de Clarke & Wright a los otros algoritmos | Hecho (19 de diciembre de 2026); resultados finales en `resultados/cw_grupo` (41,419 USD por semana) |
 | 13 | Siguiente iteración: búsqueda local entre rutas (la mejora del otro grupo) | Pendiente |
+| 14 | Grafo y paradas en el mapa de la portada | Hecho (20 de diciembre de 2026) |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -603,6 +604,23 @@ genético, sobre las rutas que da el split.
 También queda para después el mantenimiento por hora (ralentí y compactador): cambia
 la función de costo de todos los grupos y requiere acordarlo con ellos.
 
+### Hito 14. Grafo y paradas en el mapa — hecho
+
+Pedido en una reunión anterior: ver en el mapa los nodos o puntos de recolección y
+las aristas (calles) del grafo. Se agrega a la portada que ya existe, en el mapa de
+la pestaña Mapa, como capas que se encienden. Así se ven junto a las zonas y a las
+rutas del día. Detalle en [06_reportes.md](06_reportes.md), sección 4.1.
+
+- [x] `src/mapa_grafo.py`: calles (doble sentido y un sentido), nodos por clase y
+  paradas por zona como las arma `main.py`, con las esquinas fusionadas en cada una.
+- [x] `grafo_mapa.js` junto a la portada; se carga al encender una capa y se rehace si
+  cambia el grafo, el reparto o la fusión.
+- [x] Portada: casillas Calles, Nodos, Paradas y Esquinas fusionadas, con conteos y
+  leyenda. Cada parada muestra su zona, su basura y lo que fusiona.
+- [x] Probado en el grafo común (convertido a coordenadas geográficas): 14,302
+  tramos de calle, 10,652 nodos y 4,317 paradas.
+- [x] Pruebas: `tests/test_mapa_grafo.py` (19); 317 verificaciones en total.
+
 ### Después de esta etapa
 
 Mejoras de calidad del algoritmo que no cambian el modelo: operadores, búsqueda
@@ -813,3 +831,5 @@ Estudios de velocidad que hay que revisar en el Hito 3:
   2026): formato común de rutas; el C&W del otro grupo entra como individuo inicial.
   Arrancando desde sus rutas: 137 rutas, 8,214.4 km, 41,418.60 USD (−3.6 %).
   `resultados/cw_grupo` pasa a ser el resultado final del proyecto.
+- **Hito 14, grafo en el mapa** (PR `hito-14-mapa-grafo`, 20 de diciembre de 2026):
+  capas de calles, nodos y paradas en el mapa de la portada (`src/mapa_grafo.py`).
