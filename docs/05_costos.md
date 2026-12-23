@@ -30,7 +30,7 @@ costo (USD) = (combustible + mantenimiento + carbono) por km × km
 | `KM_PER_GALLON` | 2.5 km/gal | Chofer de la EMAC: 35–60 gal/día para 95–120 km/día ([parametros.md](parametros.md)) | Media: recolectores medidos en EE. UU. rinden 3.1–3.9 km/gal [2] |
 | `MAINTENANCE_USD_PER_KM` | 0.967 USD/km | EMAC 2024: mantenimiento y reparación de vehículos + repuestos (1,320,414.19 USD/año) ÷ km de recolección (4,377 km/día × 312 días) [3] ([propuesta_mantenimiento.md](propuesta_mantenimiento.md)) | Media: presupuesto de toda la flota, no solo de los recolectores |
 | `CO2_KG_PER_GALLON` | 10.21 kg CO2/gal | EPA, *Emission Factors for Greenhouse Gas Inventories*, diésel [4] | Alta |
-| `CO_KG_PER_GALLON` | 0.0196 kg CO/gal | EMEP/EEA 2023, 1.A.3.b, Tier 1, tabla 3-5: camiones pesados diésel, 6.10 g/kg de diésel (rango 2.79–13.80) [7]. kg de diésel por galón = 10.21 ÷ 3.180 kg CO2/kg (tabla 3-12) = 3.21. Solo se reporta | Baja: depende del motor y de su mantenimiento |
+| `CO_KG_PER_GALLON` | 0.0196 kg CO/gal | EMEP/EEA 2023, 1.A.3.b, Tier 1, tabla 3-5: camiones pesados diésel, 6.10 g/kg de diésel (rango 2.79–13.80) [8]. kg de diésel por galón = 10.21 ÷ 3.180 kg CO2/kg (tabla 3-12) = 3.21. Solo se reporta | Baja: depende del motor y de su mantenimiento |
 | `SALARY_COLLECTOR`, `SALARY_DRIVER` | 482 y 722.44 USD/mes | Salario básico unificado 2026; mínimo sectorial de chofer de camión pesado C1 ([parametros.md](parametros.md)) | Media: son pisos legales |
 | `NUM_COLLECTORS_PER_TRUCK`, `NUM_DRIVERS_PER_TRUCK` | 4 + 1 | Chofer de la EMAC ([parametros.md](parametros.md)) | Media |
 | `EMPLOYER_CHARGES_FRACTION` | 32.98 % | Aporte patronal 12.15 % (IESS 11.15 + IECE 0.5 + SECAP 0.5) + fondos de reserva 1/12 + décimo tercero 1/12 + vacaciones 1/24 [5] | Alta para el esquema |
@@ -110,6 +110,6 @@ del 12 de octubre al 11 de noviembre de 2026 [7]) daba 0.974 USD/km; las cifras 
 6. El Universo, "Salario básico unificado 2026": 482 USD.
 7. El Comercio, "Precio de los combustibles baja en Ecuador desde el 12 de octubre
    de 2026" (precios de la ARCH).
-7. EEA (2024). *EMEP/EEA air pollutant emission inventory guidebook 2023*, cap.
+8. EEA (2024). *EMEP/EEA air pollutant emission inventory guidebook 2023*, cap.
    1.A.3.b.i–iv (transporte por carretera), tablas 3-5 y 3-12.
    <https://www.eea.europa.eu/publications/emep-eea-guidebook-2023/part-b-sectoral-guidance-chapters/1-energy/1-a-combustion/1-a-3-b-i>

@@ -4,6 +4,10 @@ Lista revisada contra el código actual. Los pendientes del modelo de la operaci
 real (zonas, días, turnos, parámetros con fuentes) están organizados por hitos en
 [PLAN.md](PLAN.md). Aquí queda lo demás.
 
+> **Para quien continúe.** La mejora con más efecto esperado es la búsqueda local entre
+> rutas (sección 2; Hito 13 de [PLAN.md](PLAN.md)). El dato que más conviene medir es la
+> permanencia en el relleno de Pichacay: hoy son 20 min tomados de rellenos de EE. UU.
+
 ## 1. Datos por confirmar
 
 Están en [parametros.md](parametros.md), con la fuente, la confianza y la propuesta
@@ -82,8 +86,7 @@ Hito 5 de [PLAN.md](PLAN.md), si las corridas por zona y día resultan lentas.
 
 [09_escenarios.md](09_escenarios.md), sección 6.
 
-- [ ] **Progreso de la corrida:** hoy la pestaña muestra el final del registro.
-  Podría contar las corridas terminadas de las 16 por semilla.
+- [x] **Progreso de la corrida:** cuenta las corridas terminadas (Hito 15).
 - [ ] **Validación entre parámetros:** hoy solo hay límites por parámetro (por
   ejemplo, no avisa si la recolección máxima supera la jornada efectiva).
 - [ ] **Comparar escenarios:** una tabla con el costo, las rutas y los camiones de

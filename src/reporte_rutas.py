@@ -26,6 +26,7 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from src import vista
 from src.config import CONFIG
 from src import costos
 from src.parametros_demanda import GPC_URBANA_KG
@@ -634,7 +635,7 @@ def panel_resumen(D):
     tabla_params = "".join(f'<tr><td>{_e(a)}</td><td>{_e(b)}</td></tr>' for a, b in params)
 
     return f'''
-<h2>Resumen de la solución</h2>
+<h2>Resumen de las rutas</h2>
 {aviso}
 <div class="ficha"><div class="valores">
 {_cifra(_n(des['costo_usd'], 2), 'USD', 'costo del día en esta zona' if D.get('zona_info') else 'costo de la jornada')}
@@ -643,18 +644,18 @@ def panel_resumen(D):
 {_cifra(_n(D['kg_total'] / 1000, 2), 't', 'de basura recolectada')}
 </div></div>
 <dl class="embudo">
-<div><dt>Paradas (clientes)</dt><dd>{D['clientes']:,}</dd></div>
+<div><dt>Paradas</dt><dd>{D['clientes']:,}</dd></div>
 <div><dt>Viajes al relleno</dt><dd>{viajes}</dd></div>
-<div><dt>Jornada más larga</dt><dd>{_h(max(horas) if horas else 0)} <small>de {jornada:.1f} h</small></dd></div>
+<div><dt>Ruta más larga</dt><dd>{_h(max(horas) if horas else 0)} <small>de {jornada:.1f} h</small></dd></div>
 <div><dt>Recolección más larga</dt><dd>{_h(rec_max)} <small>de {CONFIG['MAX_COLLECTION_TIME']:g} h</small></dd></div>
 <div><dt>Diésel</dt><dd>{_n(des['galones'], 1)} gal</dd></div>
 <div><dt>Emisiones</dt><dd>{des['co2_kg'] / 1000:.2f} t CO<sub>2</sub> · {_n(des.get('co_kg') or 0, 2)} kg CO</dd></div>
-<div><dt>km improductivos</dt><dd>{improd:.1f} %</dd></div>
+<div><dt>km de traslado</dt><dd>{improd:.1f} %</dd></div>
 <div><dt>Cobertura</dt><dd>{texto_cob}</dd></div>
 </dl>
 
 <h3>Costo de la operación</h3>
-<div class="ficha"><div class="ecs">
+<div class="ficha solo-experto"><div class="ecs">
 {_ec('Costo', '<i>c</i><sub>km</sub> × <i>D</i> + <i>c</i><sub>cam</sub> × <i>C</i>',
      f"{D['c_km']:.4f} × {_n(km_tot, 2)} + {_n(D['c_cam'], 2)} × {n} = <b>{_n(des['costo_usd'], 2)} USD</b>",
      'D: km de la flota; C: rutas (una tripulación en un turno). Detalle en la pestaña Modelo.')}
@@ -662,12 +663,12 @@ def panel_resumen(D):
 <table class="compacta texto2">
 <tr><th>Componente</th><th>Cálculo</th><th>USD</th><th>%</th></tr>
 <tr><td>Diésel</td><td>{_n(des['galones'], 1)} gal × {CONFIG['FUEL_PRICE_PER_GALLON']:.3f} USD/gal</td><td>{_n(des['combustible_usd'], 2)}</td><td>{des['combustible_usd'] / des['costo_usd'] * 100:.1f}</td></tr>
-<tr><td>Mantenimiento y llantas</td><td>{_n(km_tot, 1)} km × {CONFIG['MAINTENANCE_USD_PER_KM']:.3f} USD/km</td><td>{_n(des['mantenimiento_usd'], 2)}</td><td>{des['mantenimiento_usd'] / des['costo_usd'] * 100:.1f}</td></tr>
+<tr><td>Mantenimiento y reparación</td><td>{_n(km_tot, 1)} km × {CONFIG['MAINTENANCE_USD_PER_KM']:.3f} USD/km</td><td>{_n(des['mantenimiento_usd'], 2)}</td><td>{des['mantenimiento_usd'] / des['costo_usd'] * 100:.1f}</td></tr>
 <tr><td>Tripulación</td><td>{n} rutas × {_n(D['c_cam'], 2)} USD</td><td>{_n(des['tripulacion_usd'], 2)}</td><td>{des['tripulacion_usd'] / des['costo_usd'] * 100:.1f}</td></tr>
 {f"<tr><td>Carbono</td><td></td><td>{_n(des['carbono_usd'], 2)}</td><td></td></tr>" if des['carbono_usd'] else ''}
 <tr class="suma"><td>Total</td><td></td><td>{_n(des['costo_usd'], 2)}</td><td>100</td></tr>
 </table>
-<p class="nota">Eventos de deadheading (pasar por un cliente aún no visitado): {des['eventos_deadheading'] or 0}. No tienen costo propio: el camión recoge al pasar y el recorrido extra ya está en los km.</p>
+<p class="nota solo-experto">Eventos de deadheading (pasar por un cliente aún no visitado): {des['eventos_deadheading'] or 0}. No tienen costo propio: el camión recoge al pasar y el recorrido extra ya está en los km.</p>
 
 <h3>Kilómetros por sección</h3>
 <p>Solo {100 - improd:.1f} % de los km se recorren entre paradas. El resto son traslados: del garaje a la zona, a Pichacay ({_n(D['km_garaje_relleno'], 2)} km del garaje) y de vuelta.</p>
@@ -682,15 +683,17 @@ def panel_resumen(D):
 
 <h3>Detalle por ruta</h3>
 <div class="tabla-ancha"><table class="compacta">
-<tr><th>Ruta</th><th>Paradas</th><th>Viajes</th><th>Carga (t)</th><th>km recolección</th><th>km traslados</th><th>km total</th><th>Jornada</th><th>Diésel (gal)</th><th>Costo (USD)</th></tr>
+<tr><th>Ruta</th><th>Paradas</th><th>Viajes</th><th>Carga (t)</th><th>km recolección</th><th>km traslados</th><th>km total</th><th>Duración</th><th>Diésel (gal)</th><th>Costo (USD)</th></tr>
 {filas_cam}{fila_tot}
 </table></div>
 <p class="nota">Costo por ruta: sus km × {D['c_km']:.3f} USD/km + {_n(D['c_cam'], 2)} USD de tripulación.</p>
 
+<div class="solo-experto">
 {bloque_conv}
 
 <h3>Parámetros de la corrida</h3>
 <table class="compacta param"><tbody>{tabla_params}</tbody></table>
+</div>
 '''
 
 
@@ -820,7 +823,7 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 {_tabla_vars([
     ('<i>p</i>', 'Precio del diésel Premium automotor', f"{C['FUEL_PRICE_PER_GALLON']:.3f} USD/gal", _ref('diesel') + ' <span class="conf alta">Alta; cambia cada mes</span>'),
     ('<i>r</i>', 'Rendimiento del camión', f"{C['KM_PER_GALLON']:g} km/gal", _ref('chofer', 'pliego') + ' <span class="conf media">Media: en EE. UU. se midió 3.1 a 3.9 km/gal</span> ' + _ref('simpson')),
-    ('<i>m</i>', 'Mantenimiento y llantas: presupuesto de mantenimiento ÷ km de recolección al año', f"{C['MAINTENANCE_USD_PER_KM']:.4f} USD/km", _ref('emac2024', 'rdc2024') + ' <span class="conf media">Media: presupuesto de toda la flota</span>'),
+    ('<i>m</i>', 'Mantenimiento y reparación: presupuesto de mantenimiento ÷ km de recolección al año', f"{C['MAINTENANCE_USD_PER_KM']:.4f} USD/km", _ref('emac2024', 'rdc2024') + ' <span class="conf media">Media: presupuesto de toda la flota</span>'),
     ('<i>p</i> / <i>r</i>', 'Diésel por km', f"{c_comb:.4f} USD/km", ''),
 ])}
 <p class="nota">El precio del diésel cambia cada mes: <code>FUEL_PRICE_PER_GALLON</code> se revisa antes de cada corrida que se vaya a presentar.</p>
@@ -981,13 +984,17 @@ PESTANAS = [('mapa', 'Mapa de rutas'), ('resumen', 'Resumen'), ('viajes', 'Viaje
             ('modelo', 'Modelo y algoritmo'), ('fuentes', 'Fuentes')]
 
 
+SOLO_EXPERTO = ' class="solo-experto"'
+
+
 def pagina(D):
     cor = D['corrida']
     des = D['desglose']
     n = len(D['camiones'])
-    titulo = (f"{texto_zona(D.get('zona_info'), cor)} · semilla {cor.get('semilla')}: "
+    titulo = (f"{texto_zona(D.get('zona_info'), cor)}: "
               f"{n} rutas, {_n(des['km'], 1)} km, {_n(des['costo_usd'], 2)} USD")
-    tabs = "".join(f'<button role="tab" id="t-{k}" aria-controls="p-{k}" aria-selected="false" tabindex="-1">{t}</button>'
+    tabs = "".join(f'<button role="tab" id="t-{k}" aria-controls="p-{k}" aria-selected="false" tabindex="-1"'
+                   f'{SOLO_EXPERTO if k in ("modelo", "fuentes") else ""}>{t}</button>'
                    for k, t in PESTANAS)
     datos_js = dict(
         camiones=[dict(id=c['id'], color=color_camion(c['id']), trazo=trazo_camion(c['id']),
@@ -1000,7 +1007,7 @@ def pagina(D):
         c_km=D['c_km'], c_cam=D['c_cam'], km_gal=CONFIG['KM_PER_GALLON'], limite=D.get('limite'))
     cuerpo = f'''
 <header class="barra">
-<div class="titulo"><h1>Rutas de recolección</h1><p>{_e(titulo)}</p></div>
+<div class="titulo"><h1>Rutas de recolección</h1><p>{_e(titulo)}<span class="solo-experto"> · semilla {_e(cor.get('semilla'))}</span></p>{vista.BOTONES}</div>
 <nav class="pestanas" role="tablist" aria-label="Secciones">{tabs}</nav>
 </header>
 <main>
@@ -1039,7 +1046,7 @@ def pagina(D):
 <section class="panel" id="p-fuentes" role="tabpanel" aria-labelledby="t-fuentes" hidden>
 <h2>Fuentes</h2>{_lista_fuentes()}</section>
 </main>'''
-    return (PLANTILLA.replace('__CUERPO__', cuerpo)
+    return (PLANTILLA.replace('__CUERPO__', cuerpo + vista.GUION).replace('/*VISTA*/', vista.CSS + '.titulo .vista { margin-left:auto; }')
             .replace('__DATOS__', json.dumps(datos_js, ensure_ascii=False, separators=(',', ':'))))
 
 
@@ -1057,6 +1064,7 @@ PLANTILLA = r"""<!doctype html>
   --papel: #F5F7F8; --blanco: #FFFFFF; --tinta: #1C2B36; --tenue: #5B6B76; --linea: #D5DDE2;
   --domo: #2F5DA8; --ocre: #C08A22; --excl: #A8455A; --fondo-mapa: #E9EEF1; --alto-barra: 104px;
 }
+/*VISTA*/
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--papel); color: var(--tinta);
   font: 400 16px/1.6 "Public Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
@@ -1236,8 +1244,11 @@ const TINTA = '#1C2B36';
 
 // ---------- Pestañas ----------
 const tabs = [...document.querySelectorAll('[role="tab"]')];
+const enVista = t => esExperto() || !t.classList.contains('solo-experto');
 let mapa = null;
 function mostrar(id, enfocar) {
+  const pedida = document.getElementById('t-' + id);
+  if (pedida && !enVista(pedida)) id = 'mapa';
   tabs.forEach(t => { const on = t.id === 't-' + id;
     t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1;
     document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
@@ -1245,12 +1256,14 @@ function mostrar(id, enfocar) {
   if (id === 'mapa') { iniciarMapa(); setTimeout(() => mapa.invalidateSize(), 0); }
   if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
 }
-tabs.forEach((t, i) => {
+document.addEventListener('vista', () => { const t = tabs.find(x => x.getAttribute('aria-selected') === 'true'); if (t) mostrar(t.id.slice(2)); });
+tabs.forEach(t => {
   t.addEventListener('click', () => { mostrar(t.id.slice(2)); window.scrollTo(0, 0); });
   t.addEventListener('keydown', e => {
+    const vis = tabs.filter(enVista), i = vis.indexOf(t);
     const j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : null;
     if (j === null) return;
-    e.preventDefault(); mostrar(tabs[(j + tabs.length) % tabs.length].id.slice(2), true);
+    e.preventDefault(); mostrar(vis[(j + vis.length) % vis.length].id.slice(2), true);
   });
 });
 document.querySelectorAll('[data-ir]').forEach(a => a.addEventListener('click', e => {

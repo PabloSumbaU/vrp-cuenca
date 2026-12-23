@@ -1,0 +1,324 @@
+"""
+src/diccionario.py
+===================
+Diccionarios del programa (Hito 15). Es la única fuente de estos textos: de aquí salen
+la ayuda de la pestaña Escenario, la pestaña Ayuda de la portada y los documentos
+
+    docs/11_diccionario_usuario.md    para el personal de la EMAC
+    docs/12_diccionario_experto.md    para quien mantiene o estudia el modelo
+
+Los nombres, unidades y límites vienen de src/escenario.py, y los valores, de
+src/config.py. Después de cambiar algo, regenerar los documentos:
+
+    python -X utf8 -m src.diccionario
+
+tests/test_diccionario.py comprueba que cada parámetro tenga su entrada y que los
+documentos estén al día.
+"""
+import html
+import os
+
+from src.escenario import BASICOS, EDITABLES, GRUPOS, OCULTOS, por_defecto
+
+# ---------------------------------------------------------------------------
+# Usuario final: {clave: (qué es, qué pasa si cambia)}
+# ---------------------------------------------------------------------------
+USUARIO = {
+    'MAX_CAPACITY': (
+        "Toneladas de basura que lleva un camión, como máximo, antes de ir al relleno.",
+        "Con más capacidad pueden bastar menos rutas. Con menos, hacen falta más."),
+    'MAX_TRUCKS': (
+        "Camiones recolectores que se pueden usar a la vez en un mismo horario.",
+        "Si es menor que las rutas que necesita una zona, la flota no alcanza para ese plan."),
+    'MAX_SHIFT_TIME': (
+        "Horas de trabajo de una tripulación en un turno, incluidos los traslados y las pausas.",
+        "Un turno más corto deja menos tiempo para recoger y puede exigir más rutas."),
+    'SPEED_COLLECTING': (
+        "Velocidad promedio del camión mientras recoge la basura. Ya incluye las paradas para cargar.",
+        "Si el camión recoge más despacio, cada ruta cubre menos calles y pueden hacer falta más rutas."),
+    'LANDFILL_TIME_H': (
+        "Minutos que pasa el camión dentro del relleno de Pichacay en cada viaje: pesaje al entrar y "
+        "al salir, espera y descarga. No incluye el viaje de ida ni el de regreso.",
+        "Si sube, cada turno dura más. Si el turno ya está lleno, pueden hacer falta más rutas."),
+    'NUM_DRIVERS_PER_TRUCK': (
+        "Choferes que van en cada camión en un turno.",
+        "Cambia el costo del personal de cada ruta."),
+    'NUM_COLLECTORS_PER_TRUCK': (
+        "Trabajadores que cargan la basura en cada camión, sin contar al chofer.",
+        "Cambia el costo del personal. El programa no cambia la velocidad de recolección por su cuenta."),
+    'SALARY_DRIVER': (
+        "Sueldo mensual de un chofer, sin los beneficios de ley. El programa los suma aparte.",
+        "Si sube, sube el costo de cada ruta."),
+    'SALARY_COLLECTOR': (
+        "Sueldo mensual de un recolector, sin los beneficios de ley. El programa los suma aparte.",
+        "Si sube, sube el costo de cada ruta."),
+    'FUEL_PRICE_PER_GALLON': (
+        "Lo que cuesta un galón de diésel. Cambia cada mes: revíselo antes de hacer un plan.",
+        "Si sube, sube el costo de cada kilómetro."),
+    'KM_PER_GALLON': (
+        "Kilómetros que recorre un camión con un galón de diésel.",
+        "Si el camión rinde más, gasta menos diésel y baja el costo."),
+    'MAINTENANCE_USD_PER_KM': (
+        "Costo promedio de mantener y reparar los camiones, repartido por cada kilómetro recorrido.",
+        "Si sube, sube el costo de cada kilómetro."),
+}
+
+# Palabras que aparecen en las pantallas: (término, explicación)
+TERMINOS_USUARIO = [
+    ("Zona", "Una de las 8 zonas de recolección de la EMAC. Cada una tiene sus días y su horario."),
+    ("Ruta", "El trabajo de un camión con su tripulación en un turno: sale del garaje, recoge la basura, "
+             "descarga en Pichacay y vuelve al garaje. Un camión puede hacer hasta dos rutas en un día."),
+    ("Parada", "Una esquina, o varias esquinas cercanas de la misma calle, donde el camión recoge la basura."),
+    ("Primer día", "El lunes o el martes. Se recoge la basura de 3 días, porque el domingo no hay recolección."),
+    ("Otro día", "Cualquier otro día de recolección. Se recoge la basura de 2 días."),
+    ("Viaje al relleno", "Cada vez que el camión va a descargar en Pichacay. En el plan, cada ruta hace uno."),
+    ("Traslado", "Kilómetros que el camión recorre sin recoger: del garaje a la zona, al relleno y de regreso."),
+    ("Costo de la semana", "Personal, diésel y mantenimiento de todas las rutas, de lunes a sábado. No incluye la "
+                           "compra de camiones, los seguros ni los gastos administrativos."),
+    ("Camiones del día", "Los camiones distintos que hacen falta ese día. No cuenta camiones de reserva."),
+    ("Escenario", "Un plan de prueba: usted cambia uno o más datos y el programa calcula las rutas de nuevo. "
+                  "El plan actual no se modifica."),
+    ("CO2 y CO", "Gases que salen del escape de los camiones: dióxido y monóxido de carbono. Se calculan con el diésel gastado."),
+]
+
+# ---------------------------------------------------------------------------
+# Mantenimiento: qué incluye (docs/propuesta_mantenimiento.md)
+# ---------------------------------------------------------------------------
+MANT_INCLUYE = [
+    ("Mantenimiento y reparación de vehículos", "802,554.54 USD al año", "partida 53/63/73.04.05"),
+    ("Repuestos y accesorios", "517,859.65 USD al año", "partida 53/63/73.08.13"),
+]
+MANT_NO_INCLUYE = [
+    ("Diésel", "se calcula aparte, con el precio del galón y el rendimiento"),
+    ("Aceites y lubricantes", "están en la partida de combustibles (73.08.03), que no los separa"),
+    ("Sueldos del taller de la EMAC", "no están en estas partidas"),
+    ("Compra o desgaste (depreciación) del camión", "no es mantenimiento"),
+]
+MANT_NO_SE_SABE = [
+    ("Llantas", "no tienen partida propia; si se compran como repuestos, ya están incluidas"),
+    ("Lavado de los camiones", "no tiene partida propia"),
+]
+MANT_CALCULO = "1,320,414.19 USD al año ÷ (4,377 km al día × 312 días) = 0.967 USD por km"
+MANT_AVISO = ("Es el presupuesto de 2024 para todos los vehículos de la EMAC, no el gasto real de los "
+              "camiones recolectores. Para afinarlo haría falta el gasto ejecutado por tipo de vehículo.")
+
+# ---------------------------------------------------------------------------
+# Experto: {clave: (definición y uso en el modelo, fuente, confianza)}
+# ---------------------------------------------------------------------------
+EXPERTO = {
+    'MAX_CAPACITY': ("Carga máxima por viaje (Q). El split cierra el viaje cuando la siguiente parada no cabe.",
+                     "Entrevista a un chofer: 12–12.5 t reales, 14 t nominales. El pliego de 2026 pide 10 t como mínimo.", "B"),
+    'MAX_SHIFT_TIME': ("Turno de una ruta. Jornada efectiva H = MAX_SHIFT_TIME × (1 − OFF_ROUTE_FRACTION) = 6.8 h; "
+                       "incluye el viaje final al relleno y el regreso.",
+                       "Gerencia de la EMAC (prensa, 2025) y entrevista.", "B"),
+    'OFF_ROUTE_FRACTION': ("Parte del turno que no se dedica a la ruta: inspección, salida, pausas y lavado.",
+                           "Factor fuera de ruta típico, Tchobanoglous et al. (1993).", "B"),
+    'MAX_COLLECTION_TIME': ("Máximo entre la llegada a la primera parada y el fin de la última. Es una restricción "
+                            "aparte de la jornada efectiva.", "Ventanas de recolección de 4 h de la EMAC.", "A"),
+    'MAX_VIAJES_POR_RUTA': ("Viajes al relleno permitidos por ruta (D12). Limita el split, la reparación y "
+                            "simulacion.factible. Con más de 1, el camión descarga y sigue recogiendo.",
+                            "Regla común de los grupos (3.6) y entrevista.", "B"),
+    'LANDFILL_TIME_H': ("Tiempo en el relleno por viaje, en horas: pesaje, espera y descarga. Se suma a la jornada en "
+                        "cada llegada. Es fijo: no se simulan colas.",
+                        "Rellenos de EE. UU., 14–22 min (Jaunich et al., 2016). No hay medición en Pichacay.", "C"),
+    'STOP_TIME_SEC': ("Tiempo fijo por parada (t0). Vale 0 porque la velocidad de recolección ya incluye las paradas "
+                      "(D6). No se muestra en pantalla; se conserva para la sensibilidad.",
+                      "Decisión D6. Valor anterior: 10 s.", "C"),
+    'SERVICE_SEC_PER_KG': ("Tiempo de servicio por kg (σ): servicio = t0 + σ × kg. Vale 0 por la misma razón que "
+                           "STOP_TIME_SEC. No se muestra en pantalla.",
+                           "Decisión D6. Valor anterior: 0.122 s/kg.", "C"),
+    'MAX_TRUCKS': ("Rutas permitidas por corrida (una zona en un horario). Cada ruta de más suma PENALTY_FLEET_EXCESS "
+                   "= 10⁷ a la aptitud.", "Recolectores de carga posterior de la EMAC.", "A"),
+    'MAX_RUTAS_POR_CAMION': ("Rutas que un camión puede hacer en un día (D5). Solo cambia el conteo de camiones "
+                             "(src/camiones.py), no las rutas.", "Entrevista: el camión pasa de un turno al siguiente.", "B"),
+    'HOLGURA_CAMION_H': ("Tiempo mínimo entre el regreso de una ruta y la salida de la siguiente con el mismo camión. "
+                         "Solo cambia el conteo de camiones.", "Supuesto propio.", "C"),
+    'SPEED_COLLECTING': ("Velocidad entre paradas a distancia ≤ COLLECTING_THRESHOLD_KM. Incluye las paradas (D6).",
+                         "Requisito del curso. Estudio de 2016 en Cuenca: 2.93–5.13 km/h, promedio 3.88.", "A"),
+    'SPEED_DEADHEAD': ("Velocidad entre paradas a distancia > COLLECTING_THRESHOLD_KM.",
+                       "Tráfico urbano: se toma la de planta → sector.", "C"),
+    'COLLECTING_THRESHOLD_KM': ("Distancia que separa recolección de traslado entre dos paradas.",
+                                "Supuesto propio.", "C"),
+    'SPEED_EMPTY_TO_ZONE': ("Velocidad del garaje, o del relleno, a la primera parada del viaje.",
+                            "GPS de la EMAC, fase planta → sector (Orellana, 2022).", "B"),
+    'SPEED_FULL_TO_LANDFILL': ("Velocidad de la última parada al relleno.",
+                               "GPS de la EMAC, fase sector → planta (Orellana, 2022).", "B"),
+    'SPEED_RETURN_EMPTY': ("Velocidad del relleno al garaje.", "Sin dato propio: mismo corredor que la ida.", "C"),
+    'FUEL_PRICE_PER_GALLON': ("Precio p del diésel. Combustible por km = p ÷ KM_PER_GALLON.",
+                              "ARCH, del 12 de diciembre de 2026 al 11 de enero de 2027.", "A"),
+    'KM_PER_GALLON': ("Rendimiento r. Galones = km ÷ r. Define también las emisiones.",
+                      "Entrevista: 35–60 gal al día para 95–120 km al día.", "B"),
+    'MAINTENANCE_USD_PER_KM': ("Mantenimiento m, lineal con los km. Costo por km = p ÷ r + m. "
+                               "Qué incluye: sección de mantenimiento.",
+                               "Presupuesto 2024 de la EMAC ÷ km de recolección (docs/propuesta_mantenimiento.md).", "B"),
+    'CO2_KG_PER_GALLON': ("Factor de emisión de CO2. Solo se reporta, salvo que CO2_PRICE_USD_PER_KG > 0.",
+                          "EPA (2022), diésel.", "A"),
+    'CO_KG_PER_GALLON': ("Factor de emisión de CO. Solo se reporta.",
+                         "EMEP/EEA 2023: 6.10 g/kg de diésel (rango 2.79–13.80).", "C"),
+    'CO2_PRICE_USD_PER_KG': ("Precio del carbono que se suma al costo por km. Con 0, las emisiones no pesan en la aptitud.",
+                             "Opción del modelo; no se usa en los resultados.", "—"),
+    'NUM_DRIVERS_PER_TRUCK': ("Choferes por ruta. Entra en el costo de tripulación.", "Entrevista.", "B"),
+    'NUM_COLLECTORS_PER_TRUCK': ("Recolectores por ruta. Entra en el costo de tripulación; no afecta la velocidad.",
+                                 "Entrevista. La cabina del pliego admite 5.", "B"),
+    'SALARY_DRIVER': ("Salario mensual del chofer. Costo mensual = salario × (1 + cargas) + SBU ÷ 12.",
+                      "Mínimo sectorial de chofer de camión pesado. Es un piso legal.", "B"),
+    'SALARY_COLLECTOR': ("Salario mensual del recolector. Misma fórmula que el del chofer.",
+                         "Salario básico unificado 2026. Es un piso legal.", "B"),
+    'EMPLOYER_CHARGES_FRACTION': ("Cargas sobre el salario: aporte patronal 12.15 %, fondos de reserva 1/12, décimo "
+                                  "tercero 1/12 y vacaciones 1/24.", "Código del Trabajo e IESS.", "A"),
+    'SBU_USD': ("Salario básico unificado, para el décimo cuarto (uno al año por trabajador).",
+                "Ministerio del Trabajo, 2026.", "A"),
+    'WORKDAYS_PER_MONTH': ("Turnos que trabaja una persona al mes. Tripulación por ruta = costo mensual ÷ este valor.",
+                           "5 × 52 ÷ 12.", "A"),
+    'MUTATION_PROBABILITY': ("Probabilidad de mutar a cada hijo. Se aplica una de dos mutaciones, al 50 %.",
+                             "Heredado; falta calibrarlo.", "—"),
+    'ELITE_FRACTION': ("Parte de la población que pasa sin cambios a la siguiente generación.", "Heredado (10 de 60).", "—"),
+    'PARENT_POOL_FRACTION': ("Parte mejor de la población de la que salen los padres.", "Heredado (30 de 60).", "—"),
+    'CW_INDIVIDUALS': ("Individuos iniciales generados con Clarke & Wright; el primero es determinista.", "Decisión propia.", "—"),
+    'CW_RANDOMNESS': ("Parte de los ahorros que se ignora al azar en los demás individuos de Clarke & Wright.",
+                      "Decisión propia.", "—"),
+    'NN_FRACTION': ("Parte de la población inicial generada con el vecino más cercano.", "Decisión propia.", "—"),
+    'NN_RANDOMNESS': ("El siguiente cliente se elige al azar entre esta parte de los no visitados más cercanos.",
+                      "Decisión propia.", "—"),
+    'CROSSOVER_K_NEIGHBORS': ("Paradas más cercanas a un centro al azar que el cruce copia del primer padre.",
+                              "Heredado.", "—"),
+}
+
+TERMINOS_EXPERTO = [
+    ("Instancia", "Un problema de rutas: una zona y un tipo de día. La semana tiene 16 (8 × 2); semana = primero + 2 × otro."),
+    ("Grafo común", "Red vial dirigida de OpenStreetMap recortada al límite urbano: 10,652 nodos y 23,048 aristas (docs/01_grafo.md)."),
+    ("Esquina y parada", "Esquina: nodo con 3 o más vecinos. Parada: esquinas de la misma calle a ≤ 80 m, fusionadas (docs/03_compactacion.md)."),
+    ("GPC", "Generación per cápita: 0.566 kg por habitante al día (EMAC, 2023)."),
+    ("Reparto por zona (D11)", "Los habitantes de cada parroquia se reparten entre las zonas por área y, dentro de la zona, en partes iguales por esquina (docs/02_demanda.md)."),
+    ("Aptitud", "Lo que se minimiza: costo por km × km + tripulación × rutas + 10⁷ × rutas sobre la flota (docs/05_costos.md)."),
+    ("Cromosoma", "Permutación de todas las paradas, sin decir qué camión atiende a cada una."),
+    ("Split", "Programación dinámica que corta el cromosoma en rutas factibles al menor costo (Prins, 2004). Es óptima para ese orden."),
+    ("Reparación", "Reordena el cromosoma para que el camión recoja las paradas por las que pasa. No es idempotente."),
+    ("Clarke & Wright", "Heurística de ahorros. Aquí solo aporta individuos iniciales; el split decide los cortes."),
+    ("Generación, población y semilla", "Vueltas del algoritmo, soluciones que mantiene a la vez y número que fija el azar. La misma semilla, con los mismos datos, repite el resultado."),
+    ("Parar sin mejora", "Generaciones seguidas sin bajar el costo tras las que se detiene una corrida (--sin-mejora)."),
+    ("Arranque en caliente", "Solución previa que entra en la población inicial (--inicial): la del primer día para el otro, o un plan de otro algoritmo (docs/10_interfaz_resultados.md)."),
+    ("Deadheading", "Pasar por una parada pendiente sin recogerla. Se cuenta, pero no tiene costo propio."),
+    ("Cobertura", "Comprobación final de que cada nodo cliente original queda atendido por una parada visitada."),
+    ("Rutas de un viaje", "Techo(toneladas ÷ capacidad). Con un viaje por ruta es el mínimo por capacidad; las 4 h pueden exigir más."),
+    ("Escenario", "Archivo JSON con los parámetros que difieren de src/config.py (docs/09_escenarios.md)."),
+]
+
+CONFIANZA = ("A: dato oficial o medido en Cuenca. B: dato indirecto de Cuenca o de manual técnico. "
+             "C: referencia de otro lugar o supuesto. —: parámetro del algoritmo u opción del modelo, sin fuente externa.")
+
+
+def _num(x):
+    return f"{x:,.6g}" if abs(x) < 1e6 else f"{x:,.0f}"
+
+
+def valor(clave, d=None):
+    """Valor por defecto en la unidad mostrada, con su unidad: '20 min por viaje'."""
+    p = EDITABLES[clave]
+    v = (d or por_defecto())[clave] * p['escala']
+    return f"{_num(round(v, 3))} {'persona' if v == 1 and p['unidad'] == 'personas' else p['unidad']}"
+
+
+# ---------------------------------------------------------------------------
+# Páginas (pestaña Ayuda) y documentos: las mismas tablas en HTML y en Markdown
+# ---------------------------------------------------------------------------
+def _bloques_mantenimiento(experto):
+    b = [('h', "Qué incluye el costo de mantenimiento"),
+         ('t', ["Incluye", "Presupuesto 2024 de la EMAC"] + (["Partida"] if experto else []),
+          [[a, m] + ([p] if experto else []) for a, m, p in MANT_INCLUYE]),
+         ('t', ["No incluye", "Por qué"], [list(x) for x in MANT_NO_INCLUYE]),
+         ('t', ["No se sabe con certeza", "Por qué"], [list(x) for x in MANT_NO_SE_SABE])]
+    if experto:
+        b.append(('p', f"Cálculo: {MANT_CALCULO}."))
+    b.append(('p', MANT_AVISO))
+    return b
+
+
+def bloques_usuario():
+    d = por_defecto()
+    b = [('h', "Datos que puede cambiar")]
+    for titulo, claves in BASICOS:
+        b += [('h3', titulo),
+              ('t', ["Dato", "Qué es", "Valor normal", "Qué pasa si cambia"],
+               [[EDITABLES[k]['nombre'], USUARIO[k][0], valor(k, d), USUARIO[k][1]] for k in claves])]
+    b += _bloques_mantenimiento(False)
+    b += [('h', "Palabras que usa el programa"), ('t', ["Palabra", "Qué significa"], [list(x) for x in TERMINOS_USUARIO])]
+    return b
+
+
+def bloques_experto():
+    d = por_defecto()
+    b = [('h', "Parámetros"), ('p', f"Confianza. {CONFIANZA}")]
+    for titulo, ps in GRUPOS:
+        filas = []
+        for p in ps:
+            k = p['clave']
+            uso, fuente, conf = EXPERTO[k]
+            filas.append([p['nombre'] + (" (oculto)" if k in OCULTOS else ""), ('c', k), valor(k, d),
+                          f"{p['min']:g}–{p['max']:g}", uso, fuente, conf])
+        b += [('h3', titulo),
+              ('t', ["Nombre en pantalla", "Clave en config.py", "Por defecto", "Límites", "Definición y uso", "Fuente", "Conf."], filas)]
+    b += _bloques_mantenimiento(True)
+    b += [('h', "Términos del modelo y del algoritmo"), ('t', ["Término", "Definición"], [list(x) for x in TERMINOS_EXPERTO])]
+    return b
+
+
+def a_html(bloques):
+    def celda(c):
+        return f"<code>{html.escape(c[1])}</code>" if isinstance(c, tuple) else html.escape(c)
+    out = []
+    for b in bloques:
+        if b[0] == 'h':
+            out.append(f"<h2>{html.escape(b[1])}</h2>")
+        elif b[0] == 'h3':
+            out.append(f"<h3>{html.escape(b[1])}</h3>")
+        elif b[0] == 'p':
+            out.append(f'<p class="nota">{html.escape(b[1])}</p>')
+        else:
+            cab = "".join(f"<th>{html.escape(x)}</th>" for x in b[1])
+            filas = "".join("<tr>" + "".join(f"<td>{celda(c)}</td>" for c in f) + "</tr>" for f in b[2])
+            out.append(f'<div class="tabla-ancha"><table class="izq dicc c{len(b[1])}"><tr>{cab}</tr>{filas}</table></div>')
+    return "\n".join(out)
+
+
+def a_md(titulo, intro, bloques):
+    def celda(c):
+        return (f"`{c[1]}`" if isinstance(c, tuple) else c).replace("|", "\\|")
+    out = [f"# {titulo}", "", intro, "",
+           "<!-- Generado por src/diccionario.py: python -X utf8 -m src.diccionario. No editar a mano. -->"]
+    for b in bloques:
+        out.append("")
+        if b[0] == 'h':
+            out.append(f"## {b[1]}")
+        elif b[0] == 'h3':
+            out.append(f"### {b[1]}")
+        elif b[0] == 'p':
+            out.append(b[1])
+        else:
+            out.append("| " + " | ".join(b[1]) + " |")
+            out.append("|" + "---|" * len(b[1]))
+            out += ["| " + " | ".join(celda(c) for c in f) + " |" for f in b[2]]
+    return "\n".join(out) + "\n"
+
+
+def documentos():
+    """{ruta: contenido} de los dos documentos."""
+    return {
+        "docs/11_diccionario_usuario.md": a_md(
+            "Diccionario del usuario",
+            "Para el personal de la EMAC que usa el programa: qué significa cada dato que puede cambiar y cada "
+            "palabra que ve en pantalla. Los mismos textos están en la pestaña **Ayuda**.", bloques_usuario()),
+        "docs/12_diccionario_experto.md": a_md(
+            "Diccionario del experto",
+            "Para quien mantiene, revisa o continúa el modelo: todos los parámetros editables con su clave, "
+            "límites, uso y fuente, y los términos del algoritmo. El detalle de las fuentes está en "
+            "[parametros.md](parametros.md) y el del algoritmo, en [04_algoritmo.md](04_algoritmo.md).", bloques_experto()),
+    }
+
+
+if __name__ == "__main__":
+    raiz = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    for ruta, texto in documentos().items():
+        with open(os.path.join(raiz, ruta), "w", encoding="utf-8", newline="\n") as f:
+            f.write(texto)
+        print(f"Escrito {ruta}")

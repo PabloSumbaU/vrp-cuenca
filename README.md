@@ -58,6 +58,22 @@ importar_resultados.py convierte las rutas de otro algoritmo (Clarke & Wright de
                       punto de partida del genético (Hito 12)
 ```
 
+## Abrir el programa
+
+En Windows, con todo instalado: doble clic en **`INICIAR.bat`**. Se abre en el navegador
+el plan de la semana, en la vista **Usuario**. En otros sistemas:
+
+```bash
+python -X utf8 iniciar.py
+```
+
+Arriba a la derecha se cambia a la vista **Experto**, que agrega las fórmulas, los
+parámetros con sus fuentes y el algoritmo. La carpeta de resultados (`cw_grupo`) debe
+estar en `resultados/`; para calcular escenarios también hace falta el grafo. Las
+palabras y los datos se explican en el
+[diccionario del usuario](docs/11_diccionario_usuario.md) y en el
+[diccionario del experto](docs/12_diccionario_experto.md).
+
 ## Instalación
 
 Hace falta Python 3; está probado con 3.13.
@@ -147,8 +163,8 @@ python -X utf8 tests/test_demanda.py           # y el resto de la tabla de docs/
 python -X utf8 tests/humo_main_sintetico.py    # main.py completo sobre un grafo sintético
 ```
 
-Hay 15 scripts de prueba que corren sin conexión y sin el grafo común, con
-317 verificaciones en total. Cada script se ejecuta por separado y termina con
+Hay 17 scripts de prueba que corren sin conexión y sin el grafo común, con
+335 verificaciones en total. Cada script se ejecuta por separado y termina con
 `TODO OK: n/n pruebas`. El detalle está en [docs/07_pruebas.md](docs/07_pruebas.md).
 
 ## Documentación
@@ -169,11 +185,15 @@ Hay 15 scripts de prueba que corren sin conexión y sin el grafo común, con
 | [docs/08_pendientes.md](docs/08_pendientes.md) | Pendientes verificados en el código, datos por confirmar y deuda técnica |
 | [docs/09_escenarios.md](docs/09_escenarios.md) | Escenarios: la pestaña Escenario de la portada, `--parametros`, qué se puede cambiar, cómo llega a cada proceso y la API del servidor local |
 | [docs/10_interfaz_resultados.md](docs/10_interfaz_resultados.md) | Interfaz para transferir resultados entre algoritmos: formato común de rutas, traducción a nuestras paradas, uso con el C&W del otro grupo y comparación |
+| [docs/11_diccionario_usuario.md](docs/11_diccionario_usuario.md) | Diccionario del usuario: los datos que puede cambiar, qué incluye el mantenimiento y las palabras de las pantallas |
+| [docs/12_diccionario_experto.md](docs/12_diccionario_experto.md) | Diccionario del experto: todos los parámetros editables, con clave, límites, uso y fuente, y los términos del algoritmo |
 
 ## Estructura
 
 ```
 vrp-cuenca/
+├── INICIAR.bat                abre el programa con doble clic (Windows)
+├── iniciar.py                 abre el plan en el navegador
 ├── main.py                    programa principal (una corrida)
 ├── semana.py                  las 16 corridas de la semana y su resumen
 ├── importar_resultados.py     rutas de otro algoritmo al formato común, y comparación
@@ -184,6 +204,8 @@ vrp-cuenca/
 ├── src/
 │   ├── config.py              todos los parámetros (CONFIG): los valores por defecto
 │   ├── escenario.py           parámetros editables, sus límites y el archivo de escenario
+│   ├── diccionario.py         textos de los dos diccionarios y de la ayuda
+│   ├── vista.py               vistas Usuario y Experto de las páginas
 │   ├── intercambio.py         formato común de rutas entre algoritmos y traducción a paradas
 │   ├── recorte.py             genera el grafo de la zona urbana
 │   ├── accesibilidad.py       verificación opcional de ida y vuelta

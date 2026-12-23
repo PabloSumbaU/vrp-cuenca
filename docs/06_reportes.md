@@ -127,6 +127,18 @@ pestaña «Modelo y algoritmo» explica las zonas y los días acumulados, y la t
 la instancia muestra las toneladas de esa visita (con 3 o 2 días acumulados), no
 toneladas por día. El archivo se llama `reporte_rutas_zona<Z>_<dia>_seed<N>.html`.
 
+### 3.3 Vistas Usuario y Experto (`src/vista.py`, Hito 15)
+
+La portada y las páginas de rutas se abren en la vista **Usuario**, para el personal de
+la EMAC. El botón de arriba a la derecha cambia a **Experto**. No se quitó contenido: lo
+técnico lleva la clase `solo-experto` y la vista Usuario lo oculta. El navegador recuerda
+la vista, y `?vista=experto` en la dirección la fija.
+
+| Página | Solo en la vista Experto |
+|---|---|
+| Portada | Pestañas Basura y Parámetros; cálculo de cada cifra; fórmulas y variables de Zonas; «Rutas de un viaje»; nodos y esquinas fusionadas del mapa; diccionario del experto |
+| Rutas | Pestañas Modelo y algoritmo, y Fuentes; semilla, convergencia, parámetros de la corrida y eventos de deadheading |
+
 ## 4. Portada de la semana (`semana.py`, `src/pagina_semana.py`)
 
 `semana.py` genera, junto al resumen en Markdown, `semana_seed<N>.html` (o

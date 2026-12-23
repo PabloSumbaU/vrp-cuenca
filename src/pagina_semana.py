@@ -2,7 +2,9 @@
 src/pagina_semana.py
 =====================
 Portada de la semana: una página HTML que reúne las 16 corridas por zona y tipo de
-día (src/semana.py) para presentarlas. Tiene seis pestañas:
+día (src/semana.py) para presentarlas. Se abre en la vista Usuario, pensada para el
+personal de la EMAC; la vista Experto muestra además lo técnico (src/vista.py). Tiene
+siete pestañas (Basura y Parámetros, solo en la vista Experto):
 
   - Mapa: las 8 zonas de la EMAC (recortadas al límite urbano) a pantalla completa,
     con sus días, horario, toneladas, rutas y costo, y el enlace a la página de rutas
@@ -19,6 +21,8 @@ día (src/semana.py) para presentarlas. Tiene seis pestañas:
     su valor por defecto. Con la página abierta desde semana.py --servir, corre la
     semana con esos valores (src/servidor.py) y enlaza la portada del escenario; sin
     servidor, permite descargar el archivo de parámetros para semana.py --parametros.
+  - Ayuda: el diccionario del usuario y, en la vista Experto, el del experto
+    (src/diccionario.py).
 
 La genera semana.py junto al resumen en Markdown.
 """
@@ -29,7 +33,8 @@ import os
 from collections import defaultdict
 
 from src.config import CONFIG
-from src.escenario import (GRUPOS as GRUPOS_ESCENARIO, LIMITES_CORRIDA, MAX_SEMILLAS, ARCHIVO as ARCHIVO_ESCENARIO,
+from src import diccionario, vista
+from src.escenario import (GRUPOS as GRUPOS_ESCENARIO, BASICOS, EDITABLES, OCULTOS, LIMITES_CORRIDA, MAX_SEMILLAS, ARCHIVO as ARCHIVO_ESCENARIO,
                            por_defecto, texto_cambios)
 from src.costos import (costo_combustible_km, costo_variable_km, costo_mensual_trabajador,
                         costo_tripulacion_jornada)
@@ -549,7 +554,7 @@ def _html_zonas(R, rutas):
         [(f"Zona {e['zona']}", [e['tripulacion'] / e['t'], e['diesel'] / e['t'], e['mantenimiento'] / e['t']],
           f"<tspan font-weight='600'>{e['usd_t']:.1f} USD/t</tspan><tspan fill='#5B6B76'> · {e['dias']} {e['horario']}</tspan>")
          for e in E],
-        [("Tripulación", "#1F3F78"), ("Diésel", "#C08A22"), ("Mantenimiento y llantas", "#B8C2CA")], "USD/t",
+        [("Tripulación", "#1F3F78"), ("Diésel", "#C08A22"), ("Mantenimiento y reparación", "#B8C2CA")], "USD/t",
         ref=(usd_t_ciudad, f"ciudad: {usd_t_ciudad:.1f} USD/t"))
     con_km = all(e['km_tipo'] for e in E)
     km_t = ''
@@ -598,7 +603,7 @@ def _html_zonas(R, rutas):
         ("<i>c</i><sub>ruta</sub>", "Costo de la tripulación de una ruta", f"{c_cam:,.2f} USD", "Pestaña Parámetros (salarios y cargas de ley)"),
         ("<i>p</i>", "Precio del diésel", f"{C['FUEL_PRICE_PER_GALLON']:.3f} USD/gal", "ARCH, 12 de diciembre de 2026 al 11 de enero de 2027"),
         ("<i>r</i>", "Rendimiento del camión", f"{C['KM_PER_GALLON']:g} km/gal", "Chofer de la EMAC"),
-        ("<i>m</i>", "Mantenimiento y llantas", f"{C['MAINTENANCE_USD_PER_KM']:.3f} USD/km", "Presupuesto 2024 de la EMAC ÷ km de recolección"),
+        ("<i>m</i>", "Mantenimiento y reparación", f"{C['MAINTENANCE_USD_PER_KM']:.3f} USD/km", "Presupuesto 2024 de la EMAC ÷ km de recolección"),
         ("<i>P</i><sub>z</sub>", "Habitantes de la zona", "pestaña Basura", "Reparto por zona (D11)"),
         ("CO<sub>2</sub>", "Emisiones: galones × 10.21 kg", "por zona y día", "EPA (2022)"),
     ])
@@ -613,10 +618,12 @@ def _html_zonas(R, rutas):
 {aviso}
 <h3>Indicadores</h3>
 <div class="tabla-ancha"><table class="calc"><tr><th>Zona</th><th>Días y horario</th><th>Habitantes</th><th>t/semana</th><th>Rutas</th><th>km</th><th>Costo (USD)</th><th>USD/t</th><th>km/t</th><th>t por ruta</th><th>t por viaje</th><th>% recolectando</th><th>USD por hab. al mes</th><th>kg CO<sub>2</sub>/t</th></tr>{filas}</table></div>
+<div class="solo-experto">
 <h3>Cómo se calcula</h3>
 {ecs}
 <h3>Qué es cada variable</h3>
-{variables}"""
+{variables}
+</div>"""
 
 
 def llegadas_relleno(R, rutas):
@@ -714,14 +721,13 @@ def _parametros(R):
             ("Tiempo improductivo", f"{C['OFF_ROUTE_FRACTION'] * 100:g} %", "Inicio y cierre, pausas, esperas (Tchobanoglous)."),
             ("Duración máxima de una ruta", f"{jornada:.1f} h", f"{C['MAX_SHIFT_TIME']:g} h × (1 − {C['OFF_ROUTE_FRACTION']:g}); incluye traslados, descargas y regreso."),
             ("Recolección máxima por ruta", f"{C['MAX_COLLECTION_TIME']:g} h", "Horario de la zona (EMAC): de la primera a la última parada."),
-            ("Tiempo en el relleno", f"{C['LANDFILL_TIME_H'] * 60:g} min por viaje", "Pesaje, cola y descarga; medido en rellenos de EE. UU.: 14–22 min."),
-            ("Tiempo por parada", f"{C['STOP_TIME_SEC']:g} s", f"Incluido en los {C['SPEED_COLLECTING']:g} km/h de recolección."),
+            ("Permanencia en el relleno", f"{C['LANDFILL_TIME_H'] * 60:g} min por viaje", "Pesaje, espera y descarga; medido en rellenos de EE. UU.: 14–22 min."),
             ("Flota", f"{C['MAX_TRUCKS']} por horario", "Recolectores de carga posterior de la EMAC."),
             ("Camiones por día", f"mínimo con las horas; hasta {C['MAX_RUTAS_POR_CAMION']} rutas por camión", "Dos rutas comparten camión si una regresa al garaje antes de que salga la otra (decisión D5; src/camiones.py). Respaldo y cota superior: máx(mañana, tarde + noche), por los turnos del personal según el chofer."),
             ("Holgura entre rutas de un camión", f"{C['HOLGURA_CAMION_H'] * 60:g} min", "Supuesto: entregar el camión, revisarlo y cargar combustible. Solo cambia el conteo de camiones."),
         ]),
         ("Velocidades", [
-            ("Recolectando", f"{C['SPEED_COLLECTING']:g} km/h", f"Entre paradas a ≤ {C['COLLECTING_THRESHOLD_KM'] * 1000:g} m. Requisito del curso; estudio de 2016 en Cuenca: 2.93–5.13 km/h."),
+            ("Recolectando", f"{C['SPEED_COLLECTING']:g} km/h", f"Entre paradas a ≤ {C['COLLECTING_THRESHOLD_KM'] * 1000:g} m; incluye las paradas para cargar. Requisito del curso; estudio de 2016 en Cuenca: 2.93–5.13 km/h."),
             ("Traslado dentro de la zona", f"{C['SPEED_DEADHEAD']:g} km/h", f"Entre paradas a más de {C['COLLECTING_THRESHOLD_KM'] * 1000:g} m: tráfico urbano."),
             ("Garaje o relleno → zona", f"{C['SPEED_EMPTY_TO_ZONE']:g} km/h", "Datos GPS de la flota de la EMAC (Orellana, 2022)."),
             ("Zona → relleno", f"{C['SPEED_FULL_TO_LANDFILL']:g} km/h", "Datos GPS de la flota de la EMAC (Orellana, 2022)."),
@@ -734,7 +740,7 @@ def _parametros(R):
              "EMEP/EEA 2023, tabla 3-5: camiones pesados diésel, 6.10 g por kg de diésel (rango 2.79–13.80) × 3.21 kg de diésel por galón."),
             ("Rendimiento", f"{C['KM_PER_GALLON']:g} km/gal", "Chofer: 35–60 gal/día para 95–120 km/día."),
             ("Combustible por km", f"{costo_combustible_km():.3f} USD/km", f"{C['FUEL_PRICE_PER_GALLON']:.3f} ÷ {C['KM_PER_GALLON']:g}."),
-            ("Mantenimiento y llantas", f"{C['MAINTENANCE_USD_PER_KM']:.3f} USD/km", "EMAC 2024: mantenimiento y repuestos (1,320,414.19 USD/año) ÷ km de recolección (4,377 km/día × 312 días)."),
+            ("Mantenimiento y reparación", f"{C['MAINTENANCE_USD_PER_KM']:.3f} USD/km", "EMAC 2024: mantenimiento y repuestos (1,320,414.19 USD/año) ÷ km de recolección (4,377 km/día × 312 días)."),
             ("Costo por km (c<sub>km</sub>)", f"{costo_variable_km():.3f} USD/km",
              f"{costo_combustible_km():.3f} + {C['MAINTENANCE_USD_PER_KM']:.3f}{co2}."),
             ("Salarios", f"{C['SALARY_DRIVER']:,.2f} / {C['SALARY_COLLECTOR']:,.0f} USD/mes", "Chofer: mínimo sectorial de camión pesado; recolector: salario básico 2026."),
@@ -785,55 +791,86 @@ def _html_parametros(R):
 # Pestaña Escenario (Hito 11): los parámetros como campos editables
 # ---------------------------------------------------------------------------
 def _num_campo(x):
-    """Valor de un campo: hasta 6 cifras significativas, sin ceros de más."""
-    return f"{x:.6g}"
+    """Valor de un campo: 3 decimales (0.967, no 0.966894), sin ceros de más. Si no se
+    cambia, no se envía: la corrida usa el valor exacto de config.py."""
+    return f"{round(x, 3) if abs(x) >= 0.1 else x:.6g}"
+
+
+# Cuánto busca el programa: (id, nombre, explicación, población, generaciones, parar sin mejora, semillas).
+# «Completo» son las opciones de las corridas finales (docs/PLAN.md, Hito 5).
+DETALLES = [
+    ('rapido', "Rápido", "para probar; las rutas quedan más caras de lo necesario", 20, 50, 0, "1"),
+    ('medio', "Medio", "para tener una buena idea del resultado", 20, 1000, 0, "1"),
+    ('completo', "Completo", "para decidir; puede tardar horas", 20, 5000, 1000, "1 2 3"),
+]
+
+
+def _campo_escenario(clave, d, basico):
+    """Fila del formulario de un parámetro editable."""
+    p = EDITABLES[clave]
+    esc = p['escala']
+    defecto, pagina = _num_campo(d[clave] * esc), _num_campo(CONFIG[clave] * esc)
+    texto = diccionario.USUARIO[clave][0] if basico else p['ayuda']
+    ayuda = f'<span class="ayuda">{_e(texto)}</span>' if texto else ""
+    if clave == 'MAINTENANCE_USD_PER_KM':
+        ayuda += '<span class="ayuda"><a href="#ayuda">Ver qué incluye</a></span>'
+    # Los ocultos no se muestran, salvo si el escenario de esta portada los cambió.
+    oculta = " hidden" if clave in OCULTOS and defecto == pagina else ""
+    return (f'<tr{oculta}><td><label for="e-{clave}">{_e(p["nombre"])}</label>{ayuda}</td>'
+            f'<td class="campo"><input type="number" id="e-{clave}" data-clave="{clave}" data-escala="{esc:g}" '
+            f'data-defecto="{defecto}" data-pagina="{pagina}" min="{p["min"]:g}" max="{p["max"]:g}" '
+            f'step="{"1" if p["entero"] else "any"}" value="{defecto}" inputmode="decimal"> '
+            f'<span class="uni">{_e(p["unidad"])}</span></td>'
+            f'<td class="defecto">{_e(diccionario.valor(clave, d))}</td></tr>')
+
+
+def _grupo_escenario(titulo, claves, d, basico):
+    return (f'<h3>{_e(titulo)}</h3><table class="esc"><tr><th>Dato</th><th>Valor</th><th>Valor normal</th></tr>'
+            + "".join(_campo_escenario(k, d, basico) for k in claves) + '</table>')
 
 
 def _html_escenario(R):
-    """Formulario con los parámetros editables (src/escenario.py), sus valores por defecto
-    y las opciones de la corrida; el último guion de _GUION lo envía al servidor."""
+    """Formulario del escenario: primero los datos básicos (src/escenario.BASICOS) y, en
+    «Opciones avanzadas», los demás parámetros editables y las opciones del algoritmo. El
+    último guion de _GUION lo envía al servidor."""
     d = por_defecto()
     par = R.get('parametros') or {}
-    grupos = []
-    for titulo, ps in GRUPOS_ESCENARIO:
-        filas = []
-        for p in ps:
-            k, esc = p['clave'], p['escala']
-            defecto = _num_campo(d[k] * esc)
-            pagina = _num_campo(CONFIG[k] * esc)
-            paso = "1" if p['entero'] else "any"
-            ayuda = f'<span class="ayuda">{_e(p["ayuda"])}</span>' if p['ayuda'] else ""
-            filas.append(
-                f'<tr><td><label for="e-{k}">{_e(p["nombre"])}</label>{ayuda}</td>'
-                f'<td class="campo"><input type="number" id="e-{k}" data-clave="{k}" data-escala="{esc:g}" '
-                f'data-defecto="{defecto}" data-pagina="{pagina}" min="{p["min"]:g}" max="{p["max"]:g}" '
-                f'step="{paso}" value="{defecto}" inputmode="decimal"> <span class="uni">{_e(p["unidad"])}</span></td>'
-                f'<td class="defecto">{defecto} {_e(p["unidad"])}</td></tr>')
-        grupos.append(f'<h3>{_e(titulo)}</h3><table class="esc"><tr><th>Parámetro</th><th>Valor</th>'
-                      f'<th>Por defecto</th></tr>{"".join(filas)}</table>')
+    ya = {k for _, ks in BASICOS for k in ks}
+    basicos = "".join(_grupo_escenario(t, ks, d, True) for t, ks in BASICOS)
+    avanzados = "".join(_grupo_escenario(t, ks, d, False) for t, ks in
+                        ((t, [p['clave'] for p in ps if p['clave'] not in ya]) for t, ps in GRUPOS_ESCENARIO) if ks)
     lim = LIMITES_CORRIDA
     zonas = "".join(f'<label class="zona"><input type="checkbox" name="esc-zona" value="{z}" checked> {z}</label>'
                     for z in range(1, 9))
+    detalles = "".join(f'<option value="{i}" data-op="{pob},{gen},{sm}" data-semillas="{se}">{_e(n)}: {_e(x)}</option>'
+                       for i, n, x, pob, gen, sm, se in DETALLES)
     desde_pagina = ("" if not par else
                     '<button type="button" id="esc-pagina">Partir de los valores de esta portada</button>')
-    return f"""<h2>Escenario: correr la semana con otros parámetros</h2>
-<p class="nota">Cada campo empieza con el valor por defecto (el de src/config.py, el mismo de la pestaña Parámetros).
-Cambie los que quiera y corra la semana: se repiten las 16 corridas (8 zonas × 2 tipos de día) con esos valores
-y se arma su propia portada, en <code>escenarios/&lt;nombre&gt;/</code> dentro de la carpeta de resultados.
-Los campos que cambian se resaltan; solo esos se guardan en el archivo del escenario.</p>
-<p class="nota"><b>La basura no se cambia aquí:</b> la población, la generación por habitante, el reparto entre zonas
-y esquinas y los días acumulados se calculan con los datos (pestaña Basura). Tampoco las paradas (esquinas a ≤ {FUSION_M} m).</p>
-<p id="esc-sin-servidor" class="aviso" hidden>Esta página no está abierta desde el servidor local, así que no puede
-correr escenarios. Ábrala con <code>python -X utf8 semana.py --solo-resumen ... --servir</code>, o descargue el archivo
-de parámetros y córralo con <code>semana.py --parametros {ARCHIVO_ESCENARIO} --carpeta ...</code>.</p>
+    return f"""<h2>Escenario: ¿qué pasa si cambia un dato?</h2>
+<ol class="pasos"><li>Cambie los datos que quiera probar.</li><li>Póngale un nombre y elija el detalle del cálculo.</li>
+<li>Pulse «Calcular escenario». El plan actual no se modifica: el resultado se abre en su propia página.</li></ol>
+<p class="nota"><b>La basura no se cambia aquí:</b> se calcula con la población de cada zona y la basura que genera cada habitante.<span class="solo-experto"> Tampoco las paradas (esquinas a ≤ {FUSION_M} m) ni los días acumulados. Se repiten las 16 corridas (8 zonas × 2 tipos de día) y la portada queda en <code>escenarios/&lt;nombre&gt;/</code>.</span></p>
+<div id="esc-sin-servidor" class="aviso" hidden><b>Aquí no se puede calcular.</b> Esta página se abrió como un archivo suelto. Cierre esta ventana y abra el programa con <b>INICIAR.bat</b>.
+<span class="solo-experto"> Desde la consola: <code>python -X utf8 iniciar.py</code>, o descargue el archivo de parámetros y córralo con <code>semana.py --parametros {ARCHIVO_ESCENARIO} --carpeta ...</code>.</span></div>
 <form id="esc-form" novalidate>
 <p class="esc-cuenta"><span id="esc-n"></span>
-<button type="button" id="esc-defecto">Volver a los valores por defecto</button> {desde_pagina}</p>
-{"".join(grupos)}
-<h3>Corrida</h3>
+<button type="button" id="esc-defecto">Volver a los valores normales</button> {desde_pagina}</p>
+{basicos}
+<h3>Cálculo</h3>
 <table class="esc">
-<tr><td><label for="esc-nombre">Nombre del escenario</label><span class="ayuda">Letras sin tilde, números, - o _ (hasta 40). Es el nombre de la carpeta.</span></td>
+<tr><td><label for="esc-nombre">Nombre del escenario</label><span class="ayuda">Letras sin tilde, números y guiones, sin espacios. Por ejemplo: diesel-caro</span></td>
 <td class="campo" colspan="2"><input type="text" id="esc-nombre" maxlength="40" pattern="[A-Za-z0-9_-]{{1,40}}" spellcheck="false"></td></tr>
+<tr><td>Zonas que se calculan</td><td class="campo" colspan="2">{zonas}</td></tr>
+<tr><td><label for="esc-detalle">Detalle del cálculo</label><span class="ayuda">Para comparar costos con el plan actual, use «Completo».</span></td>
+<td class="campo" colspan="2"><select id="esc-detalle">{detalles}<option value="propio" hidden>Personalizado (opciones avanzadas)</option></select></td></tr>
+<tr><td><label for="esc-desde-actual">Empezar desde las rutas del plan actual</label><span class="ayuda">Recomendado: así el costo se puede comparar mejor con el del plan actual.</span></td>
+<td class="campo" colspan="2"><input type="checkbox" id="esc-desde-actual" checked></td></tr>
+</table>
+<details class="detalle" id="esc-avanzadas"><summary>Opciones avanzadas</summary>
+<p class="nota">Datos técnicos del cálculo. Los valores normales sirven para casi todos los casos; su explicación está en la pestaña Ayuda, vista Experto.</p>
+{avanzados}
+<h3>Opciones de la corrida</h3>
+<table class="esc">
 <tr><td><label for="esc-poblacion">Población</label></td>
 <td class="campo" colspan="2"><input type="number" id="esc-poblacion" min="{lim['poblacion'][0]}" max="{lim['poblacion'][1]}" step="1" value="{CONFIG['POPULATION_SIZE']}"> individuos</td></tr>
 <tr><td><label for="esc-generaciones">Generaciones</label></td>
@@ -842,13 +879,13 @@ de parámetros y córralo con <code>semana.py --parametros {ARCHIVO_ESCENARIO} -
 <td class="campo" colspan="2"><input type="number" id="esc-sin-mejora" min="{lim['sin_mejora'][0]}" max="{lim['sin_mejora'][1]}" step="1" value="0"></td></tr>
 <tr><td><label for="esc-semillas">Semillas</label><span class="ayuda">Hasta {MAX_SEMILLAS}, separadas por espacios o comas. Por cada zona y día se queda la de menor costo.</span></td>
 <td class="campo" colspan="2"><input type="text" id="esc-semillas" value="1" spellcheck="false"></td></tr>
-<tr><td>Zonas</td><td class="campo" colspan="2">{zonas}</td></tr>
 <tr><td><label for="esc-paralelo">Corridas a la vez</label><span class="ayuda">Cada una carga el grafo: tantas como núcleos y memoria tenga el computador.</span></td>
 <td class="campo" colspan="2"><input type="number" id="esc-paralelo" min="{lim['paralelo'][0]}" max="{lim['paralelo'][1]}" step="1" value="1"></td></tr>
 </table>
-<p class="esc-botones"><button type="submit" id="esc-correr" class="principal">Correr escenario</button>
-<button type="button" id="esc-detener" hidden>Detener la corrida</button>
-<button type="button" id="esc-descargar">Descargar {ARCHIVO_ESCENARIO}</button></p>
+<p class="esc-botones"><button type="button" id="esc-descargar">Descargar {ARCHIVO_ESCENARIO}</button></p>
+</details>
+<p class="esc-botones"><button type="submit" id="esc-correr" class="principal">Calcular escenario</button>
+<button type="button" id="esc-detener" hidden>Detener el cálculo</button></p>
 <div id="esc-msg" role="alert"></div>
 </form>
 <h3>Estado</h3>
@@ -856,6 +893,13 @@ de parámetros y córralo con <code>semana.py --parametros {ARCHIVO_ESCENARIO} -
 <h3>Escenarios anteriores</h3>
 <div id="esc-anteriores" class="tenue">—</div>
 """
+
+
+def _html_ayuda():
+    """Diccionario del usuario y, en la vista Experto, también el del experto."""
+    return f"""<div class="solo-usuario">{diccionario.a_html(diccionario.bloques_usuario())}
+<p class="nota">¿Busca las fórmulas, las fuentes o los datos del algoritmo? Cambie a la vista <b>Experto</b>, arriba a la derecha.</p></div>
+<div class="solo-experto">{diccionario.a_html(diccionario.bloques_experto())}</div>"""
 
 
 # ---------------------------------------------------------------------------
@@ -904,6 +948,9 @@ def _camiones_tabla(R):
             f"<th>Rutas fuera a la vez</th><th>Camiones</th></tr>{''.join(filas)}</table>")
 
 
+CLASE_EXPERTO = ' class="solo-experto"'
+
+
 def _archivo_grafo(carpeta):
     from src.mapa_grafo import ARCHIVO
     return ARCHIVO if os.path.exists(os.path.join(carpeta, ARCHIVO)) else None
@@ -914,14 +961,15 @@ def _html_capas_grafo(carpeta):
     if not _archivo_grafo(carpeta):
         return ('<div class="capas-grafo"><h3>Grafo de calles</h3><p class="tenue">Las calles, los nodos y las '
                 'paradas se dibujan si la portada se genera con el grafo (data/grafo_urbano_cuenca.graphml).</p></div>')
-    casillas = [('calles', 'Calles (aristas del grafo)', '<span class="raya" style="background:#5B6670"></span>'
+    casillas = [('calles', 'Calles', '<span class="raya" style="background:#5B6670"></span>'
                  '<span class="raya" style="background:#C0392B"></span>'),
                 ('nodos', 'Nodos del grafo', '<span class="punto" style="background:#5B6670"></span>'),
                 ('paradas', 'Paradas de recolección', '<span class="punto" style="background:#1D7A5F"></span>'),
                 ('fusiones', 'Esquinas fusionadas en cada parada', '<span class="raya" style="background:#E67E22"></span>')]
-    filas = "".join(f'<label><input type="checkbox" data-capa="{k}"> {ic} {_e(t)}</label>' for k, t, ic in casillas)
-    return (f'<div class="capas-grafo"><h3>Grafo de calles</h3>{filas}'
-            '<p id="g-info" class="tenue">Las capas se cargan al encenderlas. Acerque el mapa para ver los nodos y '
+    filas = "".join(f'<label{"" if k in ("calles", "paradas") else CLASE_EXPERTO}><input type="checkbox" data-capa="{k}"> {ic} {_e(t)}</label>'
+                    for k, t, ic in casillas)
+    return (f'<div class="capas-grafo"><h3>Calles y paradas</h3>{filas}'
+            '<p id="g-info" class="tenue">Las capas se cargan al encenderlas. Acerque el mapa para ver '
             'las paradas.</p></div>')
 
 
@@ -960,7 +1008,7 @@ def _cifras(R):
     costo = f'''
 <p class="formula">Costo = c<sub>km</sub> × km + c<sub>ruta</sub> × rutas</p>
 <table class="cuenta">
-<tr><td>Recorrido (diésel, mantenimiento y llantas)</td><td>{ckm:.3f} USD/km × {_n(s['km'], 1)} km</td><td>{_n(recorrido, 2)} USD</td><td>{recorrido / s['costo_usd'] * 100:.0f} %</td></tr>
+<tr><td>Recorrido (diésel y mantenimiento)</td><td>{ckm:.3f} USD/km × {_n(s['km'], 1)} km</td><td>{_n(recorrido, 2)} USD</td><td>{recorrido / s['costo_usd'] * 100:.0f} %</td></tr>
 <tr><td>Tripulación (1 chofer + {C['NUM_COLLECTORS_PER_TRUCK']} recolectores por ruta)</td><td>{cr:,.2f} USD × {s['rutas']} rutas</td><td>{_n(tripulacion, 2)} USD</td><td>{tripulacion / s['costo_usd'] * 100:.0f} %</td></tr>
 <tr class="total"><td>Costo de la semana</td><td></td><td>{_n(s['costo_usd'], 2)} USD</td><td></td></tr>
 <tr><td>Por tonelada</td><td>{_n(s['costo_usd'], 2)} USD ÷ {_n(s['toneladas'], 1)} t</td><td>{s['costo_usd'] / s['toneladas']:.1f} USD/t</td><td></td></tr>
@@ -1060,7 +1108,7 @@ def pagina(R, zonas, carpeta, dc=None):
         f"<tr><td>{x['zona']}</td><td>{x['dias']}</td><td>{x['hora_inicio']:02d}–{x['hora_fin']:02d}</td>"
         f"<td>{'primero (×3)' if x['dia'] == 'primero' else 'otro (×2)'}</td><td>{_n(x.get('habitantes'))}</td>"
         f"<td>{_n(x['toneladas'], 1)}</td>"
-        f"<td>{x['rutas']}</td><td>{_n(x.get('rutas_min'))}</td><td>{_n(x['km'], 1)}</td>"
+        f"<td>{x['rutas']}</td><td class='solo-experto'>{_n(x.get('rutas_min'))}</td><td>{_n(x['km'], 1)}</td>"
         f"<td>{_n(x.get('horas'), 1)}</td><td>{_n(x.get('horas_recoleccion'), 1)}</td><td>{_n(x.get('galones'), 0)}</td>"
         f"<td>{_n(x['costo_usd'], 2)}</td><td>{enlace(x)}</td></tr>" for x in R['filas'])
 
@@ -1076,9 +1124,9 @@ def pagina(R, zonas, carpeta, dc=None):
     cifras = _cifras(R)
     botones = "".join(
         f'<button class="cifra" data-c="{i}" aria-expanded="false"><span class="num">{num}</span> '
-        f'<span class="uni">{uni}</span><span class="que">{_e(que)}</span><span class="ver">¿Cómo se calculó?</span></button>'
+        f'<span class="uni">{uni}</span><span class="que">{_e(que)}</span><span class="ver solo-experto">¿Cómo se calculó?</span></button>'
         for i, num, uni, que, _ in cifras)
-    paneles = "".join(f'<div class="calculo" id="c-{i}" hidden><h3>{_e(num)} {_e(uni)}: cómo se calculó</h3>{h}</div>'
+    paneles = "".join(f'<div class="calculo solo-experto" id="c-{i}" hidden><h3>{_e(num)} {_e(uni)}: cómo se calculó</h3>{h}</div>'
                       for i, num, uni, _, h in cifras)
 
     rutas = rutas_semana(R, carpeta)
@@ -1113,12 +1161,17 @@ def pagina(R, zonas, carpeta, dc=None):
     resumen_mapa = (f"{_n(s['costo_usd'], 0)} USD · {s['rutas']} rutas · {cam_max} camiones el día de más trabajo · "
                     f"{_n(s['km'], 0)} km · {_n(s['toneladas'], 0)} t")
 
+    sub_usuario = ("Plan de lunes a sábado para las 8 zonas de la EMAC" if not par
+                   else "Escenario · " + _e(texto_cambios(par)))
+
     cuerpo = f'''<header>
 <div class="titulo"><h1>Recolección de basura domiciliaria en Cuenca: la semana</h1>
-<p>8 zonas de la EMAC × 2 tipos de día · algoritmo genético · {_e(sub)}</p></div>
+<p class="solo-experto">8 zonas de la EMAC × 2 tipos de día · algoritmo genético · {_e(sub)}</p>
+<p class="solo-usuario">{sub_usuario}</p></div>
+<div class="cab-der">{vista.BOTONES}
 <nav class="pestanas" role="tablist">
-<button role="tab" data-p="mapa">Mapa</button><button role="tab" data-p="basura">Basura</button><button role="tab" data-p="parametros">Parámetros</button><button role="tab" data-p="resultados">Resultados</button><button role="tab" data-p="zonas">Zonas</button><button role="tab" data-p="escenario">Escenario</button>
-</nav></header>
+<button role="tab" data-p="mapa">Mapa</button><button role="tab" data-p="resultados">Resultados</button><button role="tab" data-p="zonas">Zonas</button><button role="tab" data-p="escenario">Escenario</button><button role="tab" data-p="basura" class="solo-experto">Basura</button><button role="tab" data-p="parametros" class="solo-experto">Parámetros</button><button role="tab" data-p="ayuda">Ayuda</button>
+</nav></div></header>
 
 <section id="p-mapa" class="pestana">
 <div id="mapa"></div>
@@ -1153,9 +1206,13 @@ def pagina(R, zonas, carpeta, dc=None):
 {_html_escenario(R)}
 </section>
 
+<section id="p-ayuda" class="pestana contenido" hidden>
+{_html_ayuda()}
+</section>
+
 <section id="p-resultados" class="pestana contenido" hidden>
 {aviso}
-<p class="nota">Haga clic en una cifra para ver cómo se calculó.</p>
+<p class="nota solo-experto">Haga clic en una cifra para ver cómo se calculó.</p>
 <div class="cifras">{botones}</div>
 {paneles}
 
@@ -1166,24 +1223,25 @@ def pagina(R, zonas, carpeta, dc=None):
 <p class="nota">Cada ruta llega a su primera parada al inicio del horario de su zona; antes viaja desde el garaje y después va al relleno y regresa. Un camión puede hacer dos de estas rutas si una regresa al garaje antes de que salga la otra; así se cuentan los camiones del día.</p>
 <figure>{horario_dia}</figure>""") if horario_dia else ""}
 {(f"""<h3>Llegadas al relleno de Pichacay por hora</h3>
-<p class="nota">Camiones que llegan a descargar en cada hora del día. Cada descarga toma {CONFIG['LANDFILL_TIME_H'] * 60:g} min (pesaje, espera y descarga); muchas llegadas en la misma hora pueden formar cola, algo que el modelo no simula.</p>
+<p class="nota">Camiones que llegan a descargar en cada hora del día. Cada descarga toma {CONFIG['LANDFILL_TIME_H'] * 60:g} min (pesaje, espera y descarga); muchas llegadas en la misma hora pueden formar cola, algo que el programa no calcula.</p>
 <figure>{svg_llegadas(llegadas_relleno(R, rutas))}</figure>""") if llegadas_relleno(R, rutas) else ""}
 
 <h2>Por zona y tipo de día</h2>
-<p class="nota">Primer día de la semana (lunes o martes): 3 días de basura acumulada; otros días: 2. «Rutas de un viaje» = techo(toneladas / {CONFIG['MAX_CAPACITY']:g} t): {'el mínimo, porque cada ruta hace un solo viaje al relleno (decisión D12)' if CONFIG['MAX_VIAJES_POR_RUTA'] == 1 else 'una referencia, no un mínimo, porque una ruta puede hacer más de un viaje al relleno'}.</p>
+<p class="nota">Primer día de la semana (lunes o martes): 3 días de basura acumulada; otros días: 2.</p>
+<p class="nota solo-experto">«Rutas de un viaje» = techo(toneladas / {CONFIG['MAX_CAPACITY']:g} t): {'el mínimo, porque cada ruta hace un solo viaje al relleno (decisión D12)' if CONFIG['MAX_VIAJES_POR_RUTA'] == 1 else 'una referencia, no un mínimo, porque una ruta puede hacer más de un viaje al relleno'}.</p>
 <h3>Costo de la semana por zona</h3>
 <figure>{svg_costo_semana_zona(R)}</figure>
 <p class="nota">Comparación de eficiencia entre zonas (USD por tonelada, km por tonelada y más) en la pestaña <a href="#zonas">Zonas</a>.</p>
 <details class="tabla"><summary>Ver la tabla completa por zona y tipo de día</summary>
-<div class="tabla-ancha"><table><tr><th>Zona</th><th>Días</th><th>Horario</th><th>Día</th><th>Habitantes</th><th>t</th><th>Rutas</th><th>Rutas de un viaje</th><th>km</th><th>Horas</th><th>Horas de recolección</th><th>Diésel (gal)</th><th>Costo (USD)</th><th>Rutas en el mapa</th></tr>{filas_zona}</table></div>
+<div class="tabla-ancha"><table><tr><th>Zona</th><th>Días</th><th>Horario</th><th>Día</th><th>Habitantes</th><th>t</th><th>Rutas</th><th class="solo-experto">Rutas de un viaje</th><th>km</th><th>Horas</th><th>Horas de recolección</th><th>Diésel (gal)</th><th>Costo (USD)</th><th>Rutas en el mapa</th></tr>{filas_zona}</table></div>
 </details>
 
 <h2>Contraste con datos de la EMAC</h2>
-<p class="nota">Cifras que el modelo no usa como dato y sirven para comprobar que los resultados son razonables (fuentes en docs/parametros.md).</p>
-<table class="izq"><tr><th>Indicador</th><th>Modelo</th><th>Referencia</th></tr>{filas_contraste}</table>
+<p class="nota">Cifras reales o de referencia que el programa no usa como dato. Sirven para comprobar que el plan es razonable<span class="solo-experto"> (fuentes en docs/parametros.md)</span>.</p>
+<table class="izq"><tr><th>Indicador</th><th>Este plan</th><th>Referencia</th></tr>{filas_contraste}</table>
 </section>
 '''
-    return (_CABEZA + cuerpo + _GUION.replace("__DATOS__", json.dumps(datos, ensure_ascii=False)))
+    return (_CABEZA.replace('/*VISTA*/', vista.CSS) + cuerpo + vista.GUION + _GUION.replace("__DATOS__", json.dumps(datos, ensure_ascii=False)))
 
 
 _CABEZA = '''<!DOCTYPE html>
@@ -1201,7 +1259,7 @@ a { color:var(--domo); }
 header { position:sticky; top:0; z-index:1000; display:flex; align-items:flex-end; justify-content:space-between; gap:16px;
   background:var(--blanco); border-bottom:1px solid var(--linea); padding:12px 24px 0; min-height:var(--alto-cab); }
 header h1 { margin:0; font-size:21px; font-weight:800; line-height:1.25; } header p { margin:2px 0 10px; color:var(--tenue); font-size:13px; }
-.pestanas { display:flex; gap:4px; }
+.pestanas { display:flex; gap:4px; flex-wrap:wrap; }
 .pestanas button { font:600 15px "Public Sans",sans-serif; color:var(--tenue); background:none; border:0; border-bottom:3px solid transparent;
   padding:10px 16px 12px; cursor:pointer; }
 .pestanas button:hover { color:var(--tinta); }
@@ -1284,7 +1342,17 @@ tr.total td { border-top:2px solid var(--tinta); font-weight:600; }
 tr.destaca td { background:#EEF3FB; }
 figure { margin:0; } figure svg { width:100%; height:auto; } svg .lbl { font-size:13px; fill:var(--tinta); } svg .val { font-size:12px; fill:var(--tinta); }
 svg .ref { stroke:var(--ocre); stroke-width:2; stroke-dasharray:4 3; } svg .tick { font-size:12px; fill:var(--ocre); }
+/*VISTA*/
+.cab-der { display:flex; flex-direction:column; align-items:flex-end; gap:2px; } .cab-der .vista { margin-bottom:2px; }
+body:not(.experto) .cifra { cursor:default; } body:not(.experto) .cifra:hover { border-color:var(--linea); }
+/* Pestaña Ayuda */
+table.dicc td:first-child { font-weight:600; } table.dicc.c4 { table-layout:fixed; }
+table.dicc.c4 th:nth-child(1) { width:21%; } table.dicc.c4 th:nth-child(2) { width:35%; } table.dicc.c4 th:nth-child(3) { width:15%; }
+table.dicc.c2 th:first-child, table.dicc.c3 th:first-child { width:30%; } table.dicc { margin-bottom:12px; }
+table.dicc.c7 { font-size:13px; min-width:1000px; }
 /* Pestaña Escenario */
+.pasos { margin:0 0 8px; padding-left:20px; max-width:80ch; }
+.barra-av { height:10px; background:var(--linea); border-radius:5px; overflow:hidden; max-width:480px; margin:8px 0; } .barra-av i { display:block; height:100%; background:var(--domo); }
 table.esc { table-layout:fixed; margin-bottom:8px; } table.esc th:nth-child(1) { width:46%; } table.esc th:nth-child(2) { width:30%; }
 table.esc td { text-align:left !important; vertical-align:middle; }
 table.esc td .ayuda { display:block; font-size:12.5px; color:var(--tenue); }
@@ -1313,22 +1381,25 @@ _GUION = '''<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/le
 <script src="clave_carto.js"></script>
 <script>
 const D = __DATOS__;
-// ---- Pestañas (la dirección guarda la pestaña: #mapa, #basura, #parametros, #resultados, #zonas, #escenario) ----
-const PEST = ['mapa', 'basura', 'parametros', 'resultados', 'zonas', 'escenario'];
+// ---- Pestañas (la dirección guarda la pestaña: #mapa, #basura, #parametros, #resultados, #zonas, #ayuda, #escenario) ----
+const PEST = ['mapa', 'basura', 'parametros', 'resultados', 'zonas', 'ayuda', 'escenario'];
+const SOLO_EXPERTO = ['basura', 'parametros'];
 // ---- Selector de parroquia ----
 const selPar = document.getElementById('sel-par');
 function verPar() { document.querySelectorAll('.bloque-par').forEach(b => { b.hidden = b.dataset.p !== selPar.value; }); }
 if (selPar) { selPar.addEventListener('change', verPar); verPar(); }
 function mostrar(p) {
-  if (!PEST.includes(p)) p = 'mapa';
+  if (!PEST.includes(p) || (SOLO_EXPERTO.includes(p) && !esExperto())) p = 'mapa';
   PEST.forEach(k => { document.getElementById('p-' + k).hidden = k !== p; });
   document.querySelectorAll('.pestanas button').forEach(b => b.setAttribute('aria-selected', b.dataset.p === p));
   if (p === 'mapa' && window.mapa) setTimeout(() => { mapa.invalidateSize(); if (!window.mapaAjustado && window.ajustarMapa) ajustarMapa(); }, 0);
 }
 document.querySelectorAll('.pestanas button').forEach(b => b.addEventListener('click', () => { location.hash = b.dataset.p; }));
 window.addEventListener('hashchange', () => mostrar(location.hash.slice(1)));
+document.addEventListener('vista', () => mostrar(location.hash.slice(1)));
 // ---- Cifras: cada una abre su cálculo ----
 document.querySelectorAll('.cifra').forEach(b => b.addEventListener('click', () => {
+  if (!esExperto()) return;
   const abierto = b.getAttribute('aria-expanded') === 'true';
   document.querySelectorAll('.cifra').forEach(x => x.setAttribute('aria-expanded', 'false'));
   document.querySelectorAll('.calculo').forEach(x => { x.hidden = true; });
@@ -1615,8 +1686,9 @@ ajustarMapa();
   function marcar() {
     let n = 0;
     campos.forEach(i => { const c = distinto(i); i.closest('tr').classList.toggle('cambiado', c); if (c) n++; });
-    $('esc-n').textContent = n ? n + (n === 1 ? ' parámetro cambiado' : ' parámetros cambiados')
-                               : 'Todos los parámetros con su valor por defecto';
+    const av = $('esc-avanzadas').querySelectorAll('tr.cambiado').length;
+    $('esc-n').textContent = n ? n + (n === 1 ? ' dato cambiado' : ' datos cambiados') + (av ? ` (${av} en opciones avanzadas)` : '')
+                               : 'Todos los datos con su valor normal';
   }
   campos.forEach(i => i.addEventListener('input', marcar));
   $('esc-defecto').addEventListener('click', () => { campos.forEach(i => { i.value = i.dataset.defecto; }); marcar(); });
@@ -1625,6 +1697,19 @@ ajustarMapa();
   const nombre = $('esc-nombre');
   const dos = n => String(n).padStart(2, '0'), t = new Date();
   nombre.value = `escenario-${t.getFullYear()}${dos(t.getMonth() + 1)}${dos(t.getDate())}-${dos(t.getHours())}${dos(t.getMinutes())}`;
+
+  // Detalle del cálculo: llena las opciones de la corrida; si se cambian a mano, queda «Personalizado».
+  const detalle = $('esc-detalle');
+  const OPS = ['esc-poblacion', 'esc-generaciones', 'esc-sin-mejora'];
+  const elegida = () => [...detalle.options].find(o => o.dataset.op && o.dataset.op === OPS.map(k => $(k).value.trim()).join(',') &&
+    o.dataset.semillas === $('esc-semillas').value.trim().split(/[\\s,;]+/).join(' '));
+  detalle.addEventListener('change', () => {
+    const o = detalle.selectedOptions[0]; if (!o.dataset.op) return;
+    o.dataset.op.split(',').forEach((v, i) => { $(OPS[i]).value = v; }); $('esc-semillas').value = o.dataset.semillas;
+  });
+  const verDetalle = () => { const o = elegida(); detalle.value = o ? o.value : 'propio'; };
+  [...OPS, 'esc-semillas'].forEach(k => $(k).addEventListener('input', verDetalle));
+  verDetalle();
 
   // Solo se envían los campos que cambian, en las unidades de src/config.py: los demás
   // conservan el valor exacto de config.py.
@@ -1648,7 +1733,7 @@ ajustarMapa();
     if (!/^[A-Za-z0-9_-]{1,40}$/.test(nombre.value)) errores.push('Nombre: de 1 a 40 letras sin tilde, números, - o _.');
     if (!semillas.length || semillas.some(x => !Number.isInteger(x))) errores.push('Semillas: números enteros separados por espacios o comas.');
     if (!zonas.length) errores.push('Zonas: elija al menos una.');
-    const corrida = { semillas, zonas };
+    const corrida = { semillas, zonas, desde_actual: $('esc-desde-actual').checked };
     [['esc-poblacion', 'poblacion'], ['esc-generaciones', 'generaciones'], ['esc-sin-mejora', 'sin_mejora'],
      ['esc-paralelo', 'paralelo']].forEach(([id, k]) => {
       const i = $(id), v = num(i.value);
@@ -1681,22 +1766,25 @@ ajustarMapa();
   function pintar(r) {
     const e = $('esc-estado'); const corriendo = r.estado === 'corriendo';
     $('esc-correr').disabled = corriendo; $('esc-detener').hidden = !corriendo;
-    if (r.estado === 'libre') e.innerHTML = 'No se ha corrido ningún escenario desde que se abrió el servidor.';
+    if (r.estado === 'libre') e.innerHTML = 'No hay ningún cálculo en curso.';
     else {
       const min = r.minutos != null ? ` · ${r.minutos.toFixed(1)} min` : '';
-      const cab = { corriendo: `Corriendo «${esc(r.nombre)}»${min}…`,
+      const cab = { corriendo: `Calculando «${esc(r.nombre)}»${min}…`,
         terminado: `<span class="ok">Terminó «${esc(r.nombre)}»${min}.</span>` +
-          (r.pagina ? ` <a href="/${esc(r.pagina)}">Abrir la portada del escenario</a>` : ' No se encontró su portada: revise el registro.'),
-        fallo: `<span class="mal">Falló «${esc(r.nombre)}» (código ${esc(r.codigo)})${min}.</span> El final del registro:`,
+          (r.pagina ? ` <a href="/${esc(r.pagina)}">Ver el resultado</a>` : ' No se encontró su resultado: revise el detalle técnico.'),
+        fallo: `<span class="mal">No se pudo calcular «${esc(r.nombre)}»${min}.</span> Muestre el detalle técnico a la persona encargada del programa.`,
         detenido: `<span class="mal">Se detuvo «${esc(r.nombre)}»${min}.</span>` }[r.estado];
-      e.innerHTML = `<p>${cab}</p>` + (r.registro ? `<pre>${esc(r.registro)}</pre>` : '');
+      const abierto = !!(e.querySelector('details') || {}).open;      // no cerrar el detalle en cada consulta
+      const av = corriendo && r.total ? `<div class="barra-av"><i style="width:${(r.hechas / r.total * 100).toFixed(0)}%"></i></div>` +
+        `<p>${r.hechas} de ${r.total} cálculos terminados. Puede seguir usando las otras pestañas; no cierre la ventana negra del programa.</p>` : '';
+      e.innerHTML = `<p>${cab}</p>${av}` + (r.registro ? `<details${abierto ? ' open' : ''}><summary>Detalle técnico</summary><pre>${esc(r.registro)}</pre></details>` : '');
     }
     const ant = r.anteriores || [];
     $('esc-anteriores').innerHTML = ant.length ? '<ul>' + ant.map(x => `<li><b>${esc(x.nombre)}</b>` +
       (x.creado ? ` <span class="tenue">(${esc(x.creado.replace('T', ' '))})</span>` : '') +
-      ` — ${esc(x.cambios || 'valores por defecto')}` +
-      (x.pagina ? ` · <a href="/${esc(x.pagina)}">portada</a>` : ' · <span class="tenue">sin portada</span>') + '</li>').join('') + '</ul>'
-      : 'Todavía no hay escenarios en esta carpeta.';
+      ` — ${esc(x.cambios || 'valores normales')}` +
+      (x.pagina ? ` · <a href="/${esc(x.pagina)}">ver</a>` : ' · <span class="tenue">sin resultado</span>') + '</li>').join('') + '</ul>'
+      : 'Todavía no hay escenarios.';
     clearTimeout(sondeo);
     if (corriendo) sondeo = setTimeout(consultar, 3000);
   }
@@ -1714,7 +1802,7 @@ ajustarMapa();
     ev.preventDefault();
     const p = pedido(); mensaje(p.errores); if (p.errores.length) return;
     const n = Object.keys(p.cuerpo.parametros).length, c = p.cuerpo.corrida;
-    if (!confirm(`¿Correr «${p.cuerpo.nombre}» con ${n} parámetro(s) cambiado(s), ${c.zonas.length} zona(s) y ${c.semillas.length} semilla(s)?`)) return;
+    if (!confirm(`¿Calcular «${p.cuerpo.nombre}»?\\n\\nDatos cambiados: ${n}\\nZonas: ${c.zonas.join(', ')}\\nDetalle: ${detalle.selectedOptions[0].textContent}`)) return;
     try { pintar(await api('correr', p.cuerpo)); }
     catch (e) { mensaje(e.errores || ['No se pudo contactar al servidor.']); }
   });

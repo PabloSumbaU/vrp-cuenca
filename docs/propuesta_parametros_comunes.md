@@ -97,7 +97,7 @@ mismos tramos que garaje → zona → relleno → garaje.
 | 7.1 | Precio del diésel | 3.019 | USD/gal | ARCH, vigente del 12 de diciembre de 2026 al 11 de enero de 2027 [10]. Cambia cada mes | A |
 | 7.2 | Rendimiento | 2.5 | km/gal | Consumo diario de ½ a ¾ de un tanque de 70–80 gal = 35–60 gal [22], para 95–120 km al día [2][18]: 1.6–3.4 km/gal. En EE. UU. se midieron 3.1–3.9 [11], pero Cuenca está a 2,500 m, con pendientes de hasta 30 % [2] | B |
 | 7.3 | Combustible por km | 1.208 | USD/km | 3.019 / 2.5 | — |
-| 7.4 | Mantenimiento y llantas | 0.967 | USD/km | Presupuesto 2024 de la EMAC: 1,320,414.19 USD/año ÷ (4,377 km/día × 312 días) [12] | B |
+| 7.4 | Mantenimiento y reparación | 0.967 | USD/km | Presupuesto 2024 de la EMAC: 1,320,414.19 USD/año ÷ (4,377 km/día × 312 días) [12] | B |
 | 7.5 | **Costo variable** | **2.175** | USD/km | 7.3 + 7.4 | — |
 | 7.6 | Emisiones | 10.21 kg/gal = 4.084 kg/km | kg CO2 | [13] | A |
 | 7.7 | Salario del chofer | 722.44 | USD/mes | Mínimo sectorial, chofer de camión pesado C1 [14], vigente en 2026 [15] | B |

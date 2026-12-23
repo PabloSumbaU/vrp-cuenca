@@ -42,41 +42,40 @@ def _p(clave, nombre, unidad, minimo, maximo, entero=False, escala=1.0, ayuda=""
 # valores sin sentido (o que rompen el programa); no son valores recomendados.
 GRUPOS = [
     ("Vehículo y jornada", [
-        _p('MAX_CAPACITY', "Capacidad por viaje", "t", 1, 40),
-        _p('MAX_SHIFT_TIME', "Jornada", "h", 1, 24),
-        _p('OFF_ROUTE_FRACTION', "Tiempo improductivo", "%", 0, 90, escala=100,
-           ayuda="Jornada efectiva = jornada × (1 − tiempo improductivo)"),
-        _p('MAX_COLLECTION_TIME', "Recolección máxima por ruta", "h", 0.5, 24,
+        _p('MAX_CAPACITY', "Capacidad del camión", "t", 1, 40),
+        _p('MAX_SHIFT_TIME', "Duración del turno", "h", 1, 24),
+        _p('OFF_ROUTE_FRACTION', "Tiempo del turno fuera de ruta", "%", 0, 90, escala=100,
+           ayuda="Inspección, salida, pausas y lavado. El resto del turno es para la ruta"),
+        _p('MAX_COLLECTION_TIME', "Tiempo máximo de recolección por ruta", "h", 0.5, 24,
            ayuda="De la llegada a la primera parada al fin de la última"),
         _p('MAX_VIAJES_POR_RUTA', "Viajes al relleno por ruta", "viajes", 1, 10, entero=True,
-           ayuda="1 = decisión D12; más de 1 permite descargar y seguir recogiendo"),
-        _p('LANDFILL_TIME_H', "Tiempo en el relleno", "min por viaje", 0, 240, escala=60),
+           ayuda="Con más de 1, el camión descarga y sigue recogiendo"),
+        _p('LANDFILL_TIME_H', "Permanencia en el relleno (pesaje, espera y descarga)", "min por viaje", 0, 240, escala=60),
         _p('STOP_TIME_SEC', "Tiempo fijo por parada", "s", 0, 600,
-           ayuda="0: la velocidad de recolección ya incluye las paradas (D6)"),
+           ayuda="0: la velocidad de recolección ya incluye las paradas"),
         _p('SERVICE_SEC_PER_KG', "Tiempo de servicio por kg", "s/kg", 0, 10),
     ]),
     ("Flota y camiones por día", [
-        _p('MAX_TRUCKS', "Flota", "rutas por horario", 1, 200, entero=True,
-           ayuda="Cada ruta de más suma una penalización que domina el costo"),
-        _p('MAX_RUTAS_POR_CAMION', "Rutas por camión al día", "rutas", 1, 2, entero=True,
+        _p('MAX_TRUCKS', "Camiones disponibles en cada horario", "camiones", 1, 200, entero=True,
+           ayuda="El plan evita usar más rutas que camiones en un mismo horario"),
+        _p('MAX_RUTAS_POR_CAMION', "Rutas que puede hacer un camión al día", "rutas", 1, 2, entero=True,
            ayuda="Solo cambia el conteo de camiones del resumen"),
-        _p('HOLGURA_CAMION_H', "Holgura entre rutas de un camión", "min", 0, 300, escala=60,
+        _p('HOLGURA_CAMION_H', "Tiempo entre dos rutas del mismo camión", "min", 0, 300, escala=60,
            ayuda="Solo cambia el conteo de camiones del resumen"),
     ]),
     ("Velocidades", [
-        _p('SPEED_COLLECTING', "Recolectando", "km/h", 0.5, 60),
-        _p('SPEED_DEADHEAD', "Traslado dentro de la zona", "km/h", 1, 120),
-        _p('COLLECTING_THRESHOLD_KM', "Distancia de recolección", "m", 0, 5000, escala=1000,
-           ayuda="Hasta esta distancia entre paradas, el camión va a velocidad de recolección"),
-        _p('SPEED_EMPTY_TO_ZONE', "Garaje o relleno → zona", "km/h", 1, 120),
-        _p('SPEED_FULL_TO_LANDFILL', "Zona → relleno", "km/h", 1, 120),
-        _p('SPEED_RETURN_EMPTY', "Relleno → garaje", "km/h", 1, 120),
+        _p('SPEED_COLLECTING', "Velocidad mientras recoge", "km/h", 0.5, 60),
+        _p('SPEED_DEADHEAD', "Velocidad entre paradas lejanas", "km/h", 1, 120),
+        _p('COLLECTING_THRESHOLD_KM', "Distancia entre paradas cercanas", "m", 0, 5000, escala=1000,
+           ayuda="Hasta esta distancia, el camión va a la velocidad de recolección"),
+        _p('SPEED_EMPTY_TO_ZONE', "Velocidad del garaje (o relleno) a la zona", "km/h", 1, 120),
+        _p('SPEED_FULL_TO_LANDFILL', "Velocidad de la zona al relleno", "km/h", 1, 120),
+        _p('SPEED_RETURN_EMPTY', "Velocidad del relleno al garaje", "km/h", 1, 120),
     ]),
     ("Combustible, mantenimiento y emisiones", [
         _p('FUEL_PRICE_PER_GALLON', "Precio del diésel", "USD/gal", 0, 20),
-        _p('KM_PER_GALLON', "Rendimiento", "km/gal", 0.5, 20),
-        _p('MAINTENANCE_USD_PER_KM', "Mantenimiento y llantas", "USD/km", 0, 10,
-           ayuda="Presupuesto 2024 de la EMAC ÷ km de recolección (docs/propuesta_mantenimiento.md)"),
+        _p('KM_PER_GALLON', "Rendimiento del camión", "km/gal", 0.5, 20),
+        _p('MAINTENANCE_USD_PER_KM', "Mantenimiento y reparación de los camiones", "USD/km", 0, 10),
         _p('CO2_KG_PER_GALLON', "CO2 por galón", "kg/gal", 0, 50),
         _p('CO_KG_PER_GALLON', "CO por galón", "g/gal", 0, 1000, escala=1000),
         _p('CO2_PRICE_USD_PER_KG', "Precio del carbono", "USD/kg CO2", 0, 10,
@@ -87,9 +86,9 @@ GRUPOS = [
         _p('NUM_COLLECTORS_PER_TRUCK', "Recolectores por ruta", "personas", 0, 10, entero=True),
         _p('SALARY_DRIVER', "Salario del chofer", "USD/mes", 0, 10000),
         _p('SALARY_COLLECTOR', "Salario del recolector", "USD/mes", 0, 10000),
-        _p('EMPLOYER_CHARGES_FRACTION', "Cargas del empleador", "%", 0, 200, escala=100),
+        _p('EMPLOYER_CHARGES_FRACTION', "Beneficios de ley que paga el empleador", "%", 0, 200, escala=100),
         _p('SBU_USD', "Salario básico unificado (décimo cuarto)", "USD", 0, 10000),
-        _p('WORKDAYS_PER_MONTH', "Jornadas al mes por persona", "jornadas", 1, 31),
+        _p('WORKDAYS_PER_MONTH', "Turnos al mes por persona", "turnos", 1, 31),
     ]),
     ("Algoritmo genético", [
         _p('MUTATION_PROBABILITY', "Probabilidad de mutación", "%", 0, 100, escala=100),
@@ -104,6 +103,18 @@ GRUPOS = [
 ]
 
 EDITABLES = {p['clave']: p for _, ps in GRUPOS for p in ps}
+
+# Los que ve primero el personal de la EMAC; los demás van en «Opciones avanzadas»
+# (Hito 15). Su explicación está en src/diccionario.py.
+BASICOS = [
+    ("Camiones y turnos", ['MAX_CAPACITY', 'MAX_TRUCKS', 'MAX_SHIFT_TIME', 'SPEED_COLLECTING', 'LANDFILL_TIME_H']),
+    ("Personal", ['NUM_DRIVERS_PER_TRUCK', 'NUM_COLLECTORS_PER_TRUCK', 'SALARY_DRIVER', 'SALARY_COLLECTOR']),
+    ("Diésel y mantenimiento", ['FUEL_PRICE_PER_GALLON', 'KM_PER_GALLON', 'MAINTENANCE_USD_PER_KM']),
+]
+# Valen 0 porque la velocidad de recolección ya incluye las paradas: la pestaña no los
+# muestra, salvo en la portada de un escenario que los cambió. Se siguen aceptando en
+# el archivo de parámetros, para el análisis de sensibilidad.
+OCULTOS = ('STOP_TIME_SEC', 'SERVICE_SEC_PER_KG')
 
 # Opciones de la corrida (argumentos de semana.py, no de CONFIG): (mínimo, máximo).
 LIMITES_CORRIDA = {'poblacion': (4, 500), 'generaciones': (1, 100000), 'sin_mejora': (0, 100000),
