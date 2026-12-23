@@ -43,8 +43,12 @@ from src.parametros_demanda import (GPC_URBANA_KG, POBLACION_CANTON_2022, PROPOR
 from src.recorte import LON_ESTACION, LAT_ESTACION, LON_RELLENO, LAT_RELLENO
 from src.reporte_rutas import svg_barras_h, _limite_geojson
 
-COLOR = {'LMV': ['#2F5DA8', '#4F7BC4', '#7A9DD6', '#1F3F78'],
-         'MJS': ['#C08A22', '#D7A443', '#E6C27A', '#8C6418']}
+# Pasteles por grupo de días (Hito 15): sirven de relleno. Para texto y botones se usa un
+# tono más oscuro del mismo color (--domo-txt, --ocre-txt), porque los pasteles no llegan
+# al contraste AA.
+COLOR = {'LMV': ['#5C85AD', '#7FA5CB', '#A6C2DD', '#3F6690'],
+         'MJS': ['#C89B63', '#DAB483', '#EACFA9', '#A5773F']}
+TONOS_CLAROS = {'LMV': ['#A9C4DD', '#C6D8E9', '#94B5D3'], 'MJS': ['#EACFA9', '#F1E0C8', '#DDBB8E']}
 from src.zonas import CALENDARIO as _CAL
 # [(día, grupo, tipo)] de lunes a sábado, del calendario de src/zonas.py.
 DIAS_SEMANA = [(d, g, t) for d in 'LMXJVS' for g, cal in _CAL.items() for t, v in cal.items() if d in v]
@@ -104,25 +108,25 @@ def svg_horario_dia(R, rutas, dia='primero', ancho=760, alto_fila=26, grupo=None
 
     out = [f'<svg viewBox="0 0 {ancho} {top + alto_g + 44}" role="img" aria-label="Horario de las zonas">']
     for h in range(h0, h1 + 1, 2):
-        out.append(f'<line x1="{x(h):.1f}" x2="{x(h):.1f}" y1="{top}" y2="{top + alto_g}" stroke="#D5DDE2"/>'
-                   f'<text x="{x(h):.1f}" y="{top + alto_g + 16}" text-anchor="middle" font-size="11" fill="#5B6B76">{h % 24:02d}:00</text>')
+        out.append(f'<line x1="{x(h):.1f}" x2="{x(h):.1f}" y1="{top}" y2="{top + alto_g}" stroke="#E2E6E0"/>'
+                   f'<text x="{x(h):.1f}" y="{top + alto_g + 16}" text-anchor="middle" font-size="11" fill="#63706B">{h % 24:02d}:00</text>')
     prev = None
     for i, (f, a, b) in enumerate(datos):
         y = top + i * alto_fila
         if prev and prev != f['dias']:
-            out.append(f'<line x1="0" x2="{ancho}" y1="{y}" y2="{y}" stroke="#1C2B36" stroke-width="1"/>')
+            out.append(f'<line x1="0" x2="{ancho}" y1="{y}" y2="{y}" stroke="#2C3531" stroke-width="1"/>')
         prev = f['dias']
         col = COLOR[f['dias']][0]
-        out.append(f'<text x="{izq - 10}" y="{y + alto_fila / 2 + 4:.1f}" text-anchor="end" font-size="12" fill="#1C2B36">'
+        out.append(f'<text x="{izq - 10}" y="{y + alto_fila / 2 + 4:.1f}" text-anchor="end" font-size="12" fill="#2C3531">'
                    f'Zona {f["zona"]}{"" if grupo else " · " + f["dias"]}</text>'
                    f'<rect x="{x(a):.1f}" y="{y + 6}" width="{x(b) - x(a):.1f}" height="{alto_fila - 12}" fill="{col}" opacity=".3">'
                    f'<title>Zona {f["zona"]}: primera salida {_hora(a)}, último regreso {_hora(b)}</title></rect>'
                    f'<rect x="{x(f["hora_inicio"]):.1f}" y="{y + 6}" width="{x(f["hora_fin"]) - x(f["hora_inicio"]):.1f}" '
                    f'height="{alto_fila - 12}" fill="{col}"><title>Zona {f["zona"]}: ventana de recolección '
                    f'{f["hora_inicio"]:02d}:00–{f["hora_fin"] % 24:02d}:00</title></rect>'
-                   f'<text x="{ancho - der + 10}" y="{y + alto_fila / 2 + 4:.1f}" font-size="12" fill="#5B6B76">'
+                   f'<text x="{ancho - der + 10}" y="{y + alto_fila / 2 + 4:.1f}" font-size="12" fill="#63706B">'
                    f'{f["rutas"]} rutas · {_hora(a)}–{_hora(b)}</text>')
-    out.append(f'<text x="{izq}" y="{top + alto_g + 36}" font-size="12" fill="#5B6B76">Oscuro: horario de recolección. '
+    out.append(f'<text x="{izq}" y="{top + alto_g + 36}" font-size="12" fill="#63706B">Oscuro: horario de recolección. '
                f'Claro: viajes desde el garaje, al relleno y de regreso.</text></svg>')
     return "".join(out)
 
@@ -330,10 +334,10 @@ def svg_habitantes_zona(dc, R, ancho=760, alto_fila=34):
         y = top + k * alto_fila
         info = next((f for f in R['filas'] if f['zona'] == z), None)
         dias = info['dias'] if info else 'LMV'
-        tonos = COLOR[dias][:3]
+        tonos = TONOS_CLAROS[dias]
         x = izq
         out.append(f'<text x="{izq - 10}" y="{y + alto_fila / 2 + 4:.1f}" text-anchor="end" font-size="13" '
-                   f'font-weight="600" fill="#1C2B36">Zona {z}</text>')
+                   f'font-weight="600" fill="#2C3531">Zona {z}</text>')
         partes = sorted(v['poblacion_por_parroquia'].items(), key=lambda kv: -kv[1])
         for n, (p, h) in enumerate(partes):
             ww = h / hmax * w
@@ -343,12 +347,12 @@ def svg_habitantes_zona(dc, R, ancho=760, alto_fila=34):
             if ww > 78:
                 nombre = _titulo(p)
                 nombre = nombre if len(nombre) * 6.6 < ww - 8 else nombre[:max(3, int((ww - 8) / 6.6)) - 1] + '…'
-                out.append(f'<text x="{x + 5:.1f}" y="{y + alto_fila / 2 + 4:.1f}" font-size="11" fill="#fff" '
+                out.append(f'<text x="{x + 5:.1f}" y="{y + alto_fila / 2 + 4:.1f}" font-size="11" fill="#2C3531" '
                            f'pointer-events="none">{_e(nombre)}</text>')
             x += ww
-        out.append(f'<text x="{x + 8:.1f}" y="{y + alto_fila / 2 + 4:.1f}" font-size="13" fill="#1C2B36">'
+        out.append(f'<text x="{x + 8:.1f}" y="{y + alto_fila / 2 + 4:.1f}" font-size="13" fill="#2C3531">'
                    f'<tspan font-weight="600">{v["poblacion"]:,.0f} hab</tspan>'
-                   f'<tspan fill="#5B6B76"> · {v["kg"] / 1000:.1f} t/día</tspan></text>')
+                   f'<tspan fill="#63706B"> · {v["kg"] / 1000:.1f} t/día</tspan></text>')
     out.append('</svg>')
     return "".join(out)
 
@@ -464,12 +468,12 @@ def svg_apiladas(filas, series, unidad, d=1, ancho=760, alto_fila=30, izq=70, de
     if ref:                         # debajo de las cifras, para que no las tape
         xr = izq + ref[0] / vmax * w
         out.append(f'<line x1="{xr:.1f}" x2="{xr:.1f}" y1="{top}" y2="{top + len(filas) * alto_fila}" '
-                   f'stroke="#1C2B36" stroke-dasharray="4 3"/><text x="{xr:.1f}" y="{top + len(filas) * alto_fila + 14}" '
-                   f'text-anchor="middle" font-size="11.5" fill="#1C2B36">{_e(ref[1])}</text>')
+                   f'stroke="#2C3531" stroke-dasharray="4 3"/><text x="{xr:.1f}" y="{top + len(filas) * alto_fila + 14}" '
+                   f'text-anchor="middle" font-size="11.5" fill="#2C3531">{_e(ref[1])}</text>')
     for k, (et, vs, txt) in enumerate(filas):
         y = top + k * alto_fila
         out.append(f'<text x="{izq - 10}" y="{y + alto_fila / 2 + 4:.1f}" text-anchor="end" font-size="13" '
-                   f'font-weight="600" fill="#1C2B36">{_e(et)}</text>')
+                   f'font-weight="600" fill="#2C3531">{_e(et)}</text>')
         x = izq
         for (nombre, col), v in zip(series, vs):
             if not v:
@@ -478,7 +482,7 @@ def svg_apiladas(filas, series, unidad, d=1, ancho=760, alto_fila=30, izq=70, de
             out.append(f'<rect x="{x:.1f}" y="{y + 5}" width="{ww:.1f}" height="{alto_fila - 10}" fill="{col}">'
                        f'<title>{_e(et)}, {_e(nombre)}: {v:,.{d}f} {unidad}</title></rect>')
             x += ww
-        out.append(f'<text x="{x + 8:.1f}" y="{y + alto_fila / 2 + 4:.1f}" font-size="12.5" fill="#1C2B36" '
+        out.append(f'<text x="{x + 8:.1f}" y="{y + alto_fila / 2 + 4:.1f}" font-size="12.5" fill="#2C3531" '
                    f'stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">{txt}</text>')
     out.append('</svg>')
     ley = "".join(f'<span><i style="background:{c}"></i>{_e(n)}</span>' for n, c in series)
@@ -494,7 +498,7 @@ def svg_costo_semana_zona(R):
         cp, co = (p or {}).get('costo_usd') or 0, (o or {}).get('costo_usd') or 0
         rp, ro = (p or {}).get('rutas') or 0, (o or {}).get('rutas') or 0
         filas.append((f"Zona {z}", [cp, 2 * co], f"{cp + 2 * co:,.0f} USD · {rp + 2 * ro} rutas"))
-    return svg_apiladas(filas, [("Primer día (lunes o martes)", "#1F3F78"), ("Otros dos días", "#7A9DD6")], "USD", d=0)
+    return svg_apiladas(filas, [("Primer día (lunes o martes)", "#5C85AD"), ("Otros dos días", "#B5CBE0")], "USD", d=0)
 
 
 def estadisticas_zonas(R, rutas):
@@ -543,7 +547,7 @@ def estadisticas_zonas(R, rutas):
     return out
 
 
-def _tarjeta_zona(e, promedio):
+def _tarjeta_zona(e, promedio, maximo):
     """Ficha de una zona: cuándo se recoge, sus cifras de la semana y su costo frente al promedio."""
     dif = (e['usd_t'] / promedio - 1) * 100 if promedio else 0
     if abs(dif) < 3:
@@ -552,9 +556,13 @@ def _tarjeta_zona(e, promedio):
         clase, texto = ("mas", f"{dif:.0f} % más que el promedio") if dif > 0 else ("menos", f"{-dif:.0f} % menos que el promedio")
     dias = "Lunes, miércoles y viernes" if e['dias'] == 'LMV' else "Martes, jueves y sábado"
     return (f'<article class="tz {e["dias"]}"><h3>Zona {e["zona"]}</h3><p class="cuando">{dias}<br>{e["horario"].replace("–", " a ")} h</p>'
-            f'<p class="grande">{e["usd_t"]:.1f} <small>USD por tonelada</small></p><p class="dif {clase}">{texto}</p>'
+            f'<p class="grande">{e["usd_t"]:.0f} <small>USD por tonelada</small></p>'
+            f'<div class="regla" title="La marca es el promedio de la ciudad: {promedio:.0f} USD por tonelada">'
+            f'<i style="width:{e["usd_t"] / maximo * 100:.0f}%"></i><b style="left:{promedio / maximo * 100:.0f}%"></b></div>'
+            f'<p class="dif {clase}">{texto}</p>'
+            f'<details class="mas cifras-zona"><summary>Ver cifras</summary>'
             f'<dl><div><dt>Basura</dt><dd>{_n(e["t"], 0)} t</dd></div><div><dt>Rutas</dt><dd>{e["rutas"]}</dd></div>'
-            f'<div><dt>Recorrido</dt><dd>{_n(e["km"], 0)} km</dd></div><div><dt>Costo</dt><dd>{_n(e["costo"], 0)} USD</dd></div></dl></article>')
+            f'<div><dt>Recorrido</dt><dd>{_n(e["km"], 0)} km</dd></div><div><dt>Costo</dt><dd>{_n(e["costo"], 0)} USD</dd></div></dl></details></article>')
 
 
 def _html_zonas(R, rutas):
@@ -571,7 +579,7 @@ def _html_zonas(R, rutas):
         [(f"Zona {e['zona']}", [e['tripulacion'] / e['t'], e['diesel'] / e['t'], e['mantenimiento'] / e['t']],
           f"<tspan font-weight='600'>{e['usd_t']:.1f} USD/t</tspan>")
          for e in E],
-        [("Personal", "#1F3F78"), ("Diésel", "#C08A22"), ("Mantenimiento y reparación", "#1D7A5F")], "USD/t",
+        [("Personal", "#5C85AD"), ("Diésel", "#C89B63"), ("Mantenimiento y reparación", "#5F8575")], "USD/t",
         ref=(usd_t_ciudad, f"ciudad: {usd_t_ciudad:.1f} USD/t"))
     con_km = all(e['km_tipo'] for e in E)
     km_t = ''
@@ -580,10 +588,10 @@ def _html_zonas(R, rutas):
             [(f"Zona {e['zona']}", [e['km_tipo'].get('recoleccion', 0) / e['t'],
                                     (e['km_tipo'].get('salida', 0) + e['km_tipo'].get('desde_relleno', 0)) / e['t'],
                                     e['km_tipo'].get('al_relleno', 0) / e['t'], e['km_tipo'].get('regreso', 0) / e['t']],
-              f"<tspan font-weight='600'>{e['km_t']:.1f} km/t</tspan><tspan fill='#5B6B76'> · {e['pct_rec']:.0f} % recolectando</tspan>")
+              f"<tspan font-weight='600'>{e['km_t']:.1f} km/t</tspan><tspan fill='#63706B'> · {e['pct_rec']:.0f} % recolectando</tspan>")
              for e in E],
-            [("Recolección", "#2F5DA8"), ("Hacia la zona (garaje o relleno)", "#B8C2CA"),
-             ("Hacia el relleno", "#C08A22"), ("Regreso al garaje", "#D5DDE2")], "km/t")
+            [("Recolección", "#5C85AD"), ("Hacia la zona (garaje o relleno)", "#C9D3CD"),
+             ("Hacia el relleno", "#C89B63"), ("Regreso al garaje", "#E2E6E0")], "km/t")
 
     def n(x, dd=1):
         return _n(x, dd) if x is not None else "—"
@@ -629,8 +637,9 @@ def _html_zonas(R, rutas):
     cara, barata = max(E, key=lambda e: e['usd_t']), min(E, key=lambda e: e['usd_t'])
     veces = cara['usd_t'] / barata['usd_t'] if barata['usd_t'] else 0
     return f"""<h2>Las 8 zonas, comparadas</h2>
-<p class="destacado">Recoger una tonelada cuesta <b>{usd_t_ciudad:.0f} USD</b> en promedio. La zona más cara es la <b>{cara['zona']}</b> ({cara['usd_t']:.0f} USD) y la más barata, la <b>{barata['zona']}</b> ({barata['usd_t']:.0f} USD).{f' Cuesta {veces:.1f} veces lo que cuesta la más barata.' if veces >= 1.1 else ''}</p>
-<div class="tarjetas">{"".join(_tarjeta_zona(e, usd_t_ciudad) for e in E)}</div>
+<p class="destacado">La <b>zona {cara['zona']}</b> es la más cara: {cara['usd_t']:.0f} USD por tonelada{f", {veces:.1f} veces lo que cuesta" if veces >= 1.1 else ", frente a"} la <b>zona {barata['zona']}</b>, la más barata ({barata['usd_t']:.0f} USD). El promedio es {usd_t_ciudad:.0f} USD.</p>
+<div class="fila-tit"><p class="nota">Cifras de una semana. La marca de cada barra es el promedio de la ciudad.</p><button type="button" class="boton" id="cifras-zonas" aria-expanded="false">Ver las cifras de todas</button></div>
+<div class="tarjetas">{"".join(_tarjeta_zona(e, usd_t_ciudad, cara['usd_t']) for e in E)}</div>
 <h2>Cuánto cuesta recoger una tonelada</h2>
 <p class="nota"><span class="solo-experto">Costo por tonelada. </span>Cada barra se divide en lo que se paga. La línea punteada es el promedio de la ciudad.</p>
 <figure>{costo_t}</figure>
@@ -675,12 +684,12 @@ def svg_llegadas(ll, clave, ancho=760, alto=190):
     izq, base, top = 46, alto - 40, 22
     bw = (ancho - izq - 10) / (h1 - h0)
     out = [f'<svg viewBox="0 0 {ancho} {alto}" role="img" aria-label="Número de camiones que llegan al relleno en cada hora">'
-           f'<text x="0" y="12" font-size="12" fill="#5B6B76">Número de camiones</text>']
+           f'<text x="0" y="12" font-size="12" fill="#63706B">Número de camiones</text>']
     paso = 1 if nmax <= 5 else 2 if nmax <= 10 else 5
     for n in range(0, nmax + 1, paso):
         y = base - n / nmax * (base - top - 14)
-        out.append(f'<line x1="{izq}" x2="{ancho - 10}" y1="{y:.1f}" y2="{y:.1f}" stroke="#DDE4EA"/>'
-                   f'<text x="{izq - 8}" y="{y + 4:.1f}" text-anchor="end" font-size="11" fill="#5B6B76">{n}</text>')
+        out.append(f'<line x1="{izq}" x2="{ancho - 10}" y1="{y:.1f}" y2="{y:.1f}" stroke="#E5E8E3"/>'
+                   f'<text x="{izq - 8}" y="{y + 4:.1f}" text-anchor="end" font-size="11" fill="#63706B">{n}</text>')
     for h in range(h0, h1):
         c, x = v.get(h, 0), izq + (h - h0) * bw
         hh = c / nmax * (base - top - 14)
@@ -689,9 +698,9 @@ def svg_llegadas(ll, clave, ancho=760, alto=190):
                        f'fill="{COLOR[clave[0]][0]}"><title>De {h % 24:02d}:00 a {(h + 1) % 24:02d}:00: {c} '
                        f'{"camión" if c == 1 else "camiones"}</title></rect>'
                        f'<text x="{x + bw / 2:.1f}" y="{base - hh - 4:.1f}" text-anchor="middle" font-size="12" '
-                       f'font-weight="600" fill="#1C2B36">{c}</text>')
-        out.append(f'<text x="{x + bw / 2:.1f}" y="{base + 15}" text-anchor="middle" font-size="10.5" fill="#5B6B76">{h % 24:02d}h</text>')
-    out.append(f'<text x="{izq + (ancho - izq - 10) / 2:.1f}" y="{alto - 6}" text-anchor="middle" font-size="12" fill="#5B6B76">Hora de llegada</text></svg>')
+                       f'font-weight="600" fill="#2C3531">{c}</text>')
+        out.append(f'<text x="{x + bw / 2:.1f}" y="{base + 15}" text-anchor="middle" font-size="10.5" fill="#63706B">{h % 24:02d}h</text>')
+    out.append(f'<text x="{izq + (ancho - izq - 10) / 2:.1f}" y="{alto - 6}" text-anchor="middle" font-size="12" fill="#63706B">Hora de llegada</text></svg>')
     return "".join(out)
 
 
@@ -761,10 +770,9 @@ def _html_calendario(R):
                 v = f.get(campo) or 0
                 suma, info = suma + v, f
                 tot[dd] += v
-                a = 0.12 + 0.88 * v / vmax
-                rgb = "47,93,168" if g == 'LMV' else "192,138,34"
-                letra = "#fff" if a > (.62 if g == 'LMV' else .85) else "#1C2B36"
-                celdas += (f'<td style="background:rgba({rgb},{a:.2f});color:{letra}" '
+                a = 0.10 + 0.60 * v / vmax            # hasta 0.70: el texto oscuro se lee sobre todos
+                rgb = "92,133,173" if g == 'LMV' else "200,155,99"
+                celdas += (f'<td style="background:rgba({rgb},{a:.2f})" '
                            f'title="Zona {z}, {DIA_LARGO[dd].lower()}: basura de {3 if t == "primero" else 2} días">{_n(v, d)}</td>')
             horario = f"{info['hora_inicio']:02d}–{info['hora_fin']:02d} h" if info else ""
             cuerpo += f'<tr><th scope="row">Zona {z}<small>{horario}</small></th>{celdas}<td class="suma">{_n(suma, d)}</td></tr>'
@@ -780,11 +788,11 @@ def _html_calendario(R):
 def _html_gasto(R):
     """En qué se gasta: una barra con personal, diésel y mantenimiento."""
     s = R['semana']
-    partes = [("Personal", costo_tripulacion_jornada() * s['rutas'], "#1F3F78"),
-              ("Diésel", costo_combustible_km() * s['km'], "#C08A22"),
-              ("Mantenimiento y reparación", CONFIG['MAINTENANCE_USD_PER_KM'] * s['km'], "#1D7A5F")]
+    partes = [("Personal", costo_tripulacion_jornada() * s['rutas'], "#5C85AD"),
+              ("Diésel", costo_combustible_km() * s['km'], "#C89B63"),
+              ("Mantenimiento y reparación", CONFIG['MAINTENANCE_USD_PER_KM'] * s['km'], "#5F8575")]
     total = sum(v for _, v, _ in partes) or 1
-    barra = "".join(f'<i style="width:{v / total * 100:.2f}%;background:{c}">{v / total * 100:.0f} %</i>' for _, v, c in partes)
+    barra = "".join(f'<i style="width:{v / total * 100:.2f}%;background:{c}{";color:#2C3531" if n == "Diésel" else ""}">{v / total * 100:.0f} %</i>' for n, v, c in partes)
     ley = "".join(f'<li><i style="background:{c}"></i>{n}<b>{_n(v, 0)} USD</b></li>' for n, v, c in partes)
     return f'<h2>En qué se gasta</h2><div class="gasto">{barra}</div><ul class="gasto-ley">{ley}</ul>'
 
@@ -1076,7 +1084,7 @@ def _html_capas_grafo(carpeta):
     casillas = [('calles', 'Calles', '<span class="raya" style="background:#5B6670"></span>'
                  '<span class="raya" style="background:#C0392B"></span>'),
                 ('nodos', 'Nodos del grafo', '<span class="punto" style="background:#5B6670"></span>'),
-                ('paradas', 'Paradas de recolección', '<span class="punto" style="background:#1D7A5F"></span>'),
+                ('paradas', 'Paradas de recolección', '<span class="punto" style="background:#5F8575"></span>'),
                 ('fusiones', 'Esquinas fusionadas en cada parada', '<span class="raya" style="background:#E67E22"></span>')]
     filas = "".join(f'<label{"" if k in ("calles", "paradas") else CLASE_EXPERTO}><input type="checkbox" data-capa="{k}"> {ic} {_e(t)}</label>'
                     for k, t, ic in casillas)
@@ -1233,10 +1241,12 @@ def pagina(R, zonas, carpeta, dc=None):
     filas_contraste = "".join(f"<tr><td>{_e(a)}</td><td><b>{_e(b)}</b></td><td>{_e(c)}</td></tr>" for a, b, c in contraste)
 
     cifras = _cifras(R)
-    botones = "".join(
+    PRINCIPALES = ('costo', 'rutas', 'camiones', 'km', 'toneladas')
+    boton = lambda i, num, uni, que: (
         f'<button class="cifra" data-c="{i}" aria-expanded="false"><span class="num">{num}</span> '
-        f'<span class="uni">{uni}</span><span class="que">{_e(que)}</span><span class="ver solo-experto">¿Cómo se calculó?</span></button>'
-        for i, num, uni, que, _ in cifras)
+        f'<span class="uni">{uni}</span><span class="que">{_e(que)}</span><span class="ver solo-experto">¿Cómo se calculó?</span></button>')
+    botones = "".join(boton(*x[:4]) for x in cifras if x[0] in PRINCIPALES)
+    otras = "".join(boton(*x[:4]) for x in cifras if x[0] not in PRINCIPALES)
     paneles = "".join(f'<div class="calculo solo-experto" id="c-{i}" hidden><h3>{_e(num)} {_e(uni)}: cómo se calculó</h3>{h}</div>'
                       for i, num, uni, _, h in cifras)
 
@@ -1287,8 +1297,8 @@ def pagina(R, zonas, carpeta, dc=None):
 <div id="tirador" role="separator" aria-orientation="vertical" aria-label="Ancho del panel" tabindex="0" title="Arrastre para cambiar el ancho del panel"><button type="button" id="plegar" aria-expanded="true" aria-controls="panel" title="Ocultar el panel">›</button></div>
 <aside id="panel">
 <div id="info"><h3>Zonas de recolección</h3>
-<p class="leyenda"><span style="background:#2F5DA8"></span>Lunes, miércoles y viernes<br><span style="background:#C08A22"></span>Martes, jueves y sábado<br>
-<span class="punto" style="background:#1C2B36"></span>Garaje <span class="punto" style="background:#A8455A"></span>Relleno de Pichacay</p>
+<p class="leyenda"><span style="background:#5C85AD"></span>Lunes, miércoles y viernes<br><span style="background:#C89B63"></span>Martes, jueves y sábado<br>
+<span class="punto" style="background:#2C3531"></span>Garaje <span class="punto" style="background:#A8525C"></span>Relleno de Pichacay</p>
 <p class="tenue">Haga clic en una zona para ver sus datos y sus rutas.</p>
 <ul class="mini"><li><b>{_n(s['costo_usd'], 0)}</b> USD por semana</li><li><b>{s['rutas']}</b> rutas</li><li><b>{cam_max}</b> camiones el día de más trabajo</li><li><b>{_n(s['toneladas'], 0)}</b> toneladas</li></ul>
 <p><a href="#resultados">Ver los resultados</a></p></div>
@@ -1304,7 +1314,7 @@ def pagina(R, zonas, carpeta, dc=None):
 
 <section id="p-parametros" class="pestana contenido" hidden>
 {aviso_par}
-<p class="nota">Todos los valores que usa el modelo, con su cálculo o su fuente. Las fuentes completas están en docs/parametros.md y en la propuesta de parámetros comunes compartida con los demás grupos.</p>
+<p class="nota">Todos los valores que usa el modelo, con su cálculo o su fuente. Las fuentes completas están en <code>docs/parametros.md</code> y en la propuesta de parámetros comunes compartida con los demás grupos.</p>
 {_html_parametros(R)}
 </section>
 
@@ -1324,6 +1334,7 @@ def pagina(R, zonas, carpeta, dc=None):
 {aviso}
 <p class="nota solo-experto">Haga clic en una cifra para ver cómo se calculó.</p>
 <div class="cifras">{botones}</div>
+{f'<details class="tabla"><summary>Horas, diésel y emisiones</summary><div class="cifras mas-cifras">{otras}</div></details>' if otras else ''}
 {paneles}
 
 {_html_gasto(R)}
@@ -1347,7 +1358,7 @@ def pagina(R, zonas, carpeta, dc=None):
 
 <div class="solo-experto">
 <h2>Contraste con datos de la EMAC</h2>
-<p class="nota">Cifras que el modelo no usa como dato y sirven para comprobar que los resultados son razonables (fuentes en docs/parametros.md).</p>
+<p class="nota">Cifras que el modelo no usa como dato y sirven para comprobar que los resultados son razonables (fuentes en <code>docs/parametros.md</code>).</p>
 <table class="izq"><tr><th>Indicador</th><th>Este plan</th><th>Referencia</th></tr>{filas_contraste}</table>
 </div>
 </section>
@@ -1359,42 +1370,45 @@ _CABEZA = '''<!DOCTYPE html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Recolección de basura en Cuenca: la semana</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-:root { --papel:#EEF3F8; --blanco:#FFFFFF; --tinta:#1C2B36; --tenue:#55656F; --linea:#D3DDE6; --domo:#2F5DA8; --noche:#1F3F78; --ocre:#C08A22; --verde:#1D7A5F; --suave:#E4ECF7; --alto-cab:80px; }
+:root { --papel:#F5F6F3; --blanco:#FCFDFB; --tinta:#2C3531; --tenue:#63706B; --linea:#E2E6E0; --domo:#5C85AD; --domo-txt:#3F6690; --noche:#3F6690; --ocre:#C89B63; --ocre-txt:#8A6230; --verde:#5F8575; --suave:#EAF1F7; --cabeza:#EEF1EC; --cabeza-txt:#4A5752; --sombra:0 2px 8px rgba(45,58,52,.04); --alto-cab:80px; }
 * { box-sizing: border-box; }
 html, body { height:100%; }
-body { margin:0; background:var(--papel); color:var(--tinta); font:400 16px/1.6 "Public Sans",system-ui,sans-serif; font-variant-numeric:tabular-nums; }
-a { color:var(--domo); }
+select, input { color:var(--tinta); } input[type=checkbox], input[type=range] { accent-color:var(--domo-txt); }
+select, input[type=number], input[type=text] { border:1px solid #C6CEC8; border-radius:6px; background:#fff; padding:4px 8px; }
+body { margin:0; background:var(--papel); color:var(--tinta); font:400 16px/1.6 Inter,system-ui,sans-serif; font-variant-numeric:tabular-nums; }
+a { color:var(--domo-txt); }
 header { position:sticky; top:0; z-index:1000; display:flex; align-items:flex-end; justify-content:space-between; gap:16px;
-  background:var(--noche); color:#fff; border-bottom:4px solid var(--ocre); padding:10px 24px 0; min-height:var(--alto-cab); }
-header h1 { margin:0; font-size:21px; font-weight:800; line-height:1.25; } header p { margin:2px 0 10px; color:#C9D6EC; font-size:13px; }
+  background:var(--blanco); color:var(--tinta); border-bottom:2px solid #DCE2DA; box-shadow:var(--sombra); padding:10px 24px 0; min-height:var(--alto-cab); }
+header h1 { margin:0; font-size:21px; font-weight:700; line-height:1.25; } header p { margin:2px 0 10px; color:var(--tenue); font-size:13px; }
 .pestanas { display:flex; gap:4px; flex-wrap:wrap; }
-.pestanas button { font:600 15px "Public Sans",sans-serif; color:#C9D6EC; background:none; border:0; border-bottom:3px solid transparent;
+.pestanas button { font:600 15px Inter,sans-serif; color:var(--tenue); background:none; border:0; border-bottom:3px solid transparent;
   padding:10px 16px 12px; cursor:pointer; }
-.pestanas button:hover { color:#fff; background:rgba(255,255,255,.08); }
-.pestanas button[aria-selected="true"] { color:#fff; background:rgba(255,255,255,.14); border-bottom-color:#fff; border-radius:4px 4px 0 0; }
-.pestanas button:focus-visible { outline:2px solid #fff; outline-offset:-3px; }
+.pestanas button:hover { color:var(--tinta); background:var(--suave); border-radius:6px 6px 0 0; }
+.pestanas button[aria-selected="true"] { color:var(--domo-txt); border-bottom-color:var(--domo); }
+.pestanas button:focus-visible { outline:2px solid var(--domo); outline-offset:-3px; }
 /* Mapa a pantalla completa */
 #p-mapa { display:grid; grid-template-columns:minmax(0,1fr) 14px var(--panel,340px); height:calc(100vh - var(--alto-cab)); }
 #p-mapa[hidden] { display:none; }
-#mapa { height:100%; background:#E9EEF1; }
+#mapa { height:100%; background:#EEF1EC; }
 #p-mapa.plegado { grid-template-columns:minmax(0,1fr) 14px 0; } #p-mapa.plegado #panel { visibility:hidden; padding:0; }
 #tirador { background:var(--suave); border-left:1px solid var(--linea); border-right:1px solid var(--linea); cursor:col-resize; display:flex; align-items:center; justify-content:center; touch-action:none; position:relative; z-index:900; }
-#tirador:hover, #tirador.activo, #tirador:focus-visible { background:#C5D5EC; outline:none; } .plegado #tirador { cursor:default; }
-#plegar { position:absolute; width:24px; height:44px; padding:0; border:1px solid var(--linea); border-radius:5px; background:var(--blanco); color:var(--domo); font:800 18px/1 sans-serif; cursor:pointer; } .plegado #plegar { right:0; }
+#tirador:hover, #tirador.activo, #tirador:focus-visible { background:#D8E5F0; outline:none; } .plegado #tirador { cursor:default; }
+#plegar { position:absolute; width:24px; height:44px; padding:0; border:1px solid var(--linea); border-radius:5px; background:var(--blanco); color:var(--domo-txt); font:800 18px/1 sans-serif; cursor:pointer; } .plegado #plegar { right:0; }
 #panel { container-type:inline-size; background:var(--blanco); padding:16px; font-size:14px; overflow:auto; display:flex; flex-direction:column; gap:12px; }
 #panel > * { flex:none; }
 .sec { border:1px solid var(--linea); border-radius:6px; background:var(--papel); } .sec > summary { cursor:pointer; font-weight:700; padding:9px 12px; } .sec > :not(summary) { padding:2px 12px 12px; }
 .mini { list-style:none; margin:10px 0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:6px; } .mini li { background:var(--suave); border-radius:6px; padding:8px 10px; font-size:12.5px; line-height:1.3; color:var(--tenue); } .mini b { display:block; font-size:19px; color:var(--noche); }
-#volver-zonas { font:600 13px inherit; color:var(--domo); background:var(--suave); border:0; border-radius:4px; padding:6px 10px; margin-bottom:10px; cursor:pointer; } #volver-zonas:hover { background:#C5D5EC; }
-.muestra { display:inline-block; width:16px; height:16px; border-radius:4px; margin-right:8px; vertical-align:-2px; }
+#volver-zonas { font:600 13px Inter,sans-serif; color:var(--domo-txt); background:var(--suave); border:0; border-radius:6px; padding:6px 10px; margin-bottom:10px; cursor:pointer; } #volver-zonas:hover { background:#D8E5F0; }
+.muestra { display:inline-block; width:16px; height:16px; border-radius:6px; margin-right:8px; vertical-align:-2px; }
 .tipos { display:grid; grid-template-columns:1fr; gap:10px; } @container (min-width:480px) { .tipos { grid-template-columns:1fr 1fr; } }
 .tipo { border:1px solid var(--linea); border-radius:6px; padding:10px 12px; } .tipo h4 { margin:0; font-size:15px; } #info .tipo p { margin:0 0 6px; font-size:12.5px; }
 .tipo dl, .tz dl { margin:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(96px,1fr)); gap:6px 10px; } .tipo dt, .tz dt { font-size:12px; color:var(--tenue); } .tipo dd, .tz dd { margin:0; font-weight:700; }
-.ver-rutas { display:inline-block; margin-top:10px; background:var(--domo); color:#fff; text-decoration:none; font-weight:600; font-size:13px; padding:6px 12px; border-radius:4px; } .ver-rutas:hover { background:var(--noche); }
-details.mas { font-size:13px; color:var(--tenue); margin:8px 0; } details.mas > summary { cursor:pointer; color:var(--domo); font-weight:600; } details.mas p { margin:6px 0; max-width:80ch; }
+.ver-rutas { display:inline-block; margin-top:10px; background:var(--domo-txt); color:#fff; text-decoration:none; font-weight:600; font-size:13px; padding:6px 12px; border-radius:6px; } .ver-rutas:hover { background:var(--noche); }
+details.mas { font-size:13px; color:var(--tenue); margin:8px 0; } details.mas > summary { cursor:pointer; color:var(--domo-txt); font-weight:600; } details.mas p { margin:6px 0; max-width:80ch; }
 #info h3 { margin:0 0 6px; font-size:19px; } #info p { margin:6px 0; } #info p.linea { margin:10px 0 0; }
 .leyenda span { display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-1px; }
 .leyenda .punto { border-radius:50%; margin-left:0; } .leyenda .punto + .punto, .leyenda span.punto:nth-of-type(4) { margin-left:12px; }
@@ -1404,7 +1418,7 @@ details.mas { font-size:13px; color:var(--tenue); margin:8px 0; } details.mas > 
 .dia-rutas #info-dia { display:block; font-size:13px; margin-top:4px; }
 .anim-dia { display:grid; grid-template-columns:auto 1fr; gap:6px 10px; align-items:center; margin-top:10px; font-size:13px; }
 .anim-dia[hidden] { display:none; }
-.anim-dia #ad-play { grid-column:1 / -1; font:600 13px inherit; padding:6px 10px; background:var(--domo); color:#fff; border:0; border-radius:3px; cursor:pointer; }
+.anim-dia #ad-play { grid-column:1 / -1; font:600 13px Inter,sans-serif; padding:6px 10px; background:var(--domo-txt); color:#fff; border:0; border-radius:6px; cursor:pointer; }
 .anim-dia input[type=range] { grid-column:1 / -1; width:100%; }
 .anim-dia .reloj { font-size:28px; font-weight:700; font-variant-numeric:tabular-nums; }
 .anim-dia .cont { color:var(--tenue); line-height:1.4; grid-column:1 / -1; }
@@ -1424,40 +1438,45 @@ details.mas { font-size:13px; color:var(--tenue); margin:8px 0; } details.mas > 
 .capas-grafo #g-info { font-size:13px; margin:6px 0 0; }
 .capas-grafo .clases { font-size:13px; color:var(--tenue); margin:4px 0 0 20px; }
 .capas-grafo .clases i { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:5px; }
-.num-zona { font:800 15px "Public Sans",sans-serif; color:#1C2B36; text-shadow:0 0 3px #fff, 0 0 3px #fff; text-align:center; }
+.num-zona { font:700 15px Inter,sans-serif; color:#2C3531; text-shadow:0 0 3px #fff, 0 0 3px #fff; text-align:center; }
 .leaflet-interactive:focus { outline:none; }
 /* Pestañas de texto */
 .contenido { max-width:1100px; margin:0 auto; padding:8px 24px 48px; }
-.contenido figure { background:var(--blanco); border:1px solid var(--linea); border-radius:8px; padding:14px 16px; }
+.contenido figure { background:var(--blanco); border:1px solid var(--linea); border-radius:10px; box-shadow:var(--sombra); padding:14px 16px; }
 table.num td { text-align:right; } table.num td:first-child { text-align:left; } table.num th:not(:first-child) { text-align:right; }
-.seg { display:inline-flex; flex-wrap:wrap; gap:4px; background:#D9E3F1; border-radius:8px; padding:4px; margin:4px 0 12px; }
-.seg button { font:600 14px "Public Sans",sans-serif; border:0; border-radius:6px; padding:7px 14px; background:none; color:var(--noche); cursor:pointer; } .seg button:hover { background:rgba(255,255,255,.6); } .seg button[aria-pressed="true"] { background:var(--noche); color:#fff; }
-.resumen-dia, .destacado { background:var(--suave); border-radius:8px; padding:12px 16px; margin:0 0 8px; } .destacado { font-size:17px; margin:12px 0; }
+.seg { display:inline-flex; flex-wrap:wrap; gap:4px; background:#EEF1EC; border-radius:10px; padding:4px; margin:4px 0 12px; }
+.seg button { font:600 14px Inter,sans-serif; border:0; border-radius:6px; padding:7px 14px; background:none; color:var(--noche); cursor:pointer; } .seg button:hover { background:rgba(255,255,255,.6); } .seg button[aria-pressed="true"] { background:var(--noche); color:#fff; }
+.resumen-dia, .destacado { background:var(--suave); border-radius:10px; padding:12px 16px; margin:0 0 8px; } .destacado { font-size:17px; margin:12px 0; }
 table.calendario { border-collapse:separate; border-spacing:3px; background:none; min-width:680px; table-layout:fixed; } table.calendario th, table.calendario td { border:0; border-radius:5px; text-align:center !important; vertical-align:middle; padding:8px 6px; }
-table.calendario th[scope=row] { text-align:left !important; background:none; color:var(--tinta); } table.calendario small { display:block; font-weight:400; font-size:12px; color:var(--tenue); } table.calendario td { font-weight:600; font-size:15px; } table.calendario td.vacia { background:rgba(255,255,255,.55); } table.calendario .suma { background:var(--blanco); font-weight:800; } table.calendario .pie td { background:var(--blanco); }
-.gasto { display:flex; height:44px; border-radius:8px; overflow:hidden; } .gasto i { font-style:normal; font-weight:700; color:#fff; display:flex; align-items:center; justify-content:center; min-width:0; }
-.gasto-ley { list-style:none; margin:10px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:8px 28px; font-size:14px; } .gasto-ley i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:7px; vertical-align:-1px; } .gasto-ley b { margin-left:8px; }
-.tarjetas { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; } .tz { background:var(--blanco); border:1px solid var(--linea); border-top:5px solid var(--domo); border-radius:8px; padding:12px 14px; } .tz.MJS { border-top-color:var(--ocre); }
-.contenido .tz h3 { margin:0; } .tz .cuando { margin:2px 0 8px; font-size:13px; color:var(--tenue); line-height:1.4; } .tz .grande { margin:0; font-size:26px; font-weight:800; line-height:1.1; } .tz .grande small { font-size:13px; font-weight:400; color:var(--tenue); }
-.tz .dif { display:inline-block; margin:6px 0 10px; font-size:12.5px; font-weight:600; border-radius:12px; padding:2px 10px; } .dif.mas { background:#F8E5E8; color:#8E2F44; } .dif.menos { background:#DFF1EA; color:#14614A; } .dif.igual { background:var(--suave); color:var(--noche); } .tz dl { grid-template-columns:1fr 1fr; }
+table.calendario th[scope=row] { text-align:left !important; background:none; color:var(--tinta); } table.calendario small { display:block; font-weight:400; font-size:12px; color:var(--tenue); } table.calendario td { font-weight:600; font-size:15px; } table.calendario td.vacia { background:rgba(255,255,255,.55); } table.calendario .suma { background:var(--blanco); font-weight:700; } table.calendario .pie td { background:var(--blanco); }
+.gasto { display:flex; height:44px; border-radius:10px; overflow:hidden; } .gasto i { font-style:normal; font:700 19px "Plus Jakarta Sans",Inter,sans-serif; color:#fff; display:flex; align-items:center; justify-content:center; min-width:0; }
+.gasto-ley { list-style:none; margin:10px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:8px 28px; font-size:14px; } .gasto-ley i { display:inline-block; width:12px; height:12px; border-radius:6px; margin-right:7px; vertical-align:-1px; } .gasto-ley b { margin-left:8px; }
+.tarjetas { align-items:start; display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; } .tz { background:var(--blanco); border:1px solid var(--linea); border-top:3px solid var(--domo); border-radius:10px; box-shadow:var(--sombra); padding:14px 16px; } .tz.MJS { border-top-color:var(--ocre); }
+.contenido .tz h3 { margin:0; } .tz .cuando { margin:2px 0 8px; font-size:13px; color:var(--tenue); line-height:1.4; } .tz .grande { margin:0; font-size:26px; font-weight:700; line-height:1.1; } .tz .grande small { font-size:13px; font-weight:400; color:var(--tenue); }
+.tz .dif { display:inline-block; margin:6px 0 10px; font-size:12.5px; font-weight:600; border-radius:12px; padding:2px 10px; } .dif.mas { background:#F7E9E8; color:#8C4A52; } .dif.menos { background:#E6EFEA; color:#3F6354; } .dif.igual { background:var(--suave); color:var(--noche); } .tz dl { grid-template-columns:1fr 1fr; padding-top:6px; }
+.tz .regla { position:relative; height:6px; border-radius:6px; background:var(--cabeza); margin:10px 0 12px; } .tz .regla i { position:absolute; left:0; top:0; bottom:0; border-radius:6px; background:var(--domo); } .tz.MJS .regla i { background:var(--ocre); } .tz .regla b { position:absolute; top:-3px; bottom:-3px; width:2px; background:var(--tinta); }
+.tz details.mas { margin:0; border-top:1px solid var(--linea); padding-top:8px; }
+.fila-tit { display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; justify-content:space-between; margin:0 0 10px; } .fila-tit .nota { margin:0; }
+.boton { font:600 13px Inter,sans-serif; color:var(--domo-txt); background:var(--blanco); border:1px solid var(--linea); border-radius:6px; padding:6px 12px; cursor:pointer; } .boton:hover { background:var(--suave); }
 .indice-ayuda { display:flex; flex-wrap:wrap; gap:8px; margin:20px 0 0; } .indice-ayuda a { background:var(--blanco); border:1px solid var(--linea); border-radius:16px; padding:5px 14px; text-decoration:none; font-weight:600; font-size:14px; } a.fuente { display:block; margin-top:3px; }
-h2 { font-size:22px; font-weight:800; margin:40px 0 10px; color:var(--noche); padding-left:12px; border-left:5px solid var(--ocre); line-height:1.25; scroll-margin-top:calc(var(--alto-cab) + 12px); } h3 { font-size:18px; margin:0 0 8px; }
-table { border-collapse:collapse; width:100%; font-size:14px; background:var(--blanco); }
-th, td { border-bottom:1px solid var(--linea); padding:6px 8px; text-align:left; vertical-align:top; }
-th { font-weight:600; color:var(--noche); background:var(--suave); }
+h2 { font-size:21px; font-weight:700; margin:44px 0 10px; color:var(--tinta); padding-top:18px; border-top:2px solid #DCE2DA; line-height:1.25; scroll-margin-top:calc(var(--alto-cab) + 12px); } .contenido > h2:first-child, .contenido > div > h2:first-child, .contenido > div > .indice-ayuda + h2 { border-top:0; padding-top:0; margin-top:28px; } h3 { font-size:18px; margin:0 0 8px; }
+table { border-collapse:collapse; width:100%; font-size:14px; background:var(--blanco); font-variant-numeric:tabular-nums; }
+th, td { border-bottom:1px solid #E5E8E3; padding:8px 10px; text-align:left; vertical-align:top; }
+th { font-weight:600; color:var(--cabeza-txt); background:var(--cabeza); }
+.param tr:nth-child(even) td { background:#F8FAF7; }
 td:nth-child(n+3) { text-align:right; } .izq td, .param td { text-align:left !important; }
 .param { table-layout:fixed; } .param th:nth-child(1) { width:25%; } .param th:nth-child(2) { width:25%; } .param td:first-child { font-weight:600; } .param td.como { color:var(--tenue); }
 .tenue, .nota { color:var(--tenue); } .nota { font-size:14px; max-width:80ch; }
-.aviso { background:#FBF3E2; border-left:3px solid var(--ocre); padding:8px 12px; }
+.aviso { background:#FAF3E8; border-left:3px solid var(--ocre); padding:8px 12px; }
 .cifras { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px,1fr)); gap:10px; padding-top:14px; }
-.cifra { display:flex; flex-direction:column; align-items:flex-start; text-align:left; font:inherit; color:inherit; background:var(--blanco); border:1px solid var(--linea); border-left:5px solid var(--domo); border-radius:8px; padding:12px 14px; cursor:pointer; }
-.cifra:nth-child(4n+2) { border-left-color:var(--ocre); } .cifra:nth-child(4n+3) { border-left-color:var(--verde); } .cifra:nth-child(4n) { border-left-color:#A8455A; }
+.cifra { display:flex; flex-direction:column; align-items:flex-start; text-align:left; font:inherit; color:inherit; background:var(--blanco); border:1px solid var(--linea); border-radius:10px; box-shadow:var(--sombra); padding:14px 16px; cursor:pointer; }
+.cifras.mas-cifras { padding-top:8px; } .mas-cifras .num { font-size:26px; }
 .cifra:hover { border-color:var(--domo); }
 .cifra[aria-expanded="true"] { border-color:var(--domo); box-shadow:inset 0 -3px 0 var(--domo); }
-.cifra .num { font-size:36px; font-weight:800; line-height:1; letter-spacing:-0.02em; }
-.cifra:first-child .num { color:var(--domo); } .cifra .uni { font-size:16px; font-weight:600; }
+.cifra .num { font-size:36px; font-weight:700; line-height:1; letter-spacing:-0.02em; }
+.cifra:first-child .num { color:var(--domo-txt); } .cifra .uni { font-size:16px; font-weight:600; }
 .cifra .que { display:block; font-size:13px; color:var(--tenue); margin-top:6px; line-height:1.35; }
-.cifra .ver { display:block; font-size:13px; color:var(--domo); font-weight:600; margin-top:8px; }
+.cifra .ver { display:block; font-size:13px; color:var(--domo-txt); font-weight:600; margin-top:8px; }
 .calculo { scroll-margin-top:calc(var(--alto-cab) + 12px); background:var(--blanco); border:1px solid var(--domo); border-top-width:3px; padding:16px 18px; margin-top:10px; }
 .ecs { display:flex; flex-direction:column; gap:8px; }
 table.vars td, table.vars th { text-align:left !important; } table.vars td.sim { white-space:nowrap; font-weight:600; } table.vars td.como { color:var(--tenue); font-size:13px; }
@@ -1467,7 +1486,7 @@ details.detalle > summary { cursor:pointer; font-weight:600; font-size:17px; pad
 .svg-hab { width:100%; display:block; } .svg-apil { width:100%; display:block; }
 .leyenda-ap { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:13px; color:var(--tenue); margin:4px 0 0 70px; }
 .leyenda-ap i { display:inline-block; width:11px; height:11px; margin-right:6px; vertical-align:-1px; }
-details.tabla > summary { cursor:pointer; color:var(--domo); margin:8px 0; }
+details.tabla > summary { cursor:pointer; color:var(--domo-txt); margin:8px 0; }
 .contenido h3 { margin-top:28px; } .contenido figure { margin:12px 0 8px; }
 .ec { background:var(--blanco); border:1px solid var(--linea); border-left:3px solid var(--domo); padding:10px 14px; font-size:16px; }
 .ec .lhs { font-weight:700; } .ec .dice { display:block; font-size:13px; color:var(--tenue); margin-top:2px; }
@@ -1479,16 +1498,16 @@ table.cuenta { width:auto; min-width:60%; } table.cuenta td:nth-child(2) { color
 table.calc td:not(:first-child) { text-align:right; } table.calc.pz td:nth-child(2) { text-align:left; }
 table.calc.pz td:nth-child(5) { color:var(--tenue); }
 tr.total td { border-top:2px solid var(--tinta); font-weight:600; }
-tr.destaca td { background:#EEF3FB; }
+tr.destaca td { background:#EAF1F7; }
 figure { margin:0; } figure svg { width:100%; height:auto; } svg .lbl { font-size:13px; fill:var(--tinta); } svg .val { font-size:12px; fill:var(--tinta); }
-svg .ref { stroke:var(--ocre); stroke-width:2; stroke-dasharray:4 3; } svg .tick { font-size:12px; fill:var(--ocre); }
+svg .ref { stroke:var(--ocre); stroke-width:2; stroke-dasharray:4 3; } svg .tick { font-size:12px; fill:var(--ocre-txt); }
 /*VISTA*/
 .cab-der { display:flex; flex-direction:column; align-items:flex-end; gap:2px; } .cab-der .vista { margin-bottom:2px; }
 body:not(.experto) .cifra { cursor:default; } 
 /* Pestaña Ayuda */
 table.dicc td:first-child { font-weight:600; } table.dicc.c4 { table-layout:fixed; }
 table.dicc.c4 th:nth-child(1) { width:21%; } table.dicc.c4 th:nth-child(2) { width:35%; } table.dicc.c4 th:nth-child(3) { width:15%; }
-table.dicc.c2 th:first-child, table.dicc.c3 th:first-child { width:24%; } table.dicc tr:nth-child(even) td { background:#F7FAFD; } table.dicc { margin-bottom:12px; }
+table.dicc.c2 th:first-child, table.dicc.c3 th:first-child { width:24%; } table.dicc tr:nth-child(even) td { background:#F8FAF7; } table.dicc { margin-bottom:12px; }
 table.dicc.c6 { font-size:13px; min-width:960px; }
 /* Pestaña Escenario */
 .pasos { margin:0 0 8px; padding-left:20px; max-width:80ch; }
@@ -1499,16 +1518,16 @@ table.esc td .ayuda { display:block; font-size:12.5px; color:var(--tenue); }
 table.esc td.campo input[type=number] { width:120px; font:inherit; padding:3px 6px; text-align:right; }
 table.esc td.campo input[type=text] { width:260px; max-width:100%; font:inherit; padding:3px 6px; }
 table.esc td.defecto { color:var(--tenue); }
-table.esc tr.cambiado td { background:#EEF3FB; } table.esc tr.cambiado td.campo input { border:2px solid var(--domo); font-weight:600; }
+table.esc tr.cambiado td { background:#EAF1F7; } table.esc tr.cambiado td.campo input { border:2px solid var(--domo); font-weight:600; }
 label.zona { margin-right:12px; white-space:nowrap; }
 .esc-cuenta { display:flex; flex-wrap:wrap; gap:8px 14px; align-items:center; font-weight:600; }
 .esc-botones { display:flex; flex-wrap:wrap; gap:10px; margin-top:18px; }
-#p-escenario button { font:600 14px inherit; padding:7px 14px; border:1px solid var(--linea); background:var(--blanco); color:var(--tinta); border-radius:3px; cursor:pointer; }
-#p-escenario button.principal { background:var(--domo); border-color:var(--domo); color:#fff; }
+#p-escenario button { font:600 14px Inter,sans-serif; padding:7px 14px; border:1px solid var(--linea); background:var(--blanco); color:var(--tinta); border-radius:6px; cursor:pointer; }
+#p-escenario button.principal { background:var(--domo-txt); border-color:var(--domo-txt); color:#fff; }
 #p-escenario button:disabled { opacity:.5; cursor:not-allowed; }
-#esc-msg ul { margin:8px 0; color:#A8455A; }
+#esc-msg ul { margin:8px 0; color:#A8525C; }
 #esc-estado pre { background:var(--blanco); border:1px solid var(--linea); padding:10px 12px; font-size:12px; max-height:320px; overflow:auto; white-space:pre-wrap; color:var(--tinta); }
-#esc-estado .ok { color:#2E7D4F; font-weight:600; } #esc-estado .mal { color:#A8455A; font-weight:600; }
+#esc-estado .ok { color:#3F6354; font-weight:600; } #esc-estado .mal { color:#A8525C; font-weight:600; }
 #esc-anteriores li { margin:4px 0; }
 @media (max-width: 900px) {
   header { flex-direction:column; align-items:flex-start; } :root { --alto-cab:120px; }
@@ -1545,6 +1564,12 @@ document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click'
 }));
 document.querySelectorAll('[data-ir-a]').forEach(a => a.addEventListener('click', e => { e.preventDefault();
   a.closest('.solo-usuario, .solo-experto').querySelector(`[data-seccion="${a.dataset.irA}"]`).scrollIntoView({ behavior: 'smooth' }); }));
+const todasZ = document.getElementById('cifras-zonas');
+if (todasZ) todasZ.addEventListener('click', () => {
+  const abrir = todasZ.getAttribute('aria-expanded') !== 'true';
+  document.querySelectorAll('.cifras-zona').forEach(d => { d.open = abrir; });
+  todasZ.setAttribute('aria-expanded', abrir); todasZ.textContent = abrir ? 'Ocultar las cifras' : 'Ver las cifras de todas';
+});
 // ---- Cifras: cada una abre su cálculo ----
 document.querySelectorAll('.cifra').forEach(b => b.addEventListener('click', () => {
   if (!esExperto()) return;
@@ -1583,14 +1608,14 @@ sel.innerHTML = FONDOS.map(f => `<option value="${f.id}" ${usable(f) ? '' : 'dis
 sel.value = FONDOS.find(usable).id;
 sel.addEventListener('change', () => ponerFondo(sel.value));
 ponerFondo(sel.value);
-if (D.limite) L.geoJSON(D.limite, { style: { color: '#1C2B36', weight: 1.2, opacity: .5, fill: false }, interactive: false }).addTo(mapa);
+if (D.limite) L.geoJSON(D.limite, { style: { color: '#2C3531', weight: 1.2, opacity: .5, fill: false }, interactive: false }).addTo(mapa);
 const fmt = (x, d) => x.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 function ficha(p) {
   const fila = (d, et, nota) => p[d] ? `<div class="tipo"><h4>${et}</h4><p class="tenue">${nota}</p><dl>` +
      `<div><dt>Basura</dt><dd>${fmt(p[d].t,1)} t</dd></div><div><dt>Rutas</dt><dd>${p[d].rutas}</dd></div>` +
-     `<div><dt>Recorrido</dt><dd>${fmt(p[d].km,0)} km</dd></div><div><dt>Costo</dt><dd>${fmt(p[d].costo,0)} USD</dd></div>` +
+     `<div><dt>Costo</dt><dd>${fmt(p[d].costo,0)} USD</dd></div></dl><details class="mas"><summary>Más datos</summary><dl><div><dt>Recorrido</dt><dd>${fmt(p[d].km,0)} km</dd></div>` +
      (p[d].horas != null ? `<div><dt>Horas en ruta</dt><dd>${fmt(p[d].horas,1)} h</dd></div><div><dt>Diésel</dt><dd>${fmt(p[d].gal,0)} gal</dd></div>` : '') +
-     `</dl><a class="ver-rutas" href="${p[d].reporte}">Ver estas rutas</a></div>` : '';
+     `</dl></details><a class="ver-rutas" href="${p[d].reporte}">Ver estas rutas</a></div>` : '';
   const lmv = p.dias === 'LMV';
   return `<button type="button" id="volver-zonas">‹ Todas las zonas</button>` +
     `<h3><i class="muestra" style="background:${p.color}"></i>Zona ${p.zona}</h3><p>${lmv ? 'Lunes, miércoles y viernes' : 'Martes, jueves y sábado'}, de ${p.horario.replace('–', ' a ')} h.` +
@@ -1604,8 +1629,8 @@ let zonaSel = null;
 function estiloZona(f) {
   const p = f.properties, dia = (document.getElementById('dia-rutas') || {}).value, cal = dia ? D.calendario[dia] : null;
   const capas = !!document.querySelector('.capas-grafo input:checked'), sel = zonaSel === p.zona, tenue = cal || capas;
-  return { fillColor: p.color, fillOpacity: cal ? (p.dias === cal.grupo ? .16 : .05) : capas ? .28 : sel ? .75 : .6,
-           color: sel ? '#1C2B36' : tenue ? p.color : '#fff', weight: sel ? 4 : tenue ? 2.5 : 2 };
+  return { fillColor: p.color, fillOpacity: cal ? (p.dias === cal.grupo ? .16 : .05) : capas ? .3 : sel ? .85 : .7,
+           color: sel ? '#2C3531' : tenue ? p.color : '#fff', weight: sel ? 4 : tenue ? 2.5 : 2 };
 }
 function pintarZonas() { capa.setStyle(estiloZona); capa.eachLayer(l => { if (l.feature.properties.zona === zonaSel) l.bringToFront(); }); }
 const infoZonas = document.getElementById('info').innerHTML;
@@ -1689,13 +1714,13 @@ function prepararDia(d) {
   const h0 = Math.floor(t0 / 3600), h1 = Math.ceil(t1 / 3600), W = 300, izq = 46, fila = 16, alto = zs.length * fila + 18;
   const X = t => izq + (t / 3600 - h0) / (h1 - h0) * (W - izq - 4);
   let svg = `<svg viewBox="0 0 ${W} ${alto}" id="ad-svg" role="img" aria-label="Horario de las zonas del día">`;
-  for (let h = h0; h <= h1; h += 2) svg += `<line x1="${X(h * 3600)}" x2="${X(h * 3600)}" y1="0" y2="${zs.length * fila}" stroke="#D5DDE2"/>` +
-    `<text x="${X(h * 3600)}" y="${zs.length * fila + 12}" font-size="9" text-anchor="middle" fill="#5B6B76">${String(h % 24).padStart(2, '0')}h</text>`;
+  for (let h = h0; h <= h1; h += 2) svg += `<line x1="${X(h * 3600)}" x2="${X(h * 3600)}" y1="0" y2="${zs.length * fila}" stroke="#E2E6E0"/>` +
+    `<text x="${X(h * 3600)}" y="${zs.length * fila + 12}" font-size="9" text-anchor="middle" fill="#63706B">${String(h % 24).padStart(2, '0')}h</text>`;
   zs.forEach((z, k) => { const y = k * fila;
-    svg += `<text x="0" y="${y + 11}" font-size="10" fill="#1C2B36">Zona ${z.zona}</text>` +
+    svg += `<text x="0" y="${y + 11}" font-size="10" fill="#2C3531">Zona ${z.zona}</text>` +
       `<rect x="${X(z.ini)}" y="${y + 3}" width="${X(z.fin) - X(z.ini)}" height="${fila - 6}" fill="${z.color}" opacity=".3"><title>Zona ${z.zona}: primera salida ${hhmm(z.ini)}, último regreso ${hhmm(z.fin)}</title></rect>` +
       `<rect x="${X(z.hi)}" y="${y + 3}" width="${X(z.hf) - X(z.hi)}" height="${fila - 6}" fill="${z.color}"><title>Zona ${z.zona}: horario de recolección ${z.horario} h</title></rect>`; });
-  svg += `<line id="ad-cursor" x1="0" x2="0" y1="0" y2="${zs.length * fila}" stroke="#1C2B36" stroke-width="1.5"/></svg>`;
+  svg += `<line id="ad-cursor" x1="0" x2="0" y1="0" y2="${zs.length * fila}" stroke="#2C3531" stroke-width="1.5"/></svg>`;
   document.getElementById('ad-linea').innerHTML = svg;
   AD = { rs, capa, t0, t1, t: t0, play: false, raf: 0, previo: 0, zs, X, W };
   document.getElementById('ad-svg').addEventListener('click', ev => {
@@ -1773,7 +1798,7 @@ if (selDia) {
   [['grafo', 405], ['paradas', 420]].forEach(([n, z]) => { mapa.createPane(n); mapa.getPane(n).style.zIndex = z; });
   const lienzo = L.canvas({ padding: 0.3, pane: 'grafo' }), svgP = L.svg({ pane: 'paradas' }), capas = {};
   const COLOR_NODO = { esquina: '#3D4852', fin_calle: '#8E44AD', paso: '#95A5A6', punto_propio: '#2980B9',
-                       transito: '#D35400', estacion: '#1C2B36', relleno: '#A8455A' };
+                       transito: '#D35400', estacion: '#2C3531', relleno: '#A8525C' };
   const lim = (x, a, b) => Math.max(a, Math.min(b, x));
   const radio = () => lim((mapa.getZoom() - 12) * 0.6, 1, 3);                  // nodos
   const radioP = kg => lim((mapa.getZoom() - 11) * 0.9, 1.2, 7) * lim(Math.sqrt(kg / 30), 0.7, 1.6);   // paradas
@@ -1802,7 +1827,7 @@ if (selDia) {
       return grupo; },
     paradas: g => { const grupo = L.layerGroup();
       g.paradas.forEach(([x, y, z, kg, ne, np]) => L.circleMarker([y, x], { renderer: svgP, pane: 'paradas',
-        radius: radioP(kg), color: '#fff', weight: .8, fillColor: '#1D7A5F', fillOpacity: .9, kg })
+        radius: radioP(kg), color: '#fff', weight: .8, fillColor: '#5F8575', fillOpacity: .9, kg })
         .bindTooltip(`<b>Parada de la zona ${z}</b><br>${fmt(kg, 1)} kg por día de basura` +
           `<br>${fmt(kg * 3, 0)} kg el primer día de la semana · ${fmt(kg * 2, 0)} kg los otros` +
           `<br>${ne === 1 ? '1 esquina' : ne + ' esquinas cercanas'}<span class="solo-experto"> · ${np} nodos del grafo atendidos</span>`)
@@ -1839,8 +1864,8 @@ if (selDia) {
     if (capas.paradas) capas.paradas.eachLayer(l => l.setRadius(radioP(l.options.kg)));
   });
 })();
-L.circleMarker(D.garaje, { radius: 8, color: '#fff', weight: 3, fillColor: '#1C2B36', fillOpacity: 1 }).bindTooltip('Garaje (Planta de Operaciones)', { permanent: true, direction: 'right' }).addTo(mapa);
-L.circleMarker(D.relleno, { radius: 8, color: '#fff', weight: 3, fillColor: '#A8455A', fillOpacity: 1 }).bindTooltip('Relleno de Pichacay', { permanent: true, direction: 'right' }).addTo(mapa);
+L.circleMarker(D.garaje, { radius: 8, color: '#fff', weight: 3, fillColor: '#2C3531', fillOpacity: 1 }).bindTooltip('Garaje (Planta de Operaciones)', { permanent: true, direction: 'right' }).addTo(mapa);
+L.circleMarker(D.relleno, { radius: 8, color: '#fff', weight: 3, fillColor: '#A8525C', fillOpacity: 1 }).bindTooltip('Relleno de Pichacay', { permanent: true, direction: 'right' }).addTo(mapa);
 // El mapa se ajusta a las zonas cuando se ve por primera vez (si la página se abre en
 // otra pestaña, el contenedor está oculto y no tiene tamaño).
 window.ajustarMapa = () => { const el = document.getElementById('mapa');

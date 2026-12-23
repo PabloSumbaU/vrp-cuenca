@@ -151,6 +151,14 @@ la vista, y `?vista=experto` en la dirección la fija.
   toneladas, rutas, km o costo) y «Un día por dentro» (horario y número de camiones que
   llegan al relleno, para los cuatro días distintos). Las tablas están plegadas.
 - **Zonas.** Una tarjeta por zona con su costo por tonelada frente al promedio.
+- **Diseño.** Paleta pastel (azul `#5C85AD`, ámbar `#C89B63`, salvia `#5F8575`) sobre
+  fondo `#F5F6F3`; Plus Jakarta Sans en títulos y cifras, Inter en el texto y JetBrains
+  Mono en las claves. Los tres pasteles no llegan al contraste AA como texto: se usan
+  de relleno, y los enlaces y botones llevan un tono más oscuro (`--domo-txt`,
+  `--ocre-txt`, `#4C7061`). Los colores de los gráficos están en `COLOR` y
+  `TONOS_CLAROS` (`src/pagina_semana.py`).
+- **Cifras plegadas.** Quedan a la vista las principales; las demás se abren con «Ver
+  cifras», «Más datos» u «Horas, diésel y emisiones».
 - **Ayuda.** El usuario ve primero las palabras del programa. El experto tiene enlaces a
   las fuentes.
 

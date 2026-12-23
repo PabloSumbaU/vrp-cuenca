@@ -13,11 +13,15 @@ de rutas. También se puede fijar con ?vista=experto en la dirección.
 CSS = '''
 body:not(.experto) .solo-experto { display:none !important; }
 body.experto .solo-usuario { display:none !important; }
-.vista { display:flex; align-items:center; gap:0; font-size:13px; color:#C9D6EC; white-space:nowrap; }
+.vista { display:flex; align-items:center; gap:0; font-size:13px; color:#63706B; white-space:nowrap; }
 .vista span { margin-right:8px; }
-.vista button { font:600 13px "Public Sans",sans-serif; padding:5px 12px; border:1px solid rgba(255,255,255,.45); background:transparent; color:#fff; cursor:pointer; }
-.vista button:first-of-type { border-radius:4px 0 0 4px; } .vista button:last-of-type { border-radius:0 4px 4px 0; border-left:0; }
-.vista button[aria-pressed="true"] { background:#fff; border-color:#fff; color:#1F3F78; }
+.vista button { font:600 13px Inter,sans-serif; padding:5px 12px; border:1px solid #DCE2DA; background:transparent; color:#63706B; cursor:pointer; }
+.vista button:first-of-type { border-radius:6px 0 0 6px; } .vista button:last-of-type { border-radius:0 6px 6px 0; border-left:0; }
+.vista button[aria-pressed="true"] { background:#4C7061; border-color:#4C7061; color:#fff; }
+h1, h2, h3, h4, .num, .grande, .mini b, .reloj, .cifras dd, .embudo dd { font-family:"Plus Jakarta Sans",Inter,system-ui,sans-serif; word-spacing:.07em; }
+.grande small { font-family:Inter,system-ui,sans-serif; word-spacing:normal; }
+code, pre { font-family:"JetBrains Mono",ui-monospace,Consolas,monospace; }
+code { font-size:.86em; background:#EEF1EC; color:#3E4C46; border:1px solid #E2E6E0; border-radius:6px; padding:1px 6px; }
 '''
 
 BOTONES = ('<div class="vista" role="group" aria-label="Vista"><span>Vista</span>'
