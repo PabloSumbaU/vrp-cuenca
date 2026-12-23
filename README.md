@@ -164,7 +164,7 @@ python -X utf8 tests/humo_main_sintetico.py    # main.py completo sobre un grafo
 ```
 
 Hay 17 scripts de prueba que corren sin conexión y sin el grafo común, con
-335 verificaciones en total. Cada script se ejecuta por separado y termina con
+338 verificaciones en total. Cada script se ejecuta por separado y termina con
 `TODO OK: n/n pruebas`. El detalle está en [docs/07_pruebas.md](docs/07_pruebas.md).
 
 ## Documentación

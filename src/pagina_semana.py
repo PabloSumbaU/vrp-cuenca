@@ -78,10 +78,10 @@ def rutas_semana(R, carpeta):
     return out
 
 
-def svg_horario_dia(R, rutas, dia='primero', ancho=760, alto_fila=26):
-    """Horario de las 8 zonas en un día del tipo `dia`: de la primera salida del garaje
+def svg_horario_dia(R, rutas, dia='primero', ancho=760, alto_fila=26, grupo=None, horas=None):
+    """Horario de las 8 zonas (o de las de un grupo, LMV o MJS) en un día del tipo `dia`: de la primera salida del garaje
     al último regreso de sus rutas (claro) y la ventana de recolección (oscuro)."""
-    filas = sorted((f for f in R['filas'] if f['dia'] == dia), key=lambda f: (f['dias'] != 'LMV', f['hora_inicio']))
+    filas = sorted((f for f in R['filas'] if f['dia'] == dia and grupo in (None, f['dias'])), key=lambda f: (f['dias'] != 'LMV', f['hora_inicio']))
     datos = []
     for f in filas:
         r = rutas.get(f"{f['zona']}_{dia}")
@@ -93,6 +93,8 @@ def svg_horario_dia(R, rutas, dia='primero', ancho=760, alto_fila=26):
         return ''
     h0 = int(min(d[1] for d in datos))
     h1 = int(max(d[2] for d in datos)) + 1
+    if horas:                       # misma escala en los cuatro gráficos
+        h0, h1 = horas
     izq, der, top = 130, 150, 8
     w = ancho - izq - der
     alto_g = len(datos) * alto_fila
@@ -112,7 +114,7 @@ def svg_horario_dia(R, rutas, dia='primero', ancho=760, alto_fila=26):
         prev = f['dias']
         col = COLOR[f['dias']][0]
         out.append(f'<text x="{izq - 10}" y="{y + alto_fila / 2 + 4:.1f}" text-anchor="end" font-size="12" fill="#1C2B36">'
-                   f'Zona {f["zona"]} · {f["dias"]}</text>'
+                   f'Zona {f["zona"]}{"" if grupo else " · " + f["dias"]}</text>'
                    f'<rect x="{x(a):.1f}" y="{y + 6}" width="{x(b) - x(a):.1f}" height="{alto_fila - 12}" fill="{col}" opacity=".3">'
                    f'<title>Zona {f["zona"]}: primera salida {_hora(a)}, último regreso {_hora(b)}</title></rect>'
                    f'<rect x="{x(f["hora_inicio"]):.1f}" y="{y + 6}" width="{x(f["hora_fin"]) - x(f["hora_inicio"]):.1f}" '
@@ -120,8 +122,8 @@ def svg_horario_dia(R, rutas, dia='primero', ancho=760, alto_fila=26):
                    f'{f["hora_inicio"]:02d}:00–{f["hora_fin"] % 24:02d}:00</title></rect>'
                    f'<text x="{ancho - der + 10}" y="{y + alto_fila / 2 + 4:.1f}" font-size="12" fill="#5B6B76">'
                    f'{f["rutas"]} rutas · {_hora(a)}–{_hora(b)}</text>')
-    out.append(f'<text x="{izq}" y="{top + alto_g + 36}" font-size="12" fill="#5B6B76">Oscuro: ventana de recolección. '
-               f'Claro: de la primera salida del garaje al último regreso.</text></svg>')
+    out.append(f'<text x="{izq}" y="{top + alto_g + 36}" font-size="12" fill="#5B6B76">Oscuro: horario de recolección. '
+               f'Claro: viajes desde el garaje, al relleno y de regreso.</text></svg>')
     return "".join(out)
 
 
@@ -459,6 +461,11 @@ def svg_apiladas(filas, series, unidad, d=1, ancho=760, alto_fila=30, izq=70, de
     top = 8
     alto = top + len(filas) * alto_fila + 34
     out = [f'<svg viewBox="0 0 {ancho} {alto}" role="img" class="svg-apil">']
+    if ref:                         # debajo de las cifras, para que no las tape
+        xr = izq + ref[0] / vmax * w
+        out.append(f'<line x1="{xr:.1f}" x2="{xr:.1f}" y1="{top}" y2="{top + len(filas) * alto_fila}" '
+                   f'stroke="#1C2B36" stroke-dasharray="4 3"/><text x="{xr:.1f}" y="{top + len(filas) * alto_fila + 14}" '
+                   f'text-anchor="middle" font-size="11.5" fill="#1C2B36">{_e(ref[1])}</text>')
     for k, (et, vs, txt) in enumerate(filas):
         y = top + k * alto_fila
         out.append(f'<text x="{izq - 10}" y="{y + alto_fila / 2 + 4:.1f}" text-anchor="end" font-size="13" '
@@ -471,12 +478,8 @@ def svg_apiladas(filas, series, unidad, d=1, ancho=760, alto_fila=30, izq=70, de
             out.append(f'<rect x="{x:.1f}" y="{y + 5}" width="{ww:.1f}" height="{alto_fila - 10}" fill="{col}">'
                        f'<title>{_e(et)}, {_e(nombre)}: {v:,.{d}f} {unidad}</title></rect>')
             x += ww
-        out.append(f'<text x="{x + 8:.1f}" y="{y + alto_fila / 2 + 4:.1f}" font-size="12.5" fill="#1C2B36">{txt}</text>')
-    if ref:
-        xr = izq + ref[0] / vmax * w
-        out.append(f'<line x1="{xr:.1f}" x2="{xr:.1f}" y1="{top}" y2="{top + len(filas) * alto_fila}" '
-                   f'stroke="#1C2B36" stroke-dasharray="4 3"/><text x="{xr:.1f}" y="{top + len(filas) * alto_fila + 14}" '
-                   f'text-anchor="middle" font-size="11.5" fill="#1C2B36">{_e(ref[1])}</text>')
+        out.append(f'<text x="{x + 8:.1f}" y="{y + alto_fila / 2 + 4:.1f}" font-size="12.5" fill="#1C2B36" '
+                   f'stroke="#fff" stroke-width="5" stroke-linejoin="round" paint-order="stroke">{txt}</text>')
     out.append('</svg>')
     ley = "".join(f'<span><i style="background:{c}"></i>{_e(n)}</span>' for n, c in series)
     return "".join(out) + f'<div class="leyenda-ap">{ley}</div>'
@@ -490,7 +493,7 @@ def svg_costo_semana_zona(R):
         o = next((f for f in R['filas'] if f['zona'] == z and f['dia'] == 'otro'), None)
         cp, co = (p or {}).get('costo_usd') or 0, (o or {}).get('costo_usd') or 0
         rp, ro = (p or {}).get('rutas') or 0, (o or {}).get('rutas') or 0
-        filas.append((f"Zona {z}", [cp, 2 * co], f"{cp + 2 * co:,.0f} USD · {rp} + 2 × {ro} rutas"))
+        filas.append((f"Zona {z}", [cp, 2 * co], f"{cp + 2 * co:,.0f} USD · {rp + 2 * ro} rutas"))
     return svg_apiladas(filas, [("Primer día (lunes o martes)", "#1F3F78"), ("Otros dos días", "#7A9DD6")], "USD", d=0)
 
 
@@ -540,6 +543,20 @@ def estadisticas_zonas(R, rutas):
     return out
 
 
+def _tarjeta_zona(e, promedio):
+    """Ficha de una zona: cuándo se recoge, sus cifras de la semana y su costo frente al promedio."""
+    dif = (e['usd_t'] / promedio - 1) * 100 if promedio else 0
+    if abs(dif) < 3:
+        clase, texto = "igual", "cerca del promedio"
+    else:
+        clase, texto = ("mas", f"{dif:.0f} % más que el promedio") if dif > 0 else ("menos", f"{-dif:.0f} % menos que el promedio")
+    dias = "Lunes, miércoles y viernes" if e['dias'] == 'LMV' else "Martes, jueves y sábado"
+    return (f'<article class="tz {e["dias"]}"><h3>Zona {e["zona"]}</h3><p class="cuando">{dias}<br>{e["horario"].replace("–", " a ")} h</p>'
+            f'<p class="grande">{e["usd_t"]:.1f} <small>USD por tonelada</small></p><p class="dif {clase}">{texto}</p>'
+            f'<dl><div><dt>Basura</dt><dd>{_n(e["t"], 0)} t</dd></div><div><dt>Rutas</dt><dd>{e["rutas"]}</dd></div>'
+            f'<div><dt>Recorrido</dt><dd>{_n(e["km"], 0)} km</dd></div><div><dt>Costo</dt><dd>{_n(e["costo"], 0)} USD</dd></div></dl></article>')
+
+
 def _html_zonas(R, rutas):
     """Pestaña Zonas: indicadores de eficiencia de cada zona, con su cálculo."""
     E = estadisticas_zonas(R, rutas)
@@ -552,9 +569,9 @@ def _html_zonas(R, rutas):
     usd_t_ciudad = tot['costo'] / tot['t']
     costo_t = svg_apiladas(
         [(f"Zona {e['zona']}", [e['tripulacion'] / e['t'], e['diesel'] / e['t'], e['mantenimiento'] / e['t']],
-          f"<tspan font-weight='600'>{e['usd_t']:.1f} USD/t</tspan><tspan fill='#5B6B76'> · {e['dias']} {e['horario']}</tspan>")
+          f"<tspan font-weight='600'>{e['usd_t']:.1f} USD/t</tspan>")
          for e in E],
-        [("Tripulación", "#1F3F78"), ("Diésel", "#C08A22"), ("Mantenimiento y reparación", "#B8C2CA")], "USD/t",
+        [("Personal", "#1F3F78"), ("Diésel", "#C08A22"), ("Mantenimiento y reparación", "#1D7A5F")], "USD/t",
         ref=(usd_t_ciudad, f"ciudad: {usd_t_ciudad:.1f} USD/t"))
     con_km = all(e['km_tipo'] for e in E)
     km_t = ''
@@ -609,15 +626,18 @@ def _html_zonas(R, rutas):
     ])
     aviso = ("" if con_km else "<p class='aviso'>Los km por tipo, los viajes y el % recolectando salen de las páginas de "
              "rutas: genérelas con <code>semana.py --reportes</code>.</p>")
-    return f"""<h2>Estadísticas por zona</h2>
-<p class="nota">Indicadores de la semana para comparar las zonas: qué cuesta recoger una tonelada en cada una y por qué. La semana de cada zona es un primer día (3 días de basura) y dos días más (2 días de basura cada uno).</p>
-<h3>Costo por tonelada</h3>
-<p class="nota">Cada barra se divide en lo que se paga: la tripulación (por ruta) y el diésel y el mantenimiento (por km). La línea punteada es el promedio de la ciudad.</p>
+    cara, barata = max(E, key=lambda e: e['usd_t']), min(E, key=lambda e: e['usd_t'])
+    veces = cara['usd_t'] / barata['usd_t'] if barata['usd_t'] else 0
+    return f"""<h2>Las 8 zonas, comparadas</h2>
+<p class="destacado">Recoger una tonelada cuesta <b>{usd_t_ciudad:.0f} USD</b> en promedio. La zona más cara es la <b>{cara['zona']}</b> ({cara['usd_t']:.0f} USD) y la más barata, la <b>{barata['zona']}</b> ({barata['usd_t']:.0f} USD).{f' Cuesta {veces:.1f} veces lo que cuesta la más barata.' if veces >= 1.1 else ''}</p>
+<div class="tarjetas">{"".join(_tarjeta_zona(e, usd_t_ciudad) for e in E)}</div>
+<h2>Cuánto cuesta recoger una tonelada</h2>
+<p class="nota"><span class="solo-experto">Costo por tonelada. </span>Cada barra se divide en lo que se paga. La línea punteada es el promedio de la ciudad.</p>
 <figure>{costo_t}</figure>
-{f'<h3>Kilómetros por tonelada</h3><p class="nota">Solo la parte azul se recorre recolectando; el resto son traslados. Las zonas lejanas del relleno de Pichacay hacen más km por cada tonelada.</p><figure>{km_t}</figure>' if km_t else ''}
+{f'<h2>Cuánto se recorre por cada tonelada</h2><p class="nota">Solo la parte azul se recorre recogiendo basura; el resto son traslados.</p><figure>{km_t}</figure>' if km_t else ''}
 {aviso}
-<h3>Indicadores</h3>
-<div class="tabla-ancha"><table class="calc"><tr><th>Zona</th><th>Días y horario</th><th>Habitantes</th><th>t/semana</th><th>Rutas</th><th>km</th><th>Costo (USD)</th><th>USD/t</th><th>km/t</th><th>t por ruta</th><th>t por viaje</th><th>% recolectando</th><th>USD por hab. al mes</th><th>kg CO<sub>2</sub>/t</th></tr>{filas}</table></div>
+<details class="tabla"><summary>Ver todos los indicadores por zona</summary>
+<div class="tabla-ancha"><table class="calc"><tr><th>Zona</th><th>Días y horario</th><th>Habitantes</th><th>t/semana</th><th>Rutas</th><th>km</th><th>Costo (USD)</th><th>USD/t</th><th>km/t</th><th>t por ruta</th><th>t por viaje</th><th>% recolectando</th><th>USD por hab. al mes</th><th>kg CO<sub>2</sub>/t</th></tr>{filas}</table></div></details>
 <div class="solo-experto">
 <h3>Cómo se calcula</h3>
 {ecs}
@@ -645,36 +665,128 @@ def llegadas_relleno(R, rutas):
     return out
 
 
-def svg_llegadas(ll, ancho=760):
-    if not ll:
-        return ''
-    orden = [('LMV', 'primero', 'Lunes'), ('MJS', 'primero', 'Martes'),
-             ('LMV', 'otro', 'Miércoles y viernes'), ('MJS', 'otro', 'Jueves y sábado')]
+def svg_llegadas(ll, clave, ancho=760, alto=190):
+    """Número de camiones que llegan a Pichacay en cada hora de un tipo de día. La escala
+    es la misma para todos los tipos de día, para poder compararlos."""
     todas = [h for v in ll.values() for h in v]
     h0, h1 = min(todas), max(todas) + 1
     nmax = max(max(v.values()) for v in ll.values())
-    cols, alto_p, izq = 2, 130, 34
-    wp = (ancho - 20) / cols
-    out = [f'<svg viewBox="0 0 {ancho} {alto_p * 2 + 10}" role="img" aria-label="Llegadas al relleno por hora">']
-    for k, (g, t, nombre) in enumerate(orden):
-        v = ll.get((g, t), {})
-        ox, oy = (k % cols) * wp, (k // cols) * alto_p
-        w = wp - izq - 14
-        bw = w / (h1 - h0)
-        out.append(f'<text x="{ox + izq}" y="{oy + 14}" font-size="13" font-weight="600" fill="#1C2B36">{nombre}</text>')
-        base = oy + alto_p - 26
-        for h in range(h0, h1):
-            c = v.get(h, 0)
-            hh = c / nmax * (alto_p - 52)
-            if c:
-                out.append(f'<rect x="{ox + izq + (h - h0) * bw + 1:.1f}" y="{base - hh:.1f}" width="{bw - 2:.1f}" height="{hh:.1f}" '
-                           f'fill="{COLOR[g][0]}"><title>{nombre}, {h % 24:02d}:00–{(h + 1) % 24:02d}:00: {c} camiones</title></rect>'
-                           f'<text x="{ox + izq + (h - h0 + .5) * bw:.1f}" y="{base - hh - 3:.1f}" text-anchor="middle" font-size="10" fill="#5B6B76">{c}</text>')
-            if (h - h0) % 3 == 0:
-                out.append(f'<text x="{ox + izq + (h - h0) * bw:.1f}" y="{base + 14}" font-size="10" fill="#5B6B76">{h % 24:02d}h</text>')
-        out.append(f'<line x1="{ox + izq}" x2="{ox + izq + w}" y1="{base}" y2="{base}" stroke="#D5DDE2"/>')
-    out.append('</svg>')
+    v = ll.get(clave, {})
+    izq, base, top = 46, alto - 40, 22
+    bw = (ancho - izq - 10) / (h1 - h0)
+    out = [f'<svg viewBox="0 0 {ancho} {alto}" role="img" aria-label="Número de camiones que llegan al relleno en cada hora">'
+           f'<text x="0" y="12" font-size="12" fill="#5B6B76">Número de camiones</text>']
+    paso = 1 if nmax <= 5 else 2 if nmax <= 10 else 5
+    for n in range(0, nmax + 1, paso):
+        y = base - n / nmax * (base - top - 14)
+        out.append(f'<line x1="{izq}" x2="{ancho - 10}" y1="{y:.1f}" y2="{y:.1f}" stroke="#DDE4EA"/>'
+                   f'<text x="{izq - 8}" y="{y + 4:.1f}" text-anchor="end" font-size="11" fill="#5B6B76">{n}</text>')
+    for h in range(h0, h1):
+        c, x = v.get(h, 0), izq + (h - h0) * bw
+        hh = c / nmax * (base - top - 14)
+        if c:
+            out.append(f'<rect x="{x + 3:.1f}" y="{base - hh:.1f}" width="{bw - 6:.1f}" height="{hh:.1f}" rx="2" '
+                       f'fill="{COLOR[clave[0]][0]}"><title>De {h % 24:02d}:00 a {(h + 1) % 24:02d}:00: {c} '
+                       f'{"camión" if c == 1 else "camiones"}</title></rect>'
+                       f'<text x="{x + bw / 2:.1f}" y="{base - hh - 4:.1f}" text-anchor="middle" font-size="12" '
+                       f'font-weight="600" fill="#1C2B36">{c}</text>')
+        out.append(f'<text x="{x + bw / 2:.1f}" y="{base + 15}" text-anchor="middle" font-size="10.5" fill="#5B6B76">{h % 24:02d}h</text>')
+    out.append(f'<text x="{izq + (ancho - izq - 10) / 2:.1f}" y="{alto - 6}" text-anchor="middle" font-size="12" fill="#5B6B76">Hora de llegada</text></svg>')
     return "".join(out)
+
+
+# Los cuatro días distintos de la semana: (grupo, tipo, nombre, días de basura).
+TIPOS_DIA = [('LMV', 'primero', "Lunes", 3), ('MJS', 'primero', "Martes", 3),
+             ('LMV', 'otro', "Miércoles y viernes", 2), ('MJS', 'otro', "Jueves y sábado", 2)]
+
+
+def _selector(nombre, opciones, paneles, etiqueta):
+    """Botones que muestran un panel a la vez. opciones: nombres; paneles: su HTML."""
+    b = "".join(f'<button type="button" data-seg="{nombre}" data-v="{i}" aria-pressed="{"true" if i == 0 else "false"}">{_e(o)}</button>'
+                for i, o in enumerate(opciones))
+    p = "".join(f'<div data-pane="{nombre}" data-v="{i}"{"" if i == 0 else " hidden"}>{h}</div>' for i, h in enumerate(paneles))
+    return f'<div class="seg" role="group" aria-label="{_e(etiqueta)}">{b}</div>{p}'
+
+
+def _html_dia_por_dentro(R, rutas):
+    """Horario de las zonas y llegadas al relleno de cada día de la semana."""
+    ll = llegadas_relleno(R, rutas)
+    hs = [h for r in rutas.values() if r.get('con_hora') for x in r['rutas'] if x.get('h') for h in x['h']]
+    if not hs:
+        return ""
+    horas = (int(min(hs)), int(max(hs)) + 1)
+    paneles = []
+    for g, t, nombre, dias in TIPOS_DIA:
+        fs = [f for f in R['filas'] if f['dias'] == g and f['dia'] == t]
+        svg = svg_horario_dia(R, rutas, t, grupo=g, horas=horas)
+        if not svg:
+            return ""
+        paneles.append(
+            f'<p class="resumen-dia"><b>{nombre}</b>: {len(fs)} zonas, {sum(f["rutas"] for f in fs)} rutas y '
+            f'{_n(sum(f["toneladas"] or 0 for f in fs), 0)} toneladas, la basura de {dias} días.</p>'
+            f'<h3>Horario de cada zona</h3><figure>{svg}</figure>'
+            + (f'<h3>Cuántos camiones llegan al relleno de Pichacay en cada hora</h3>'
+               f'<figure>{svg_llegadas(ll, (g, t))}</figure>' if ll else ''))
+    return ('<h2>Un día por dentro</h2><p class="nota">Elija un día. El miércoles y el viernes tienen el mismo plan, '
+            'igual que el jueves y el sábado.</p>'
+            + _selector("dia", [n for _, _, n, _ in TIPOS_DIA], paneles, "Día")
+            + _mas("Cómo leer estos gráficos",
+                   "Cada ruta sale del garaje con el tiempo justo para llegar a su primera parada cuando empieza el horario "
+                   f"de su zona. Cada camión permanece {CONFIG['LANDFILL_TIME_H'] * 60:g} min en el relleno (pesaje, espera y "
+                   "descarga). Si muchos llegan en la misma hora puede formarse cola, algo que el programa no calcula."))
+
+
+def _mas(titulo, texto):
+    """Explicación plegada: se ve solo si se quiere."""
+    return f'<details class="mas"><summary>{_e(titulo)}</summary><p>{texto}</p></details>'
+
+
+def _html_calendario(R):
+    """La semana de un vistazo: zonas × días, con un color más fuerte donde hay más."""
+    medidas = [("Toneladas", 'toneladas', 0), ("Rutas", 'rutas', 0), ("Kilómetros", 'km', 0), ("Costo (USD)", 'costo_usd', 0)]
+    fila = {(f['zona'], f['dia']): f for f in R['filas']}
+    zonas = sorted({f['zona'] for f in R['filas']})
+    paneles = []
+    for _, campo, d in medidas:
+        vmax = max((f.get(campo) or 0) for f in R['filas']) or 1
+        tot = {dd: 0 for dd, _, _ in DIAS_SEMANA}
+        cuerpo = ""
+        for z in zonas:
+            celdas, suma, grupo, info = "", 0, None, None
+            for dd, g, t in DIAS_SEMANA:
+                f = fila.get((z, t))
+                if not f or f['dias'] != g:
+                    celdas += '<td class="vacia"></td>'
+                    continue
+                v = f.get(campo) or 0
+                suma, info = suma + v, f
+                tot[dd] += v
+                a = 0.12 + 0.88 * v / vmax
+                rgb = "47,93,168" if g == 'LMV' else "192,138,34"
+                letra = "#fff" if a > (.62 if g == 'LMV' else .85) else "#1C2B36"
+                celdas += (f'<td style="background:rgba({rgb},{a:.2f});color:{letra}" '
+                           f'title="Zona {z}, {DIA_LARGO[dd].lower()}: basura de {3 if t == "primero" else 2} días">{_n(v, d)}</td>')
+            horario = f"{info['hora_inicio']:02d}–{info['hora_fin']:02d} h" if info else ""
+            cuerpo += f'<tr><th scope="row">Zona {z}<small>{horario}</small></th>{celdas}<td class="suma">{_n(suma, d)}</td></tr>'
+        cab = "".join(f'<th scope="col">{DIA_LARGO[dd]}</th>' for dd, _, _ in DIAS_SEMANA)
+        pie = "".join(f"<td>{_n(tot[dd], d)}</td>" for dd, _, _ in DIAS_SEMANA)
+        paneles.append(f'<div class="tabla-ancha"><table class="calendario"><tr><th></th>{cab}<th scope="col">Semana</th></tr>{cuerpo}'
+                       f'<tr class="pie"><th scope="row">Total</th>{pie}<td class="suma">{_n(sum(tot.values()), d)}</td></tr></table></div>')
+    return ('<h2>La semana de un vistazo</h2><p class="nota">Qué zona se recoge cada día. El color más fuerte marca los valores '
+            'más altos. El lunes y el martes hay más basura porque se junta la de 3 días; los demás días, la de 2.</p>'
+            + _selector("medida", [m[0] for m in medidas], paneles, "Qué mostrar"))
+
+
+def _html_gasto(R):
+    """En qué se gasta: una barra con personal, diésel y mantenimiento."""
+    s = R['semana']
+    partes = [("Personal", costo_tripulacion_jornada() * s['rutas'], "#1F3F78"),
+              ("Diésel", costo_combustible_km() * s['km'], "#C08A22"),
+              ("Mantenimiento y reparación", CONFIG['MAINTENANCE_USD_PER_KM'] * s['km'], "#1D7A5F")]
+    total = sum(v for _, v, _ in partes) or 1
+    barra = "".join(f'<i style="width:{v / total * 100:.2f}%;background:{c}">{v / total * 100:.0f} %</i>' for _, v, c in partes)
+    ley = "".join(f'<li><i style="background:{c}"></i>{n}<b>{_n(v, 0)} USD</b></li>' for n, v, c in partes)
+    return f'<h2>En qué se gasta</h2><div class="gasto">{barra}</div><ul class="gasto-ley">{ley}</ul>'
 
 
 # ---------------------------------------------------------------------------
@@ -959,8 +1071,8 @@ def _archivo_grafo(carpeta):
 def _html_capas_grafo(carpeta):
     """Casillas de las capas del grafo (src/mapa_grafo.py)."""
     if not _archivo_grafo(carpeta):
-        return ('<div class="capas-grafo"><h3>Grafo de calles</h3><p class="tenue">Las calles, los nodos y las '
-                'paradas se dibujan si la portada se genera con el grafo (data/grafo_urbano_cuenca.graphml).</p></div>')
+        return ('<div class="capas-grafo"><p class="tenue">Las calles y las paradas se dibujan si la portada se genera con el '
+                'grafo (data/grafo_urbano_cuenca.graphml).</p></div>')
     casillas = [('calles', 'Calles', '<span class="raya" style="background:#5B6670"></span>'
                  '<span class="raya" style="background:#C0392B"></span>'),
                 ('nodos', 'Nodos del grafo', '<span class="punto" style="background:#5B6670"></span>'),
@@ -968,9 +1080,8 @@ def _html_capas_grafo(carpeta):
                 ('fusiones', 'Esquinas fusionadas en cada parada', '<span class="raya" style="background:#E67E22"></span>')]
     filas = "".join(f'<label{"" if k in ("calles", "paradas") else CLASE_EXPERTO}><input type="checkbox" data-capa="{k}"> {ic} {_e(t)}</label>'
                     for k, t, ic in casillas)
-    return (f'<div class="capas-grafo"><h3>Calles y paradas</h3>{filas}'
-            '<p id="g-info" class="tenue">Las capas se cargan al encenderlas. Acerque el mapa para ver '
-            'las paradas.</p></div>')
+    return (f'<div class="capas-grafo">{filas}'
+            '<div id="g-info" class="tenue"></div></div>')
 
 
 def _selector_dia(rutas):
@@ -978,7 +1089,7 @@ def _selector_dia(rutas):
         return ('<span class="tenue">Las rutas de cada día aparecen aquí al generar las páginas de rutas '
                 '(semana.py --reportes).</span>')
     ops = "".join(f'<option value="{d}">{DIA_LARGO[d]}</option>' for d, _, _ in DIAS_SEMANA)
-    return (f'<label for="dia-rutas">Rutas del día:</label> <select id="dia-rutas"><option value="">ninguno</option>{ops}</select>'
+    return (f'<label for="dia-rutas">Día</label> <select id="dia-rutas"><option value="">ninguno</option>{ops}</select>'
             f'<span id="info-dia" class="tenue"></span>'
             f'<span id="anim-dia" class="anim-dia" hidden><button type="button" id="ad-play">Reproducir el día</button>'
             f'<label>Velocidad <select id="ad-vel"><option value="300">×300</option><option value="1000" selected>×1000</option>'
@@ -986,10 +1097,10 @@ def _selector_dia(rutas):
             f'<input type="range" id="ad-t" min="0" max="1000" value="0" aria-label="Hora del día">'
             f'<span class="reloj" id="ad-reloj"></span><span id="ad-cont" class="cont"></span>'
             f'<span id="ad-linea" class="linea"></span><span id="ad-zonas" class="zonas-estado"></span>'
-            f'<span class="tenue explica">Cada ruta sale del garaje con el tiempo justo para llegar a su primera '
+            f'<details class="mas explica"><summary>¿Por qué empieza antes de las 08:00?</summary><p>Cada ruta sale del garaje con el tiempo justo para llegar a su primera '
             f'parada al inicio del horario de su zona (tramo claro de la línea). Por eso el día empieza antes de '
             f'las 08:00 y a distinta hora cada día: depende de qué tan lejos del garaje queda la primera parada '
-            f'de cada ruta.</span></span>')
+            f'de cada ruta.</p></details></span>')
 
 
 def _cifras(R):
@@ -1093,7 +1204,7 @@ def pagina(R, zonas, carpeta, dc=None):
           f"{d['rutas']} rutas") for d in dias], "camiones", limite=CONFIG['MAX_TRUCKS'],
         etq_limite=f"flota de {CONFIG['MAX_TRUCKS']}", d=0, alto_fila=30)
     filas_dia = "".join(
-        f"<tr><td>{DIA_LARGO[d['dia']]}</td><td>{d['grupo']}</td><td>{d['rutas']}</td><td>{_n(d['camiones'])}</td>"
+        f"<tr><td>{DIA_LARGO[d['dia']]}</td><td>{d['rutas']}</td><td>{_n(d['camiones'])}</td>"
         f"<td>{_n(d['km'], 1)}</td><td>{_n(d['toneladas'], 1)}</td><td>{_n(d.get('horas'), 1)}</td>"
         f"<td>{_n(d.get('galones'), 0)}</td><td>{_n(d.get('co2_kg'), 0)}</td><td>{_n(d.get('co_kg'), 1)}</td>"
         f"<td>{_n(d['costo_usd'], 2)}</td></tr>" for d in dias)
@@ -1106,7 +1217,7 @@ def pagina(R, zonas, carpeta, dc=None):
 
     filas_zona = "".join(
         f"<tr><td>{x['zona']}</td><td>{x['dias']}</td><td>{x['hora_inicio']:02d}–{x['hora_fin']:02d}</td>"
-        f"<td>{'primero (×3)' if x['dia'] == 'primero' else 'otro (×2)'}</td><td>{_n(x.get('habitantes'))}</td>"
+        f"<td>{'primer día' if x['dia'] == 'primero' else 'los otros dos'}</td><td>{_n(x.get('habitantes'))}</td>"
         f"<td>{_n(x['toneladas'], 1)}</td>"
         f"<td>{x['rutas']}</td><td class='solo-experto'>{_n(x.get('rutas_min'))}</td><td>{_n(x['km'], 1)}</td>"
         f"<td>{_n(x.get('horas'), 1)}</td><td>{_n(x.get('horas_recoleccion'), 1)}</td><td>{_n(x.get('galones'), 0)}</td>"
@@ -1138,7 +1249,6 @@ def pagina(R, zonas, carpeta, dc=None):
              'estados': next((v['estados'] for v in rutas.values() if 'estados' in v), []),
              'calendario': {d: {'grupo': g, 'tipo': t} for d, g, t in DIAS_SEMANA},
              'grafo': _archivo_grafo(carpeta)}
-    horario_dia = svg_horario_dia(R, rutas)
     aviso = ("" if R['completo'] else
              f'<p class="aviso">Faltan corridas: {_e(", ".join(R["faltan"]))}. Las cifras están incompletas.</p>')
     if len(R.get('repartos') or []) > 1:
@@ -1158,8 +1268,7 @@ def pagina(R, zonas, carpeta, dc=None):
                  '<p class="aviso">Esta portada es de un <b>escenario</b>: ' + _e(texto_cambios(par))
                  + '. Los demás valores son los de src/config.py. La columna «Cómo se obtuvo» describe el valor '
                  'por defecto.</p>')
-    resumen_mapa = (f"{_n(s['costo_usd'], 0)} USD · {s['rutas']} rutas · {cam_max} camiones el día de más trabajo · "
-                    f"{_n(s['km'], 0)} km · {_n(s['toneladas'], 0)} t")
+
 
     sub_usuario = ("Plan de lunes a sábado para las 8 zonas de la EMAC" if not par
                    else "Escenario · " + _e(texto_cambios(par)))
@@ -1175,15 +1284,16 @@ def pagina(R, zonas, carpeta, dc=None):
 
 <section id="p-mapa" class="pestana">
 <div id="mapa"></div>
+<div id="tirador" role="separator" aria-orientation="vertical" aria-label="Ancho del panel" tabindex="0" title="Arrastre para cambiar el ancho del panel"><button type="button" id="plegar" aria-expanded="true" aria-controls="panel" title="Ocultar el panel">›</button></div>
 <aside id="panel">
 <div id="info"><h3>Zonas de recolección</h3>
-<p>Las 8 zonas de la EMAC, recortadas al límite urbano.</p>
 <p class="leyenda"><span style="background:#2F5DA8"></span>Lunes, miércoles y viernes<br><span style="background:#C08A22"></span>Martes, jueves y sábado<br>
 <span class="punto" style="background:#1C2B36"></span>Garaje <span class="punto" style="background:#A8455A"></span>Relleno de Pichacay</p>
-<p class="tenue">Haga clic en una zona para ver sus toneladas, rutas y costo, y abrir sus rutas.</p></div>
-<p class="dia-rutas">{_selector_dia(rutas)}</p>
-{_html_capas_grafo(carpeta)}
-<p class="semana">{resumen_mapa}<br><a href="#resultados">Ver los resultados</a></p>
+<p class="tenue">Haga clic en una zona para ver sus datos y sus rutas.</p>
+<ul class="mini"><li><b>{_n(s['costo_usd'], 0)}</b> USD por semana</li><li><b>{s['rutas']}</b> rutas</li><li><b>{cam_max}</b> camiones el día de más trabajo</li><li><b>{_n(s['toneladas'], 0)}</b> toneladas</li></ul>
+<p><a href="#resultados">Ver los resultados</a></p></div>
+<details class="sec" open><summary>Rutas de un día</summary><div class="dia-rutas">{_selector_dia(rutas)}</div></details>
+<details class="sec"><summary>Calles y paradas</summary>{_html_capas_grafo(carpeta)}</details>
 <p class="fondo"><label for="fondo">Fondo:</label> <select id="fondo"></select> <span id="aviso-fondo" class="tenue"></span></p>
 </aside>
 </section>
@@ -1216,29 +1326,30 @@ def pagina(R, zonas, carpeta, dc=None):
 <div class="cifras">{botones}</div>
 {paneles}
 
-<h2>Por día</h2>
-<figure>{barras_cam}</figure>
-<table><tr><th>Día</th><th>Grupo</th><th>Rutas</th><th>Camiones</th><th>km</th><th>t</th><th>Horas</th><th>Diésel (gal)</th><th>CO2 (kg)</th><th>CO (kg)</th><th>Costo (USD)</th></tr>{filas_dia}</table>
-{(f"""<h3>Horario de un primer día (lunes y martes)</h3>
-<p class="nota">Cada ruta llega a su primera parada al inicio del horario de su zona; antes viaja desde el garaje y después va al relleno y regresa. Un camión puede hacer dos de estas rutas si una regresa al garaje antes de que salga la otra; así se cuentan los camiones del día.</p>
-<figure>{horario_dia}</figure>""") if horario_dia else ""}
-{(f"""<h3>Llegadas al relleno de Pichacay por hora</h3>
-<p class="nota">Camiones que llegan a descargar en cada hora del día. Cada descarga toma {CONFIG['LANDFILL_TIME_H'] * 60:g} min (pesaje, espera y descarga); muchas llegadas en la misma hora pueden formar cola, algo que el programa no calcula.</p>
-<figure>{svg_llegadas(llegadas_relleno(R, rutas))}</figure>""") if llegadas_relleno(R, rutas) else ""}
+{_html_gasto(R)}
+{_html_calendario(R)}
+{_html_dia_por_dentro(R, rutas)}
 
-<h2>Por zona y tipo de día</h2>
-<p class="nota">Primer día de la semana (lunes o martes): 3 días de basura acumulada; otros días: 2.</p>
-<p class="nota solo-experto">«Rutas de un viaje» = techo(toneladas / {CONFIG['MAX_CAPACITY']:g} t): {'el mínimo, porque cada ruta hace un solo viaje al relleno (decisión D12)' if CONFIG['MAX_VIAJES_POR_RUTA'] == 1 else 'una referencia, no un mínimo, porque una ruta puede hacer más de un viaje al relleno'}.</p>
-<h3>Costo de la semana por zona</h3>
+<h2>Camiones por día</h2>
+<p class="nota">Camiones distintos que hacen falta cada día, frente a los {CONFIG['MAX_TRUCKS']} de la flota.</p>
+<figure>{barras_cam}</figure>
+<details class="tabla"><summary>Ver todas las cifras de cada día</summary>
+<div class="tabla-ancha"><table class="num"><tr><th>Día</th><th>Rutas</th><th>Camiones</th><th>km</th><th>t</th><th>Horas</th><th>Diésel (gal)</th><th>CO2 (kg)</th><th>CO (kg)</th><th>Costo (USD)</th></tr>{filas_dia}</table></div>
+</details>
+
+<h2>Costo de la semana por zona</h2>
+<p class="nota">Cada zona se recoge tres veces por semana. La parte oscura es el primer día, con basura de 3 días; la clara suma los otros dos, con basura de 2 días cada uno.</p>
 <figure>{svg_costo_semana_zona(R)}</figure>
-<p class="nota">Comparación de eficiencia entre zonas (USD por tonelada, km por tonelada y más) en la pestaña <a href="#zonas">Zonas</a>.</p>
+<p class="nota solo-experto">«Rutas de un viaje» = techo(toneladas / {CONFIG['MAX_CAPACITY']:g} t): {'el mínimo, porque cada ruta hace un solo viaje al relleno (decisión D12)' if CONFIG['MAX_VIAJES_POR_RUTA'] == 1 else 'una referencia, no un mínimo, porque una ruta puede hacer más de un viaje al relleno'}.</p>
 <details class="tabla"><summary>Ver la tabla completa por zona y tipo de día</summary>
 <div class="tabla-ancha"><table><tr><th>Zona</th><th>Días</th><th>Horario</th><th>Día</th><th>Habitantes</th><th>t</th><th>Rutas</th><th class="solo-experto">Rutas de un viaje</th><th>km</th><th>Horas</th><th>Horas de recolección</th><th>Diésel (gal)</th><th>Costo (USD)</th><th>Rutas en el mapa</th></tr>{filas_zona}</table></div>
 </details>
 
+<div class="solo-experto">
 <h2>Contraste con datos de la EMAC</h2>
-<p class="nota">Cifras reales o de referencia que el programa no usa como dato. Sirven para comprobar que el plan es razonable<span class="solo-experto"> (fuentes en docs/parametros.md)</span>.</p>
+<p class="nota">Cifras que el modelo no usa como dato y sirven para comprobar que los resultados son razonables (fuentes en docs/parametros.md).</p>
 <table class="izq"><tr><th>Indicador</th><th>Este plan</th><th>Referencia</th></tr>{filas_contraste}</table>
+</div>
 </section>
 '''
     return (_CABEZA.replace('/*VISTA*/', vista.CSS) + cuerpo + vista.GUION + _GUION.replace("__DATOS__", json.dumps(datos, ensure_ascii=False)))
@@ -1251,24 +1362,39 @@ _CABEZA = '''<!DOCTYPE html>
 <link href="https://fonts.googleapis.com/css2?family=Public+Sans:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
-:root { --papel:#F5F7F8; --blanco:#FFFFFF; --tinta:#1C2B36; --tenue:#5B6B76; --linea:#D5DDE2; --domo:#2F5DA8; --ocre:#C08A22; --alto-cab:76px; }
+:root { --papel:#EEF3F8; --blanco:#FFFFFF; --tinta:#1C2B36; --tenue:#55656F; --linea:#D3DDE6; --domo:#2F5DA8; --noche:#1F3F78; --ocre:#C08A22; --verde:#1D7A5F; --suave:#E4ECF7; --alto-cab:80px; }
 * { box-sizing: border-box; }
 html, body { height:100%; }
 body { margin:0; background:var(--papel); color:var(--tinta); font:400 16px/1.6 "Public Sans",system-ui,sans-serif; font-variant-numeric:tabular-nums; }
 a { color:var(--domo); }
 header { position:sticky; top:0; z-index:1000; display:flex; align-items:flex-end; justify-content:space-between; gap:16px;
-  background:var(--blanco); border-bottom:1px solid var(--linea); padding:12px 24px 0; min-height:var(--alto-cab); }
-header h1 { margin:0; font-size:21px; font-weight:800; line-height:1.25; } header p { margin:2px 0 10px; color:var(--tenue); font-size:13px; }
+  background:var(--noche); color:#fff; border-bottom:4px solid var(--ocre); padding:10px 24px 0; min-height:var(--alto-cab); }
+header h1 { margin:0; font-size:21px; font-weight:800; line-height:1.25; } header p { margin:2px 0 10px; color:#C9D6EC; font-size:13px; }
 .pestanas { display:flex; gap:4px; flex-wrap:wrap; }
-.pestanas button { font:600 15px "Public Sans",sans-serif; color:var(--tenue); background:none; border:0; border-bottom:3px solid transparent;
+.pestanas button { font:600 15px "Public Sans",sans-serif; color:#C9D6EC; background:none; border:0; border-bottom:3px solid transparent;
   padding:10px 16px 12px; cursor:pointer; }
-.pestanas button:hover { color:var(--tinta); }
-.pestanas button[aria-selected="true"] { color:var(--tinta); border-bottom-color:var(--domo); }
+.pestanas button:hover { color:#fff; background:rgba(255,255,255,.08); }
+.pestanas button[aria-selected="true"] { color:#fff; background:rgba(255,255,255,.14); border-bottom-color:#fff; border-radius:4px 4px 0 0; }
+.pestanas button:focus-visible { outline:2px solid #fff; outline-offset:-3px; }
 /* Mapa a pantalla completa */
-#p-mapa { display:grid; grid-template-columns:minmax(0,1fr) 320px; height:calc(100vh - var(--alto-cab)); }
+#p-mapa { display:grid; grid-template-columns:minmax(0,1fr) 14px var(--panel,340px); height:calc(100vh - var(--alto-cab)); }
 #p-mapa[hidden] { display:none; }
 #mapa { height:100%; background:#E9EEF1; }
-#panel { background:var(--blanco); border-left:1px solid var(--linea); padding:16px; font-size:14px; overflow:auto; display:flex; flex-direction:column; gap:12px; }
+#p-mapa.plegado { grid-template-columns:minmax(0,1fr) 14px 0; } #p-mapa.plegado #panel { visibility:hidden; padding:0; }
+#tirador { background:var(--suave); border-left:1px solid var(--linea); border-right:1px solid var(--linea); cursor:col-resize; display:flex; align-items:center; justify-content:center; touch-action:none; position:relative; z-index:900; }
+#tirador:hover, #tirador.activo, #tirador:focus-visible { background:#C5D5EC; outline:none; } .plegado #tirador { cursor:default; }
+#plegar { position:absolute; width:24px; height:44px; padding:0; border:1px solid var(--linea); border-radius:5px; background:var(--blanco); color:var(--domo); font:800 18px/1 sans-serif; cursor:pointer; } .plegado #plegar { right:0; }
+#panel { container-type:inline-size; background:var(--blanco); padding:16px; font-size:14px; overflow:auto; display:flex; flex-direction:column; gap:12px; }
+#panel > * { flex:none; }
+.sec { border:1px solid var(--linea); border-radius:6px; background:var(--papel); } .sec > summary { cursor:pointer; font-weight:700; padding:9px 12px; } .sec > :not(summary) { padding:2px 12px 12px; }
+.mini { list-style:none; margin:10px 0; padding:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:6px; } .mini li { background:var(--suave); border-radius:6px; padding:8px 10px; font-size:12.5px; line-height:1.3; color:var(--tenue); } .mini b { display:block; font-size:19px; color:var(--noche); }
+#volver-zonas { font:600 13px inherit; color:var(--domo); background:var(--suave); border:0; border-radius:4px; padding:6px 10px; margin-bottom:10px; cursor:pointer; } #volver-zonas:hover { background:#C5D5EC; }
+.muestra { display:inline-block; width:16px; height:16px; border-radius:4px; margin-right:8px; vertical-align:-2px; }
+.tipos { display:grid; grid-template-columns:1fr; gap:10px; } @container (min-width:480px) { .tipos { grid-template-columns:1fr 1fr; } }
+.tipo { border:1px solid var(--linea); border-radius:6px; padding:10px 12px; } .tipo h4 { margin:0; font-size:15px; } #info .tipo p { margin:0 0 6px; font-size:12.5px; }
+.tipo dl, .tz dl { margin:0; display:grid; grid-template-columns:repeat(auto-fit,minmax(96px,1fr)); gap:6px 10px; } .tipo dt, .tz dt { font-size:12px; color:var(--tenue); } .tipo dd, .tz dd { margin:0; font-weight:700; }
+.ver-rutas { display:inline-block; margin-top:10px; background:var(--domo); color:#fff; text-decoration:none; font-weight:600; font-size:13px; padding:6px 12px; border-radius:4px; } .ver-rutas:hover { background:var(--noche); }
+details.mas { font-size:13px; color:var(--tenue); margin:8px 0; } details.mas > summary { cursor:pointer; color:var(--domo); font-weight:600; } details.mas p { margin:6px 0; max-width:80ch; }
 #info h3 { margin:0 0 6px; font-size:19px; } #info p { margin:6px 0; } #info p.linea { margin:10px 0 0; }
 .leyenda span { display:inline-block; width:12px; height:12px; margin-right:6px; vertical-align:-1px; }
 .leyenda .punto { border-radius:50%; margin-left:0; } .leyenda .punto + .punto, .leyenda span.punto:nth-of-type(4) { margin-left:12px; }
@@ -1302,16 +1428,30 @@ header h1 { margin:0; font-size:21px; font-weight:800; line-height:1.25; } heade
 .leaflet-interactive:focus { outline:none; }
 /* Pestañas de texto */
 .contenido { max-width:1100px; margin:0 auto; padding:8px 24px 48px; }
-h2 { font-size:24px; font-weight:800; margin:36px 0 10px; } h3 { font-size:18px; margin:0 0 8px; }
+.contenido figure { background:var(--blanco); border:1px solid var(--linea); border-radius:8px; padding:14px 16px; }
+table.num td { text-align:right; } table.num td:first-child { text-align:left; } table.num th:not(:first-child) { text-align:right; }
+.seg { display:inline-flex; flex-wrap:wrap; gap:4px; background:#D9E3F1; border-radius:8px; padding:4px; margin:4px 0 12px; }
+.seg button { font:600 14px "Public Sans",sans-serif; border:0; border-radius:6px; padding:7px 14px; background:none; color:var(--noche); cursor:pointer; } .seg button:hover { background:rgba(255,255,255,.6); } .seg button[aria-pressed="true"] { background:var(--noche); color:#fff; }
+.resumen-dia, .destacado { background:var(--suave); border-radius:8px; padding:12px 16px; margin:0 0 8px; } .destacado { font-size:17px; margin:12px 0; }
+table.calendario { border-collapse:separate; border-spacing:3px; background:none; min-width:680px; table-layout:fixed; } table.calendario th, table.calendario td { border:0; border-radius:5px; text-align:center !important; vertical-align:middle; padding:8px 6px; }
+table.calendario th[scope=row] { text-align:left !important; background:none; color:var(--tinta); } table.calendario small { display:block; font-weight:400; font-size:12px; color:var(--tenue); } table.calendario td { font-weight:600; font-size:15px; } table.calendario td.vacia { background:rgba(255,255,255,.55); } table.calendario .suma { background:var(--blanco); font-weight:800; } table.calendario .pie td { background:var(--blanco); }
+.gasto { display:flex; height:44px; border-radius:8px; overflow:hidden; } .gasto i { font-style:normal; font-weight:700; color:#fff; display:flex; align-items:center; justify-content:center; min-width:0; }
+.gasto-ley { list-style:none; margin:10px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:8px 28px; font-size:14px; } .gasto-ley i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:7px; vertical-align:-1px; } .gasto-ley b { margin-left:8px; }
+.tarjetas { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:12px; } .tz { background:var(--blanco); border:1px solid var(--linea); border-top:5px solid var(--domo); border-radius:8px; padding:12px 14px; } .tz.MJS { border-top-color:var(--ocre); }
+.contenido .tz h3 { margin:0; } .tz .cuando { margin:2px 0 8px; font-size:13px; color:var(--tenue); line-height:1.4; } .tz .grande { margin:0; font-size:26px; font-weight:800; line-height:1.1; } .tz .grande small { font-size:13px; font-weight:400; color:var(--tenue); }
+.tz .dif { display:inline-block; margin:6px 0 10px; font-size:12.5px; font-weight:600; border-radius:12px; padding:2px 10px; } .dif.mas { background:#F8E5E8; color:#8E2F44; } .dif.menos { background:#DFF1EA; color:#14614A; } .dif.igual { background:var(--suave); color:var(--noche); } .tz dl { grid-template-columns:1fr 1fr; }
+.indice-ayuda { display:flex; flex-wrap:wrap; gap:8px; margin:20px 0 0; } .indice-ayuda a { background:var(--blanco); border:1px solid var(--linea); border-radius:16px; padding:5px 14px; text-decoration:none; font-weight:600; font-size:14px; } a.fuente { display:block; margin-top:3px; }
+h2 { font-size:22px; font-weight:800; margin:40px 0 10px; color:var(--noche); padding-left:12px; border-left:5px solid var(--ocre); line-height:1.25; scroll-margin-top:calc(var(--alto-cab) + 12px); } h3 { font-size:18px; margin:0 0 8px; }
 table { border-collapse:collapse; width:100%; font-size:14px; background:var(--blanco); }
 th, td { border-bottom:1px solid var(--linea); padding:6px 8px; text-align:left; vertical-align:top; }
-th { font-weight:600; color:var(--tenue); }
+th { font-weight:600; color:var(--noche); background:var(--suave); }
 td:nth-child(n+3) { text-align:right; } .izq td, .param td { text-align:left !important; }
 .param { table-layout:fixed; } .param th:nth-child(1) { width:25%; } .param th:nth-child(2) { width:25%; } .param td:first-child { font-weight:600; } .param td.como { color:var(--tenue); }
 .tenue, .nota { color:var(--tenue); } .nota { font-size:14px; max-width:80ch; }
 .aviso { background:#FBF3E2; border-left:3px solid var(--ocre); padding:8px 12px; }
-.cifras { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px,1fr)); gap:10px; border-top:3px solid var(--tinta); padding-top:14px; }
-.cifra { display:flex; flex-direction:column; align-items:flex-start; text-align:left; font:inherit; color:inherit; background:var(--blanco); border:1px solid var(--linea); padding:12px 14px; cursor:pointer; }
+.cifras { display:grid; grid-template-columns:repeat(auto-fill, minmax(190px,1fr)); gap:10px; padding-top:14px; }
+.cifra { display:flex; flex-direction:column; align-items:flex-start; text-align:left; font:inherit; color:inherit; background:var(--blanco); border:1px solid var(--linea); border-left:5px solid var(--domo); border-radius:8px; padding:12px 14px; cursor:pointer; }
+.cifra:nth-child(4n+2) { border-left-color:var(--ocre); } .cifra:nth-child(4n+3) { border-left-color:var(--verde); } .cifra:nth-child(4n) { border-left-color:#A8455A; }
 .cifra:hover { border-color:var(--domo); }
 .cifra[aria-expanded="true"] { border-color:var(--domo); box-shadow:inset 0 -3px 0 var(--domo); }
 .cifra .num { font-size:36px; font-weight:800; line-height:1; letter-spacing:-0.02em; }
@@ -1344,12 +1484,12 @@ figure { margin:0; } figure svg { width:100%; height:auto; } svg .lbl { font-siz
 svg .ref { stroke:var(--ocre); stroke-width:2; stroke-dasharray:4 3; } svg .tick { font-size:12px; fill:var(--ocre); }
 /*VISTA*/
 .cab-der { display:flex; flex-direction:column; align-items:flex-end; gap:2px; } .cab-der .vista { margin-bottom:2px; }
-body:not(.experto) .cifra { cursor:default; } body:not(.experto) .cifra:hover { border-color:var(--linea); }
+body:not(.experto) .cifra { cursor:default; } 
 /* Pestaña Ayuda */
 table.dicc td:first-child { font-weight:600; } table.dicc.c4 { table-layout:fixed; }
 table.dicc.c4 th:nth-child(1) { width:21%; } table.dicc.c4 th:nth-child(2) { width:35%; } table.dicc.c4 th:nth-child(3) { width:15%; }
-table.dicc.c2 th:first-child, table.dicc.c3 th:first-child { width:30%; } table.dicc { margin-bottom:12px; }
-table.dicc.c7 { font-size:13px; min-width:1000px; }
+table.dicc.c2 th:first-child, table.dicc.c3 th:first-child { width:24%; } table.dicc tr:nth-child(even) td { background:#F7FAFD; } table.dicc { margin-bottom:12px; }
+table.dicc.c6 { font-size:13px; min-width:960px; }
 /* Pestaña Escenario */
 .pasos { margin:0 0 8px; padding-left:20px; max-width:80ch; }
 .barra-av { height:10px; background:var(--linea); border-radius:5px; overflow:hidden; max-width:480px; margin:8px 0; } .barra-av i { display:block; height:100%; background:var(--domo); }
@@ -1372,7 +1512,8 @@ label.zona { margin-right:12px; white-space:nowrap; }
 #esc-anteriores li { margin:4px 0; }
 @media (max-width: 900px) {
   header { flex-direction:column; align-items:flex-start; } :root { --alto-cab:120px; }
-  #p-mapa { grid-template-columns:1fr; grid-template-rows:65vh auto; height:auto; } #panel { border-left:0; }
+  #p-mapa, #p-mapa.plegado { grid-template-columns:1fr; grid-template-rows:65vh auto; height:auto; } #tirador { display:none; }
+  .cab-der { align-items:flex-start; }
 }
 </style></head><body>
 '''
@@ -1397,6 +1538,13 @@ function mostrar(p) {
 document.querySelectorAll('.pestanas button').forEach(b => b.addEventListener('click', () => { location.hash = b.dataset.p; }));
 window.addEventListener('hashchange', () => mostrar(location.hash.slice(1)));
 document.addEventListener('vista', () => mostrar(location.hash.slice(1)));
+// ---- Botones que cambian de panel (día, medida) e índice de la Ayuda ----
+document.querySelectorAll('.seg button').forEach(b => b.addEventListener('click', () => {
+  document.querySelectorAll(`.seg button[data-seg="${b.dataset.seg}"]`).forEach(x => x.setAttribute('aria-pressed', x === b));
+  document.querySelectorAll(`[data-pane="${b.dataset.seg}"]`).forEach(x => { x.hidden = x.dataset.v !== b.dataset.v; });
+}));
+document.querySelectorAll('[data-ir-a]').forEach(a => a.addEventListener('click', e => { e.preventDefault();
+  a.closest('.solo-usuario, .solo-experto').querySelector(`[data-seccion="${a.dataset.irA}"]`).scrollIntoView({ behavior: 'smooth' }); }));
 // ---- Cifras: cada una abre su cálculo ----
 document.querySelectorAll('.cifra').forEach(b => b.addEventListener('click', () => {
   if (!esExperto()) return;
@@ -1438,21 +1586,46 @@ ponerFondo(sel.value);
 if (D.limite) L.geoJSON(D.limite, { style: { color: '#1C2B36', weight: 1.2, opacity: .5, fill: false }, interactive: false }).addTo(mapa);
 const fmt = (x, d) => x.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 function ficha(p) {
-  const fila = (d, et) => p[d] ? `<p class="linea"><b>${et}</b><br>${fmt(p[d].t,1)} t · ${p[d].rutas} rutas · ` +
-     `${fmt(p[d].km,0)} km · ${fmt(p[d].costo,0)} USD` +
-     (p[d].horas != null ? `<br>${fmt(p[d].horas,1)} h en ruta · ${fmt(p[d].gal,0)} gal de diésel` : '') + `<br><a href="${p[d].reporte}">Ver las rutas en el mapa</a></p>` : '';
-  return `<h3>Zona ${p.zona}</h3><p>${p.dias === 'LMV' ? 'Lunes, miércoles y viernes' : 'Martes, jueves y sábado'}, de ${p.horario} h.` +
-    (p.habitantes ? `<br>${fmt(p.habitantes, 0)} habitantes` : '') + `</p>` +
-    fila('primero', 'Primer día de la semana (3 días de basura)') + fila('otro', 'Otros días (2 días de basura)');
+  const fila = (d, et, nota) => p[d] ? `<div class="tipo"><h4>${et}</h4><p class="tenue">${nota}</p><dl>` +
+     `<div><dt>Basura</dt><dd>${fmt(p[d].t,1)} t</dd></div><div><dt>Rutas</dt><dd>${p[d].rutas}</dd></div>` +
+     `<div><dt>Recorrido</dt><dd>${fmt(p[d].km,0)} km</dd></div><div><dt>Costo</dt><dd>${fmt(p[d].costo,0)} USD</dd></div>` +
+     (p[d].horas != null ? `<div><dt>Horas en ruta</dt><dd>${fmt(p[d].horas,1)} h</dd></div><div><dt>Diésel</dt><dd>${fmt(p[d].gal,0)} gal</dd></div>` : '') +
+     `</dl><a class="ver-rutas" href="${p[d].reporte}">Ver estas rutas</a></div>` : '';
+  const lmv = p.dias === 'LMV';
+  return `<button type="button" id="volver-zonas">‹ Todas las zonas</button>` +
+    `<h3><i class="muestra" style="background:${p.color}"></i>Zona ${p.zona}</h3><p>${lmv ? 'Lunes, miércoles y viernes' : 'Martes, jueves y sábado'}, de ${p.horario.replace('–', ' a ')} h.` +
+    (p.habitantes ? `<br>${fmt(p.habitantes, 0)} habitantes` : '') + `</p><div class="tipos">` +
+    fila('primero', lmv ? 'Lunes' : 'Martes', 'Basura de 3 días') +
+    fila('otro', lmv ? 'Miércoles y viernes' : 'Jueves y sábado', 'Basura de 2 días; cifras de cada día') + '</div>';
+}
+// Aspecto de las zonas: siempre sale de aquí, según la zona elegida, el día y las capas
+// encendidas. Así, al quitar una capa las zonas vuelven a su color.
+let zonaSel = null;
+function estiloZona(f) {
+  const p = f.properties, dia = (document.getElementById('dia-rutas') || {}).value, cal = dia ? D.calendario[dia] : null;
+  const capas = !!document.querySelector('.capas-grafo input:checked'), sel = zonaSel === p.zona, tenue = cal || capas;
+  return { fillColor: p.color, fillOpacity: cal ? (p.dias === cal.grupo ? .16 : .05) : capas ? .28 : sel ? .75 : .6,
+           color: sel ? '#1C2B36' : tenue ? p.color : '#fff', weight: sel ? 4 : tenue ? 2.5 : 2 };
+}
+function pintarZonas() { capa.setStyle(estiloZona); capa.eachLayer(l => { if (l.feature.properties.zona === zonaSel) l.bringToFront(); }); }
+const infoZonas = document.getElementById('info').innerHTML;
+function elegirZona(p) {
+  zonaSel = p && p.zona !== zonaSel ? p.zona : null;          // otro clic en la misma zona la suelta
+  const info = document.getElementById('info');
+  info.innerHTML = zonaSel ? ficha(p) : infoZonas;
+  const v = document.getElementById('volver-zonas'); if (v) v.addEventListener('click', () => elegirZona(null));
+  document.getElementById('panel').scrollTop = 0;
+  pintarZonas();
 }
 const capa = L.geoJSON(D.zonas, {
-  style: f => ({ color: '#fff', weight: 2, fillColor: f.properties.color, fillOpacity: .55 }),
+  style: estiloZona,
   onEachFeature: (f, l) => {
     l.bindTooltip('Zona ' + f.properties.zona + ' · ' + f.properties.dias + ' ' + f.properties.horario, { sticky: true });
-    l.on('click', () => { document.getElementById('info').innerHTML = ficha(f.properties);
-      capa.setStyle(g => ({ weight: g === f ? 4 : 2, color: g === f ? '#1C2B36' : '#fff' })); });
+    l.on('click', ev => { L.DomEvent.stopPropagation(ev); elegirZona(f.properties); });
   }
 }).addTo(mapa);
+mapa.on('click', () => { if (zonaSel) elegirZona(null); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && zonaSel) elegirZona(null); });
 D.zonas.features.forEach(f => L.marker(f.properties.centro, { interactive: false,
   icon: L.divIcon({ className: 'num-zona', html: String(f.properties.zona), iconSize: [20, 20] }) }).addTo(mapa));
 // ---- Rutas de un día (de los .rutas.json de cada página de rutas) ----
@@ -1462,7 +1635,8 @@ const selDia = document.getElementById('dia-rutas');
 if (selDia) selDia.addEventListener('change', () => {
   if (capaRutas) { mapa.removeLayer(capaRutas); capaRutas = null; }
   const d = selDia.value, info = document.getElementById('info-dia');
-  if (!d) { capa.setStyle({ fillOpacity: .55 }); info.textContent = ''; return; }
+  pintarZonas();
+  if (!d) { info.textContent = ''; return; }
   const cal = D.calendario[d]; let n = 0, zs = [];
   capaRutas = L.layerGroup();
   D.zonas.features.forEach(f => {
@@ -1472,9 +1646,8 @@ if (selDia) selDia.addEventListener('change', () => {
     zs.push(p.zona); n += rs.length;
     rs.forEach(ls => ls.forEach(l => L.polyline(decod(l), { color: p.color, weight: 1.6, opacity: .9, interactive: false }).addTo(capaRutas)));
   });
-  capa.setStyle(f => ({ fillOpacity: f.properties.dias === cal.grupo ? .12 : .04 }));
   capaRutas.addTo(mapa);
-  info.textContent = `${n} rutas en las zonas ${zs.join(', ')} (${cal.tipo === 'primero' ? '3 días de basura' : '2 días de basura'}). Solo se dibuja la recolección.`;
+  info.textContent = `${n} rutas en las zonas ${zs.join(', ')} (${cal.tipo === 'primero' ? '3 días de basura' : '2 días de basura'}). Solo se dibuja el tramo en que recogen basura.`;
 });
 
 // ---- Animación de un día: todas las rutas se mueven con un reloj común ----
@@ -1594,6 +1767,7 @@ if (selDia) {
   const cajas = [...document.querySelectorAll('.capas-grafo input[data-capa]')];
   if (!cajas.length || !D.grafo) return;
   const info = document.getElementById('g-info');
+  cajas.forEach(c => { c.checked = false; });      // algunos navegadores recuerdan las casillas al recargar
   // Calles, nodos y fusiones: lienzo que no recibe el ratón (las zonas siguen respondiendo).
   // Paradas: SVG en un panel encima, solo los círculos reciben el ratón (su ficha).
   [['grafo', 405], ['paradas', 420]].forEach(([n, z]) => { mapa.createPane(n); mapa.getPane(n).style.zIndex = z; });
@@ -1610,7 +1784,7 @@ if (selDia) {
   function cargar() {
     if (window.GRAFO) return Promise.resolve(window.GRAFO);
     if (!cargando) cargando = new Promise((ok, mal) => {
-      info.textContent = 'Cargando el grafo…';
+      info.textContent = 'Cargando…';
       const s = document.createElement('script'); s.src = D.grafo;
       s.onload = () => window.GRAFO ? ok(window.GRAFO) : mal(); s.onerror = mal;
       document.head.appendChild(s);
@@ -1631,7 +1805,7 @@ if (selDia) {
         radius: radioP(kg), color: '#fff', weight: .8, fillColor: '#1D7A5F', fillOpacity: .9, kg })
         .bindTooltip(`<b>Parada de la zona ${z}</b><br>${fmt(kg, 1)} kg por día de basura` +
           `<br>${fmt(kg * 3, 0)} kg el primer día de la semana · ${fmt(kg * 2, 0)} kg los otros` +
-          `<br>${ne === 1 ? '1 esquina' : ne + ' esquinas fusionadas'} · ${np} nodos del grafo atendidos`)
+          `<br>${ne === 1 ? '1 esquina' : ne + ' esquinas cercanas'}<span class="solo-experto"> · ${np} nodos del grafo atendidos</span>`)
         .addTo(grupo));
       return grupo; },
     fusiones: g => L.polyline(g.fusiones.map(([a, b, c, d]) => [[b, a], [d, c]]),
@@ -1641,21 +1815,24 @@ if (selDia) {
     const n = g.paradas.length, z = {};
     g.paradas.forEach(p => { z[p[2]] = (z[p[2]] || 0) + 1; });
     const leyenda = g.clases.map(([c, t, k]) => `<i style="background:${COLOR_NODO[c] || '#333'}"></i>${t}: ${fmt(k, 0)}`).join('<br>');
-    info.innerHTML = `Grafo: ${fmt(g.grafo.nodos, 0)} nodos y ${fmt(g.grafo.aristas, 0)} aristas dirigidas ` +
+    info.innerHTML = `<p>${fmt(n, 0)} paradas y ${fmt(g.grafo.calles, 0)} tramos de calle. En <span style="color:#C0392B">rojo</span>, las calles de un solo sentido. ` +
+      `Acerque el mapa y pase el ratón por una parada para ver su basura.</p><details class="mas solo-experto"><summary>Detalle del grafo</summary><p>` +
+      `Grafo: ${fmt(g.grafo.nodos, 0)} nodos y ${fmt(g.grafo.aristas, 0)} aristas dirigidas ` +
       `(${fmt(g.grafo.calles, 0)} tramos de calle; <span style="color:#C0392B">rojo</span>: un solo sentido).<br>` +
       `${fmt(n, 0)} paradas, cada una compactada dentro de su zona (fusión ≤ ${g.fusion_m} m en la misma calle): ` +
       Object.keys(z).map(k => `zona ${k}: ${fmt(z[k], 0)}`).join(', ') + '.' +
-      `<div class="clases">${leyenda}</div>`;
+      `</p><div class="clases">${leyenda}</div></details>`;
   }
   cajas.forEach(cj => cj.addEventListener('change', async () => {
     const k = cj.dataset.capa;
+    pintarZonas();
     if (!cj.checked) { if (capas[k]) mapa.removeLayer(capas[k]); return; }
     try {
       const g = await cargar();
+      if (!cj.checked) return;                    // la quitaron mientras cargaba
       if (!capas[k]) capas[k] = construir[k](g);
       capas[k].addTo(mapa); ordenar(); resumen(g);
-      if (cajas.some(c => c.checked)) capa.setStyle({ fillOpacity: .12 });
-    } catch (e) { cj.checked = false; info.textContent = 'No se pudo cargar ' + D.grafo + ' (debe estar junto a esta página).'; }
+    } catch (e) { cj.checked = false; pintarZonas(); info.textContent = 'No se pudo cargar ' + D.grafo + ' (debe estar junto a esta página).'; }
   }));
   mapa.on('zoomend', () => {
     if (capas.nodos) capas.nodos.eachLayer(l => l.setRadius(radio()));
@@ -1669,6 +1846,38 @@ L.circleMarker(D.relleno, { radius: 8, color: '#fff', weight: 3, fillColor: '#A8
 window.ajustarMapa = () => { const el = document.getElementById('mapa');
   if (!el.offsetWidth) return; mapa.invalidateSize();
   mapa.fitBounds(capa.getBounds().extend(D.relleno), { padding: [10, 10] }); window.mapaAjustado = true; };
+// ---- Panel: ancho ajustable (arrastrando o con las flechas) y plegable ----
+(function () {
+  const sec = document.getElementById('p-mapa'), tir = document.getElementById('tirador'), bot = document.getElementById('plegar');
+  const leer = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+  const guardar = (k, v) => { try { localStorage.setItem(k, v); } catch (e) { /* sin almacenamiento */ } };
+  const maximo = () => Math.max(260, Math.min(760, innerWidth * .6));
+  let ancho = +leer('vrp-panel') || 340, pide = 0;
+  function poner(w, fin) {
+    ancho = Math.round(Math.max(260, Math.min(maximo(), w)));
+    sec.style.setProperty('--panel', ancho + 'px');
+    if (!pide) pide = requestAnimationFrame(() => { pide = 0; mapa.invalidateSize({ pan: false }); });
+    if (fin) guardar('vrp-panel', ancho);
+  }
+  function plegar(si) {
+    sec.classList.toggle('plegado', si); bot.textContent = si ? '‹' : '›'; bot.title = si ? 'Mostrar el panel' : 'Ocultar el panel';
+    bot.setAttribute('aria-expanded', !si); mapa.invalidateSize({ pan: false });
+  }
+  bot.addEventListener('click', () => plegar(!sec.classList.contains('plegado')));
+  bot.addEventListener('pointerdown', e => e.stopPropagation());
+  tir.addEventListener('pointerdown', e => {
+    if (sec.classList.contains('plegado')) return;
+    e.preventDefault(); tir.setPointerCapture(e.pointerId); tir.classList.add('activo');
+    const mover = ev => poner(sec.getBoundingClientRect().right - ev.clientX - tir.offsetWidth / 2);
+    const soltar = () => { tir.classList.remove('activo'); tir.removeEventListener('pointermove', mover); poner(ancho, true); };
+    tir.addEventListener('pointermove', mover); tir.addEventListener('pointerup', soltar, { once: true }); tir.addEventListener('pointercancel', soltar, { once: true });
+  });
+  tir.addEventListener('keydown', e => { if (e.target !== tir) return;
+    if (e.key === 'ArrowLeft') poner(ancho + 20, true); else if (e.key === 'ArrowRight') poner(ancho - 20, true); });
+  tir.addEventListener('dblclick', e => { if (e.target === tir) poner(340, true); });
+  addEventListener('resize', () => poner(ancho));
+  poner(ancho);
+})();
 mostrar(location.hash.slice(1));
 ajustarMapa();
 </script>

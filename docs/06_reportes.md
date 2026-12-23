@@ -136,10 +136,23 @@ la vista, y `?vista=experto` en la dirección la fija.
 
 | Página | Solo en la vista Experto |
 |---|---|
-| Portada | Pestañas Basura y Parámetros; cálculo de cada cifra; fórmulas y variables de Zonas; «Rutas de un viaje»; nodos y esquinas fusionadas del mapa; diccionario del experto |
+| Portada | Pestañas Basura y Parámetros; cálculo de cada cifra; fórmulas y variables de Zonas; «Rutas de un viaje»; nodos y esquinas fusionadas del mapa; diccionario del experto; contraste con datos de la EMAC |
 | Rutas | Pestañas Modelo y algoritmo, y Fuentes; semilla, convergencia, parámetros de la corrida y eventos de deadheading |
 
 ## 4. Portada de la semana (`semana.py`, `src/pagina_semana.py`)
+
+**Cambios del Hito 15** (la tabla de abajo describe el contenido completo):
+- **Mapa.** El panel cambia de ancho al arrastrar su borde (o con las flechas; doble clic
+  lo restablece) y se puede ocultar. Una zona se suelta con otro clic, con «Todas las
+  zonas», con un clic fuera o con Esc. El color de las zonas sale siempre de
+  `estiloZona`, según la zona, el día y las capas encendidas. Las explicaciones y las
+  capas están plegadas.
+- **Resultados.** «En qué se gasta», «La semana de un vistazo» (zonas × días, por
+  toneladas, rutas, km o costo) y «Un día por dentro» (horario y número de camiones que
+  llegan al relleno, para los cuatro días distintos). Las tablas están plegadas.
+- **Zonas.** Una tarjeta por zona con su costo por tonelada frente al promedio.
+- **Ayuda.** El usuario ve primero las palabras del programa. El experto tiene enlaces a
+  las fuentes.
 
 `semana.py` genera, junto al resumen en Markdown, `semana_seed<N>.html` (o
 `semana_seeds1-2-3.html` con varias semillas). Es la página para presentar:

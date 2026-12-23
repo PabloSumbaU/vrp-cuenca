@@ -4,6 +4,22 @@ Para el personal de la EMAC que usa el programa: qué significa cada dato que pu
 
 <!-- Generado por src/diccionario.py: python -X utf8 -m src.diccionario. No editar a mano. -->
 
+## Palabras que usa el programa
+
+| Palabra | Qué significa |
+|---|---|
+| Zona | Una de las 8 zonas de recolección de la EMAC. Cada una tiene sus días y su horario. |
+| Ruta | El trabajo de un camión con su tripulación en un turno: sale del garaje, recoge la basura, descarga en Pichacay y vuelve al garaje. Un camión puede hacer hasta dos rutas en un día. |
+| Parada | Una esquina, o varias esquinas cercanas de la misma calle, donde el camión recoge la basura. |
+| Primer día | El lunes o el martes. Se recoge la basura de 3 días, porque el domingo no hay recolección. |
+| Otro día | Cualquier otro día de recolección. Se recoge la basura de 2 días. |
+| Viaje al relleno | Cada vez que el camión va a descargar en Pichacay. En el plan, cada ruta hace uno. |
+| Traslado | Kilómetros que el camión recorre sin recoger: del garaje a la zona, al relleno y de regreso. |
+| Costo de la semana | Personal, diésel y mantenimiento de todas las rutas, de lunes a sábado. No incluye la compra de camiones, los seguros ni los gastos administrativos. |
+| Camiones del día | Los camiones distintos que hacen falta ese día. No cuenta camiones de reserva. |
+| Escenario | Un plan de prueba: usted cambia uno o más datos y el programa calcula las rutas de nuevo. El plan actual no se modifica. |
+| CO2 y CO | Gases que salen del escape de los camiones: dióxido y monóxido de carbono. Se calculan con el diésel gastado. |
+
 ## Datos que puede cambiar
 
 ### Camiones y turnos
@@ -53,19 +69,3 @@ Para el personal de la EMAC que usa el programa: qué significa cada dato que pu
 | Lavado de los camiones | no tiene partida propia |
 
 Es el presupuesto de 2024 para todos los vehículos de la EMAC, no el gasto real de los camiones recolectores. Para afinarlo haría falta el gasto ejecutado por tipo de vehículo.
-
-## Palabras que usa el programa
-
-| Palabra | Qué significa |
-|---|---|
-| Zona | Una de las 8 zonas de recolección de la EMAC. Cada una tiene sus días y su horario. |
-| Ruta | El trabajo de un camión con su tripulación en un turno: sale del garaje, recoge la basura, descarga en Pichacay y vuelve al garaje. Un camión puede hacer hasta dos rutas en un día. |
-| Parada | Una esquina, o varias esquinas cercanas de la misma calle, donde el camión recoge la basura. |
-| Primer día | El lunes o el martes. Se recoge la basura de 3 días, porque el domingo no hay recolección. |
-| Otro día | Cualquier otro día de recolección. Se recoge la basura de 2 días. |
-| Viaje al relleno | Cada vez que el camión va a descargar en Pichacay. En el plan, cada ruta hace uno. |
-| Traslado | Kilómetros que el camión recorre sin recoger: del garaje a la zona, al relleno y de regreso. |
-| Costo de la semana | Personal, diésel y mantenimiento de todas las rutas, de lunes a sábado. No incluye la compra de camiones, los seguros ni los gastos administrativos. |
-| Camiones del día | Los camiones distintos que hacen falta ese día. No cuenta camiones de reserva. |
-| Escenario | Un plan de prueba: usted cambia uno o más datos y el programa calcula las rutas de nuevo. El plan actual no se modifica. |
-| CO2 y CO | Gases que salen del escape de los camiones: dióxido y monóxido de carbono. Se calculan con el diésel gastado. |

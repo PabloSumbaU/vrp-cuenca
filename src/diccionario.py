@@ -103,86 +103,110 @@ MANT_AVISO = ("Es el presupuesto de 2024 para todos los vehículos de la EMAC, n
               "camiones recolectores. Para afinarlo haría falta el gasto ejecutado por tipo de vehículo.")
 
 # ---------------------------------------------------------------------------
-# Experto: {clave: (definición y uso en el modelo, fuente, confianza)}
+# Experto: {clave: (definición y uso en el modelo, fuente)}. La confianza de cada dato
+# está en docs/parametros.md.
 # ---------------------------------------------------------------------------
 EXPERTO = {
     'MAX_CAPACITY': ("Carga máxima por viaje (Q). El split cierra el viaje cuando la siguiente parada no cabe.",
-                     "Entrevista a un chofer: 12–12.5 t reales, 14 t nominales. El pliego de 2026 pide 10 t como mínimo.", "B"),
+                     "Entrevista a un chofer: 12–12.5 t reales, 14 t nominales. El pliego de 2026 pide 10 t como mínimo."),
     'MAX_SHIFT_TIME': ("Turno de una ruta. Jornada efectiva H = MAX_SHIFT_TIME × (1 − OFF_ROUTE_FRACTION) = 6.8 h; "
                        "incluye el viaje final al relleno y el regreso.",
-                       "Gerencia de la EMAC (prensa, 2025) y entrevista.", "B"),
+                       "Gerencia de la EMAC (prensa, 2025) y entrevista."),
     'OFF_ROUTE_FRACTION': ("Parte del turno que no se dedica a la ruta: inspección, salida, pausas y lavado.",
-                           "Factor fuera de ruta típico, Tchobanoglous et al. (1993).", "B"),
+                           "Factor fuera de ruta típico, Tchobanoglous et al. (1993)."),
     'MAX_COLLECTION_TIME': ("Máximo entre la llegada a la primera parada y el fin de la última. Es una restricción "
-                            "aparte de la jornada efectiva.", "Ventanas de recolección de 4 h de la EMAC.", "A"),
+                            "aparte de la jornada efectiva.", "Ventanas de recolección de 4 h de la EMAC."),
     'MAX_VIAJES_POR_RUTA': ("Viajes al relleno permitidos por ruta (D12). Limita el split, la reparación y "
                             "simulacion.factible. Con más de 1, el camión descarga y sigue recogiendo.",
-                            "Regla común de los grupos (3.6) y entrevista.", "B"),
+                            "Regla común de los grupos (3.6) y entrevista."),
     'LANDFILL_TIME_H': ("Tiempo en el relleno por viaje, en horas: pesaje, espera y descarga. Se suma a la jornada en "
                         "cada llegada. Es fijo: no se simulan colas.",
-                        "Rellenos de EE. UU., 14–22 min (Jaunich et al., 2016). No hay medición en Pichacay.", "C"),
+                        "Rellenos de EE. UU., 14–22 min (Jaunich et al., 2016). No hay medición en Pichacay."),
     'STOP_TIME_SEC': ("Tiempo fijo por parada (t0). Vale 0 porque la velocidad de recolección ya incluye las paradas "
                       "(D6). No se muestra en pantalla; se conserva para la sensibilidad.",
-                      "Decisión D6. Valor anterior: 10 s.", "C"),
+                      "Decisión D6. Valor anterior: 10 s."),
     'SERVICE_SEC_PER_KG': ("Tiempo de servicio por kg (σ): servicio = t0 + σ × kg. Vale 0 por la misma razón que "
                            "STOP_TIME_SEC. No se muestra en pantalla.",
-                           "Decisión D6. Valor anterior: 0.122 s/kg.", "C"),
+                           "Decisión D6. Valor anterior: 0.122 s/kg."),
     'MAX_TRUCKS': ("Rutas permitidas por corrida (una zona en un horario). Cada ruta de más suma PENALTY_FLEET_EXCESS "
-                   "= 10⁷ a la aptitud.", "Recolectores de carga posterior de la EMAC.", "A"),
+                   "= 10⁷ a la aptitud.", "Recolectores de carga posterior de la EMAC."),
     'MAX_RUTAS_POR_CAMION': ("Rutas que un camión puede hacer en un día (D5). Solo cambia el conteo de camiones "
-                             "(src/camiones.py), no las rutas.", "Entrevista: el camión pasa de un turno al siguiente.", "B"),
+                             "(src/camiones.py), no las rutas.", "Entrevista: el camión pasa de un turno al siguiente."),
     'HOLGURA_CAMION_H': ("Tiempo mínimo entre el regreso de una ruta y la salida de la siguiente con el mismo camión. "
-                         "Solo cambia el conteo de camiones.", "Supuesto propio.", "C"),
+                         "Solo cambia el conteo de camiones.", "Supuesto propio."),
     'SPEED_COLLECTING': ("Velocidad entre paradas a distancia ≤ COLLECTING_THRESHOLD_KM. Incluye las paradas (D6).",
-                         "Requisito del curso. Estudio de 2016 en Cuenca: 2.93–5.13 km/h, promedio 3.88.", "A"),
+                         "Requisito del curso. Estudio de 2016 en Cuenca: 2.93–5.13 km/h, promedio 3.88."),
     'SPEED_DEADHEAD': ("Velocidad entre paradas a distancia > COLLECTING_THRESHOLD_KM.",
-                       "Tráfico urbano: se toma la de planta → sector.", "C"),
+                       "Tráfico urbano: se toma la de planta → sector."),
     'COLLECTING_THRESHOLD_KM': ("Distancia que separa recolección de traslado entre dos paradas.",
-                                "Supuesto propio.", "C"),
+                                "Supuesto propio."),
     'SPEED_EMPTY_TO_ZONE': ("Velocidad del garaje, o del relleno, a la primera parada del viaje.",
-                            "GPS de la EMAC, fase planta → sector (Orellana, 2022).", "B"),
+                            "GPS de la EMAC, fase planta → sector (Orellana, 2022)."),
     'SPEED_FULL_TO_LANDFILL': ("Velocidad de la última parada al relleno.",
-                               "GPS de la EMAC, fase sector → planta (Orellana, 2022).", "B"),
-    'SPEED_RETURN_EMPTY': ("Velocidad del relleno al garaje.", "Sin dato propio: mismo corredor que la ida.", "C"),
+                               "GPS de la EMAC, fase sector → planta (Orellana, 2022)."),
+    'SPEED_RETURN_EMPTY': ("Velocidad del relleno al garaje.", "Sin dato propio: mismo corredor que la ida."),
     'FUEL_PRICE_PER_GALLON': ("Precio p del diésel. Combustible por km = p ÷ KM_PER_GALLON.",
-                              "ARCH, del 12 de diciembre de 2026 al 11 de enero de 2027.", "A"),
+                              "ARCH, del 12 de diciembre de 2026 al 11 de enero de 2027."),
     'KM_PER_GALLON': ("Rendimiento r. Galones = km ÷ r. Define también las emisiones.",
-                      "Entrevista: 35–60 gal al día para 95–120 km al día.", "B"),
+                      "Entrevista: 35–60 gal al día para 95–120 km al día."),
     'MAINTENANCE_USD_PER_KM': ("Mantenimiento m, lineal con los km. Costo por km = p ÷ r + m. "
                                "Qué incluye: sección de mantenimiento.",
-                               "Presupuesto 2024 de la EMAC ÷ km de recolección (docs/propuesta_mantenimiento.md).", "B"),
+                               "Presupuesto 2024 de la EMAC ÷ km de recolección (docs/propuesta_mantenimiento.md)."),
     'CO2_KG_PER_GALLON': ("Factor de emisión de CO2. Solo se reporta, salvo que CO2_PRICE_USD_PER_KG > 0.",
-                          "EPA (2022), diésel.", "A"),
+                          "EPA (2022), diésel."),
     'CO_KG_PER_GALLON': ("Factor de emisión de CO. Solo se reporta.",
-                         "EMEP/EEA 2023: 6.10 g/kg de diésel (rango 2.79–13.80).", "C"),
+                         "EMEP/EEA 2023: 6.10 g/kg de diésel (rango 2.79–13.80)."),
     'CO2_PRICE_USD_PER_KG': ("Precio del carbono que se suma al costo por km. Con 0, las emisiones no pesan en la aptitud.",
-                             "Opción del modelo; no se usa en los resultados.", "—"),
-    'NUM_DRIVERS_PER_TRUCK': ("Choferes por ruta. Entra en el costo de tripulación.", "Entrevista.", "B"),
+                             "Opción del modelo; no se usa en los resultados."),
+    'NUM_DRIVERS_PER_TRUCK': ("Choferes por ruta. Entra en el costo de tripulación.", "Entrevista."),
     'NUM_COLLECTORS_PER_TRUCK': ("Recolectores por ruta. Entra en el costo de tripulación; no afecta la velocidad.",
-                                 "Entrevista. La cabina del pliego admite 5.", "B"),
+                                 "Entrevista. La cabina del pliego admite 5."),
     'SALARY_DRIVER': ("Salario mensual del chofer. Costo mensual = salario × (1 + cargas) + SBU ÷ 12.",
-                      "Mínimo sectorial de chofer de camión pesado. Es un piso legal.", "B"),
+                      "Mínimo sectorial de chofer de camión pesado. Es un piso legal."),
     'SALARY_COLLECTOR': ("Salario mensual del recolector. Misma fórmula que el del chofer.",
-                         "Salario básico unificado 2026. Es un piso legal.", "B"),
+                         "Salario básico unificado 2026. Es un piso legal."),
     'EMPLOYER_CHARGES_FRACTION': ("Cargas sobre el salario: aporte patronal 12.15 %, fondos de reserva 1/12, décimo "
-                                  "tercero 1/12 y vacaciones 1/24.", "Código del Trabajo e IESS.", "A"),
+                                  "tercero 1/12 y vacaciones 1/24.", "Código del Trabajo e IESS."),
     'SBU_USD': ("Salario básico unificado, para el décimo cuarto (uno al año por trabajador).",
-                "Ministerio del Trabajo, 2026.", "A"),
+                "Ministerio del Trabajo, 2026."),
     'WORKDAYS_PER_MONTH': ("Turnos que trabaja una persona al mes. Tripulación por ruta = costo mensual ÷ este valor.",
-                           "5 × 52 ÷ 12.", "A"),
+                           "5 × 52 ÷ 12."),
     'MUTATION_PROBABILITY': ("Probabilidad de mutar a cada hijo. Se aplica una de dos mutaciones, al 50 %.",
-                             "Heredado; falta calibrarlo.", "—"),
-    'ELITE_FRACTION': ("Parte de la población que pasa sin cambios a la siguiente generación.", "Heredado (10 de 60).", "—"),
-    'PARENT_POOL_FRACTION': ("Parte mejor de la población de la que salen los padres.", "Heredado (30 de 60).", "—"),
-    'CW_INDIVIDUALS': ("Individuos iniciales generados con Clarke & Wright; el primero es determinista.", "Decisión propia.", "—"),
+                             "Heredado; falta calibrarlo."),
+    'ELITE_FRACTION': ("Parte de la población que pasa sin cambios a la siguiente generación.", "Heredado (10 de 60)."),
+    'PARENT_POOL_FRACTION': ("Parte mejor de la población de la que salen los padres.", "Heredado (30 de 60)."),
+    'CW_INDIVIDUALS': ("Individuos iniciales generados con Clarke & Wright; el primero es determinista.", "Decisión propia."),
     'CW_RANDOMNESS': ("Parte de los ahorros que se ignora al azar en los demás individuos de Clarke & Wright.",
-                      "Decisión propia.", "—"),
-    'NN_FRACTION': ("Parte de la población inicial generada con el vecino más cercano.", "Decisión propia.", "—"),
+                      "Decisión propia."),
+    'NN_FRACTION': ("Parte de la población inicial generada con el vecino más cercano.", "Decisión propia."),
     'NN_RANDOMNESS': ("El siguiente cliente se elige al azar entre esta parte de los no visitados más cercanos.",
-                      "Decisión propia.", "—"),
+                      "Decisión propia."),
     'CROSSOVER_K_NEIGHBORS': ("Paradas más cercanas a un centro al azar que el cruce copia del primer padre.",
-                              "Heredado.", "—"),
+                              "Heredado."),
 }
+
+# Enlaces a las fuentes: {clave: [(texto, dirección)]}. Solo direcciones comprobadas; las
+# entrevistas, los supuestos propios y los libros no tienen.
+_L = {
+    'emac': ("EMAC: servicio de recolección", "https://emac.gob.ec/servicio-de-recoleccion-de-desechos-y-residuos-solidos/"),
+    'pliego': ("EMAC: pliego de flota 2026", "https://emac.gob.ec/wp-content/uploads/2026/01/Documento-de-Licitacion-Pliego-enero-28-2026-signed.pdf"),
+    'proforma': ("EMAC: proforma 2024", "https://emac.gob.ec/wp-content/uploads/2025/02/1.-INFORME-EJECUTIVO-PROFORMA-PRESUPUESTARIA-2024.pdf"),
+    'rdc': ("EMAC: rendición de cuentas 2024", "https://emac.gob.ec/wp-content/uploads/2025/06/RDC_2024_edicion_1_BCalidad.pdf"),
+    'relleno': ("Jaunich et al. (2016)", "https://econpapers.repec.org/RePEc:eee:recore:v:114:y:2016:i:c:p:92-102"),
+    'diesel': ("Primicias: precios de diciembre", "https://www.primicias.ec/economia/precio-gasolina-extra-ecopais-diesel-diciembre2026-enero2027-ecuador-139276/"),
+    'epa': ("EPA: factores de emisión", "https://www.epa.gov/system/files/documents/2022-04/ghg_emission_factors_hub.pdf"),
+    'emep': ("Guía EMEP/EEA 2023", "https://www.eea.europa.eu/publications/emep-eea-guidebook-2023/part-b-sectoral-guidance-chapters/1-energy/1-a-combustion/1-a-3-b-i"),
+    'chofer': ("WageIndicator: salario de choferes", "https://wageindicator.org/es-ec/trabajo-en-ecuador/salario-minimo/5184-transporte-almacenamiento-y-logistica/5185-choferes-conductores"),
+    'sbu': ("Ministerio del Trabajo: SBU 2026", "https://www.trabajo.gob.ec/wp-content/uploads/2026/03/Anexo-Fijacion-Salario-Basico-Planta-Central-2025.pdf"),
+    'iess': ("IESS: tasas de aportación", "https://www.iess.gob.ec/documents/13718/54965/Tasasdeaportacion.pdf"),
+    'cw': ("Clarke y Wright (1964)", "https://doi.org/10.1287/opre.12.4.568"),
+}
+ENLACES = {k: [_L[x] for x in v.split()] for k, v in {
+    'MAX_CAPACITY': "pliego", 'MAX_COLLECTION_TIME': "emac", 'MAX_TRUCKS': "emac", 'LANDFILL_TIME_H': "relleno",
+    'FUEL_PRICE_PER_GALLON': "diesel", 'KM_PER_GALLON': "pliego", 'MAINTENANCE_USD_PER_KM': "proforma rdc",
+    'CO2_KG_PER_GALLON': "epa", 'CO_KG_PER_GALLON': "emep", 'NUM_COLLECTORS_PER_TRUCK': "pliego",
+    'SALARY_DRIVER': "chofer", 'SALARY_COLLECTOR': "sbu", 'SBU_USD': "sbu", 'EMPLOYER_CHARGES_FRACTION': "iess",
+    'CW_INDIVIDUALS': "cw"}.items()}
 
 TERMINOS_EXPERTO = [
     ("Instancia", "Un problema de rutas: una zona y un tipo de día. La semana tiene 16 (8 × 2); semana = primero + 2 × otro."),
@@ -203,10 +227,6 @@ TERMINOS_EXPERTO = [
     ("Rutas de un viaje", "Techo(toneladas ÷ capacidad). Con un viaje por ruta es el mínimo por capacidad; las 4 h pueden exigir más."),
     ("Escenario", "Archivo JSON con los parámetros que difieren de src/config.py (docs/09_escenarios.md)."),
 ]
-
-CONFIANZA = ("A: dato oficial o medido en Cuenca. B: dato indirecto de Cuenca o de manual técnico. "
-             "C: referencia de otro lugar o supuesto. —: parámetro del algoritmo u opción del modelo, sin fuente externa.")
-
 
 def _num(x):
     return f"{x:,.6g}" if abs(x) < 1e6 else f"{x:,.0f}"
@@ -236,28 +256,28 @@ def _bloques_mantenimiento(experto):
 
 def bloques_usuario():
     d = por_defecto()
-    b = [('h', "Datos que puede cambiar")]
+    b = [('h', "Palabras que usa el programa"), ('t', ["Palabra", "Qué significa"], [list(x) for x in TERMINOS_USUARIO]),
+         ('h', "Datos que puede cambiar")]
     for titulo, claves in BASICOS:
         b += [('h3', titulo),
               ('t', ["Dato", "Qué es", "Valor normal", "Qué pasa si cambia"],
                [[EDITABLES[k]['nombre'], USUARIO[k][0], valor(k, d), USUARIO[k][1]] for k in claves])]
-    b += _bloques_mantenimiento(False)
-    b += [('h', "Palabras que usa el programa"), ('t', ["Palabra", "Qué significa"], [list(x) for x in TERMINOS_USUARIO])]
-    return b
+    return b + _bloques_mantenimiento(False)
 
 
 def bloques_experto():
     d = por_defecto()
-    b = [('h', "Parámetros"), ('p', f"Confianza. {CONFIANZA}")]
+    b = [('h', "Parámetros"), ('p', "Los enlaces abren la fuente original. Las entrevistas, los supuestos propios y los "
+                                    "documentos que no están en internet no tienen enlace.")]
     for titulo, ps in GRUPOS:
         filas = []
         for p in ps:
             k = p['clave']
-            uso, fuente, conf = EXPERTO[k]
+            uso, fuente = EXPERTO[k]
             filas.append([p['nombre'] + (" (oculto)" if k in OCULTOS else ""), ('c', k), valor(k, d),
-                          f"{p['min']:g}–{p['max']:g}", uso, fuente, conf])
+                          f"{p['min']:g}–{p['max']:g}", uso, ('f', fuente, ENLACES.get(k, []))])
         b += [('h3', titulo),
-              ('t', ["Nombre en pantalla", "Clave en config.py", "Por defecto", "Límites", "Definición y uso", "Fuente", "Conf."], filas)]
+              ('t', ["Nombre en pantalla", "Clave en config.py", "Por defecto", "Límites", "Definición y uso", "Fuente"], filas)]
     b += _bloques_mantenimiento(True)
     b += [('h', "Términos del modelo y del algoritmo"), ('t', ["Término", "Definición"], [list(x) for x in TERMINOS_EXPERTO])]
     return b
@@ -265,11 +285,18 @@ def bloques_experto():
 
 def a_html(bloques):
     def celda(c):
-        return f"<code>{html.escape(c[1])}</code>" if isinstance(c, tuple) else html.escape(c)
-    out = []
-    for b in bloques:
+        if not isinstance(c, tuple):
+            return html.escape(c)
+        if c[0] == 'c':
+            return f"<code>{html.escape(c[1])}</code>"
+        return html.escape(c[1]) + "".join(f'<a class="fuente" href="{html.escape(u)}" target="_blank" rel="noopener">'
+                                           f'{html.escape(t)} ↗</a>' for t, u in c[2])
+    # Índice: solo las secciones grandes
+    out = ['<p class="indice-ayuda">' + "".join(f'<a href="#ayuda" data-ir-a="{k}">{html.escape(b[1])}</a>'
+                                                for k, b in enumerate(bloques) if b[0] == 'h') + '</p>']
+    for k, b in enumerate(bloques):
         if b[0] == 'h':
-            out.append(f"<h2>{html.escape(b[1])}</h2>")
+            out.append(f'<h2 data-seccion="{k}">{html.escape(b[1])}</h2>')
         elif b[0] == 'h3':
             out.append(f"<h3>{html.escape(b[1])}</h3>")
         elif b[0] == 'p':
@@ -283,7 +310,9 @@ def a_html(bloques):
 
 def a_md(titulo, intro, bloques):
     def celda(c):
-        return (f"`{c[1]}`" if isinstance(c, tuple) else c).replace("|", "\\|")
+        if isinstance(c, tuple):
+            c = f"`{c[1]}`" if c[0] == 'c' else " ".join([c[1], *(f"[{t}]({u})" for t, u in c[2])])
+        return c.replace("|", "\\|")
     out = [f"# {titulo}", "", intro, "",
            "<!-- Generado por src/diccionario.py: python -X utf8 -m src.diccionario. No editar a mano. -->"]
     for b in bloques:
@@ -311,7 +340,7 @@ def documentos():
         "docs/12_diccionario_experto.md": a_md(
             "Diccionario del experto",
             "Para quien mantiene, revisa o continúa el modelo: todos los parámetros editables con su clave, "
-            "límites, uso y fuente, y los términos del algoritmo. El detalle de las fuentes está en "
+            "límites, uso y fuente, y los términos del algoritmo. El detalle y la confianza de cada fuente están en "
             "[parametros.md](parametros.md) y el del algoritmo, en [04_algoritmo.md](04_algoritmo.md).", bloques_experto()),
     }
 

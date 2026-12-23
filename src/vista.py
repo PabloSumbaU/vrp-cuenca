@@ -13,11 +13,11 @@ de rutas. También se puede fijar con ?vista=experto en la dirección.
 CSS = '''
 body:not(.experto) .solo-experto { display:none !important; }
 body.experto .solo-usuario { display:none !important; }
-.vista { display:flex; align-items:center; gap:0; font-size:13px; color:var(--tenue); white-space:nowrap; }
+.vista { display:flex; align-items:center; gap:0; font-size:13px; color:#C9D6EC; white-space:nowrap; }
 .vista span { margin-right:8px; }
-.vista button { font:600 13px "Public Sans",sans-serif; padding:5px 12px; border:1px solid var(--linea); background:var(--blanco); color:var(--tenue); cursor:pointer; }
+.vista button { font:600 13px "Public Sans",sans-serif; padding:5px 12px; border:1px solid rgba(255,255,255,.45); background:transparent; color:#fff; cursor:pointer; }
 .vista button:first-of-type { border-radius:4px 0 0 4px; } .vista button:last-of-type { border-radius:0 4px 4px 0; border-left:0; }
-.vista button[aria-pressed="true"] { background:var(--tinta); border-color:var(--tinta); color:#fff; }
+.vista button[aria-pressed="true"] { background:#fff; border-color:#fff; color:#1F3F78; }
 '''
 
 BOTONES = ('<div class="vista" role="group" aria-label="Vista"><span>Vista</span>'

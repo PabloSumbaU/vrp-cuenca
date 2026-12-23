@@ -646,7 +646,9 @@ dejar lo técnico en opciones avanzadas. **Los resultados finales no cambian**
 - [x] «Permanencia en el relleno (pesaje, espera y descarga)». Los 20 min no
   convencieron en la revisión, pero se aceptaron por ahora: falta medirlos en Pichacay.
 - [x] `INICIAR.bat` e `iniciar.py`: abrir el programa sin escribir comandos.
-- [x] Pruebas: `tests/test_diccionario.py` (18); 335 verificaciones en total.
+- [x] Pruebas: `tests/test_diccionario.py` (18); 338 verificaciones en total.
+- [x] Primera revisión en local (23 de diciembre): mapa, Resultados, Zonas, Ayuda y colores
+  ([06_reportes.md](06_reportes.md), sección 4).
 - [ ] Probar en local, en Windows, con el grafo común y `resultados/cw_grupo`
   (`python -X utf8 iniciar.py --actualizar` rehace también las páginas de rutas).
 
