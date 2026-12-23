@@ -333,7 +333,10 @@ check("con los .rutas.json: selector de día y rutas en los datos del mapa",
 svg8 = ps.svg_horario_dia(R6, rs)
 check("horario de un primer día: las 8 zonas con su ventana y sus rutas",
       len(re.findall(r'Zona \d: ventana de recolección', svg8)) == 8 and "07:15" in svg8)
-check("la portada muestra el horario en Resultados", "Horario de un primer día" in txt8)
+check("Resultados muestra el horario de los cuatro días distintos, con 4 zonas cada uno",
+      "Un día por dentro" in txt8 and txt8.count('data-pane="dia"') == 4
+      and all(len(re.findall(r'Zona \d: ventana de recolección', ps.svg_horario_dia(R6, rs, t, grupo=g))) == 4
+              for g, t, _, _ in ps.TIPOS_DIA))
 
 E8 = ps.estadisticas_zonas(R6, rs)
 e1 = E8[0]
@@ -344,13 +347,23 @@ check("costo por zona = tripulación + diésel + mantenimiento",
       abs(e1['tripulacion'] + e1['diesel'] + e1['mantenimiento']
           - (6 * ps.costo_tripulacion_jornada() + e1['km'] * ps.costo_variable_km())) < 1e-6)
 check("pestaña Zonas con sus gráficos, fórmulas y variables",
-      'id="p-zonas"' in txt8 and "Costo por tonelada" in txt8 and "Qué es cada variable" in txt8
+      'id="p-zonas"' in txt8 and "Cuánto cuesta recoger una tonelada" in txt8 and txt8.count('<article class="tz') == 8 and "Qué es cada variable" in txt8
       and "USD por habitante al mes" in txt8)
 check("Basura: las zonas primero, las parroquias al final (desplegable)",
       txt8.index("Habitantes y basura de cada zona") < txt8.index("Detalle por parroquia")
       and "<details class=\"detalle\">" in txt8 and "Qué es cada variable" in txt8)
 check("Resultados: costo de la semana por zona y la tabla plegada",
       "Costo de la semana por zona" in txt8 and "Ver la tabla completa por zona" in txt8)
+
+ll8 = {('LMV', 'primero'): {10: 2, 11: 1}, ('MJS', 'otro'): {12: 4}}
+check("llegadas al relleno: dice que son camiones y solo dibuja las del día pedido",
+      "Número de camiones" in ps.svg_llegadas(ll8, ('LMV', 'primero'))
+      and ps.svg_llegadas(ll8, ('LMV', 'primero')).count("<title>") == 2)
+cal8 = ps._html_calendario(R6).split('data-pane="medida"')[1]
+check("calendario: cada zona tiene 3 días y el total de la semana son las toneladas",
+      cal8.count('class="vacia"') == 24 and f"{R6['semana']['toneladas']:,.0f}</td></tr></table>" in cal8)
+check("el contraste con la EMAC y la columna de grupo no están en la vista Usuario",
+      "<th>Grupo</th>" not in txt8 and re.search(r'<div class="solo-experto">\s*<h2>Contraste', txt8))
 
 print(f"\n{'TODO OK' if all(OK) else 'HAY FALLAS'}: {sum(OK)}/{len(OK)} pruebas")
 sys.exit(0 if all(OK) else 1)

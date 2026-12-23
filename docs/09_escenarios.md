@@ -8,9 +8,16 @@ archivo JSON desde la línea de comandos.
 Los valores de `src/config.py` son los **valores por defecto**. Un escenario guarda
 solo los parámetros que cambian.
 
+> **Hito 15.** La pestaña muestra primero 12 datos básicos y deja los demás en
+> **Opciones avanzadas**. Los tiempos por parada (`STOP_TIME_SEC`, `SERVICE_SEC_PER_KG`)
+> ya no se muestran: valen 0 porque la velocidad de recolección incluye las paradas. El
+> archivo de parámetros los sigue aceptando. Los nombres en pantalla están en
+> [12_diccionario_experto.md](12_diccionario_experto.md).
+
 ## 1. Uso desde la portada
 
-1. Abrir una portada con el servidor local:
+1. Abrir el programa con `INICIAR.bat` (o `python -X utf8 iniciar.py`). También sirve
+   abrir una portada con el servidor local:
 
    ```bash
    python -X utf8 semana.py --solo-resumen --semillas 1 2 3 --carpeta resultados/cw_grupo --servir
@@ -20,16 +27,19 @@ solo los parámetros que cambian.
 3. Cambiar los campos que se quiera. Cada campo empieza con su valor por defecto,
    que también se ve en la columna «Por defecto». Los campos que cambian se
    resaltan y se cuentan arriba. Hay dos botones:
-   - **Volver a los valores por defecto**: deja todos los campos como en `config.py`.
+   - **Volver a los valores normales**: deja todos los campos como en `config.py`.
    - **Partir de los valores de esta portada**: solo aparece si la portada es de un
      escenario. Carga sus valores para hacer otro a partir de ese.
-4. Llenar las opciones de la **corrida**: nombre, población, generaciones, parar sin
-   mejora, semillas, zonas y corridas a la vez. Son los mismos argumentos de
-   `semana.py`. Los valores por defecto de población y generaciones son los de
-   `config.py` (20 y 50).
-5. **Correr escenario.** El servidor guarda el escenario y lanza `semana.py`. La
-   sección **Estado** se actualiza cada 3 s con el final del registro. Al terminar,
-   muestra el enlace a la portada del escenario. **Detener la corrida** la corta,
+4. Poner el nombre, las zonas y el **detalle del cálculo**, que llena las opciones de
+   la corrida (en Opciones avanzadas): Rápido (población 20, 50 generaciones, semilla
+   1), Medio (1000 generaciones) o Completo (5000 generaciones, parar tras 1000 sin
+   mejora, semillas 1 a 3, como las corridas finales).
+   **Empezar desde las rutas del plan actual** (marcado) copia la mejor corrida de cada
+   zona y día a `iniciales/` y la pasa con `--inicial-de`. Sin eso, un escenario sin
+   cambios saldría más caro que el plan actual, que partió del C&W del otro grupo.
+5. **Calcular escenario.** El servidor guarda el escenario y lanza `semana.py`. La
+   sección **Estado** se actualiza cada 3 s con una barra de avance y el final del registro, en «Detalle técnico». Al terminar,
+   muestra el enlace a la portada del escenario. **Detener el cálculo** la corta,
    con las corridas de `main.py` que haya lanzado.
 6. **Escenarios anteriores** lista los escenarios de la carpeta, con sus cambios y el
    enlace a su portada.
@@ -52,7 +62,7 @@ unidad y sus límites:
 | Vehículo y jornada | Capacidad, jornada, tiempo improductivo (%), recolección máxima por ruta, viajes al relleno por ruta, tiempo en el relleno (min), tiempo fijo por parada, tiempo de servicio por kg |
 | Flota y camiones por día | Flota por horario, rutas por camión al día (1 o 2), holgura entre rutas de un camión (min) |
 | Velocidades | Recolectando, traslado dentro de la zona, distancia de recolección (m), garaje o relleno → zona, zona → relleno, relleno → garaje |
-| Combustible, mantenimiento y emisiones | Precio del diésel, rendimiento, mantenimiento y llantas, CO2 y CO por galón, precio del carbono |
+| Combustible, mantenimiento y emisiones | Precio del diésel, rendimiento, mantenimiento y reparación, CO2 y CO por galón, precio del carbono |
 | Personal | Choferes y recolectores por ruta, salarios, cargas del empleador (%), salario básico unificado, jornadas al mes |
 | Algoritmo genético | Probabilidad de mutación, élite, grupo de padres, individuos de Clarke & Wright y su aleatoriedad, vecino más cercano y su aleatoriedad, paradas del barrio en el cruce |
 
@@ -161,7 +171,7 @@ no la tienen.
 | Petición | Qué hace |
 |---|---|
 | `GET /api/estado` | `{estado, nombre, minutos, registro, pagina, anteriores}`. `estado` puede ser `libre`, `corriendo`, `terminado`, `fallo` o `detenido`. `registro` son las últimas 40 líneas, y `pagina` es la portada del escenario, relativa a la carpeta servida |
-| `POST /api/correr` | Cuerpo: `{"nombre", "parametros": {clave: valor en unidades de config.py}, "corrida": {"poblacion", "generaciones", "sin_mejora", "semillas": [...], "zonas": [...], "paralelo"}}`. Responde 200 con el estado, 400 con la lista de errores o 409 si ya hay una corrida |
+| `POST /api/correr` | Cuerpo: `{"nombre", "parametros": {clave: valor en unidades de config.py}, "corrida": {"poblacion", "generaciones", "sin_mejora", "semillas": [...], "zonas": [...], "paralelo", "desde_actual"}}`. Responde 200 con el estado, 400 con la lista de errores o 409 si ya hay una corrida |
 | `POST /api/detener` | Detiene la corrida en curso y los `main.py` que lanzó |
 
 - **Una corrida a la vez.** Cada `main.py` carga el grafo, y varias corridas
@@ -185,7 +195,7 @@ no la tienen.
   semilla), y con el grafo común puede durar horas si la población y las
   generaciones son las de las corridas finales. Para probar, conviene usar pocas
   generaciones o una o dos zonas.
-- **El progreso** es el final del registro de `semana.py`, sin una barra de avance.
+- **El progreso** cuenta las corridas terminadas, no el avance dentro de cada una.
 - **Sin parámetros cruzados.** No se valida la relación entre parámetros. Por
   ejemplo, una recolección máxima mayor que la jornada efectiva es válida, pero no
   tiene efecto, porque la jornada limita antes.

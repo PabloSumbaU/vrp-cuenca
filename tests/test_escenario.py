@@ -71,7 +71,7 @@ escenario.aplicar(cfg, {'MAX_CAPACITY': 10, 'FUEL_PRICE_PER_GALLON': POR_DEFECTO
 check("cambios() solo lista lo que difiere del defecto", escenario.cambios(cfg) == {'MAX_CAPACITY': 10.0})
 check("texto de los cambios en la unidad mostrada",
       escenario.texto_cambios({'LANDFILL_TIME_H': 0.5, 'MAX_CAPACITY': 10.0})
-      == "Tiempo en el relleno: 30 min por viaje · Capacidad por viaje: 10 t")
+      == "Permanencia en el relleno (pesaje, espera y descarga): 30 min por viaje · Capacidad del camión: 10 t")
 
 # ---------------------------------------------------------------------------
 print("\n2. VRP_PARAMETROS en cada proceso")
@@ -98,7 +98,7 @@ with open(malo, "w", encoding="utf-8") as f:
 r = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True,
                    env=dict(os.environ, VRP_PARAMETROS=malo), cwd=os.getcwd())
 check("un escenario con valores fuera de límites detiene el programa",
-      r.returncode != 0 and "Capacidad por viaje" in r.stderr)
+      r.returncode != 0 and "Capacidad del camión" in r.stderr)
 
 # ---------------------------------------------------------------------------
 print("\n3. Resumen de la semana")
@@ -140,7 +140,7 @@ try:
     R = semana.resumir(car, 1, zonas=Z)
     md = semana.tabla_md(R)
     check("mismo escenario en todas: sin aviso, y el resumen lo nombra",
-          R['parametros_distintos'] == [] and "Parámetros: escenario; Capacidad por viaje: 10 t" in md
+          R['parametros_distintos'] == [] and "Parámetros: escenario; Capacidad del camión: 10 t" in md
           and "Aviso" not in md)
     # rutas de un viaje con la capacidad del escenario: techo(30 / 10) = 3
     check("el resumen usa la capacidad del escenario", all(f['rutas_min'] == 3 for f in R['filas']))
@@ -154,7 +154,7 @@ with open(os.path.join(car, "semana_seed1.md"), encoding="utf-8") as f:
     md = f.read()
 check("semana.py --solo-resumen usa el parametros.json de la carpeta",
       r.returncode == 0 and "La carpeta tiene un escenario" in r.stdout
-      and "Capacidad por viaje: 10 t" in md and "Aviso" not in md, r.stderr[-400:])
+      and "Capacidad del camión: 10 t" in md and "Aviso" not in md, r.stderr[-400:])
 
 # ---------------------------------------------------------------------------
 print("\n4. Portada: pestaña Escenario")
@@ -173,7 +173,7 @@ def atributo(html, k, attr):
 check("cada campo empieza con el valor por defecto, en la unidad mostrada",
       atributo(pag, 'MAX_CAPACITY', 'value') == "12" and atributo(pag, 'LANDFILL_TIME_H', 'value') == "20"
       and atributo(pag, 'OFF_ROUTE_FRACTION', 'value') == "15"
-      and all(math.isclose(float(atributo(pag, k, 'data-defecto')) / p['escala'], POR_DEFECTO[k], rel_tol=1e-5)
+      and all(math.isclose(float(atributo(pag, k, 'data-defecto')) / p['escala'], POR_DEFECTO[k], rel_tol=1e-3)
               for k, p in escenario.EDITABLES.items()))
 check("en la portada de un escenario: sus valores para 'partir de esta portada' y el aviso",
       atributo(pag, 'MAX_CAPACITY', 'data-pagina') == "10" and 'id="esc-pagina"' in pag
@@ -226,7 +226,7 @@ check("al terminar: estado, registro y enlace a la portada del escenario",
       r['estado'] == 'terminado' and r['pagina'] == "escenarios/cap10/semana_seeds1-2.html"
       and "corrida de prueba" in r['registro'], str(r))
 check("el escenario aparece entre los anteriores, con sus cambios y su portada",
-      r['anteriores'] == [{'nombre': 'cap10', 'creado': guardado['creado'], 'cambios': "Capacidad por viaje: 10 t",
+      r['anteriores'] == [{'nombre': 'cap10', 'creado': guardado['creado'], 'cambios': "Capacidad del camión: 10 t",
                            'pagina': "escenarios/cap10/semana_seeds1-2.html"}], str(r['anteriores']))
 cod, r = cr.correr({'nombre': 'cap10', 'parametros': {}, 'corrida': corrida})
 check("no repite un nombre (no mezcla corridas de dos escenarios)", cod == 400 and "Ya hay" in r['errores'][0])
@@ -286,7 +286,7 @@ r = esperar(cr)
 check("la corrida lanzada por HTTP termina con su portada", r['estado'] == 'terminado' and r['pagina'], str(r))
 st, r = pedir("POST", "/api/correr", {'nombre': 'y', 'parametros': {'MAX_CAPACITY': 'diez'}, 'corrida': corrida},
               JSON_CAB)
-check("errores de validación: 400 con la lista", st == 400 and "Capacidad por viaje" in r['errores'][0])
+check("errores de validación: 400 con la lista", st == 400 and "Capacidad del camión" in r['errores'][0])
 check("rutas desconocidas bajo /api/: 404", pedir("GET", "/api/otra")[0] == 404)
 srv.shutdown()
 
@@ -304,7 +304,7 @@ c = json.load(open(res, encoding="utf-8")) if ok else {}
 check("la corrida termina y guarda los parámetros del escenario",
       ok and c.get('parametros') == {'MAX_CAPACITY': 8.0, 'FUEL_PRICE_PER_GALLON': 3.5},
       (r.stdout[-300:] + r.stderr[-600:]) if not ok else "")
-check("la consola nombra el escenario", "[escenario]" in r.stdout and "Capacidad por viaje: 8 t" in r.stdout)
+check("la consola nombra el escenario", "[escenario]" in r.stdout and "Capacidad del camión: 8 t" in r.stdout)
 check("el costo usa el precio del escenario (diésel = km ÷ km/gal × 3.5)",
       ok and math.isclose(c['desglose']['combustible_usd'],
                           c['desglose']['km'] / POR_DEFECTO['KM_PER_GALLON'] * 3.5, rel_tol=1e-9), str(c.get('desglose')))

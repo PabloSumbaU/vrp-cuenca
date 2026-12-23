@@ -26,6 +26,7 @@ import sys
 if __name__ == "__main__":
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from src import vista
 from src.config import CONFIG
 from src import costos
 from src.parametros_demanda import GPC_URBANA_KG
@@ -315,7 +316,7 @@ def horas_recoleccion(c):
     return vs[-1]['rec_fin_h'] - vs[0]['rec_inicio_h'] if vs else 0.0
 
 
-COLOR_TRAMO = {'traslado': '#B8C2CA', 'recoleccion': '#2F5DA8', 'relleno': '#C08A22', 'regreso': '#D5DDE2'}
+COLOR_TRAMO = {'traslado': '#C9D3CD', 'recoleccion': '#5C85AD', 'relleno': '#C89B63', 'regreso': '#E2E6E0'}
 NOMBRE_TRAMO = {'traslado': 'Traslado a la zona', 'recoleccion': 'Recolección',
                 'relleno': 'Al relleno y descarga', 'regreso': 'Regreso al garaje'}
 
@@ -354,7 +355,7 @@ def svg_horario(D, ancho=760, alto_fila=22):
     for h in range(h0, h1 + 1, paso):
         etq = f"{h % 24:02d}:00" if ventana else f"{h} h"
         out.append(f'<line x1="{x(h):.1f}" x2="{x(h):.1f}" y1="{top - 6}" y2="{top + alto_g}" '
-                   f'stroke="#D5DDE2" stroke-width="1"/>'
+                   f'stroke="#E2E6E0" stroke-width="1"/>'
                    f'<text x="{x(h):.1f}" y="{top + alto_g + 16}" text-anchor="middle" class="eje">{etq}</text>')
     for i, (c, ts) in enumerate(filas):
         y = top + i * alto_fila
@@ -634,7 +635,7 @@ def panel_resumen(D):
     tabla_params = "".join(f'<tr><td>{_e(a)}</td><td>{_e(b)}</td></tr>' for a, b in params)
 
     return f'''
-<h2>Resumen de la solución</h2>
+<h2>Resumen de las rutas</h2>
 {aviso}
 <div class="ficha"><div class="valores">
 {_cifra(_n(des['costo_usd'], 2), 'USD', 'costo del día en esta zona' if D.get('zona_info') else 'costo de la jornada')}
@@ -643,18 +644,20 @@ def panel_resumen(D):
 {_cifra(_n(D['kg_total'] / 1000, 2), 't', 'de basura recolectada')}
 </div></div>
 <dl class="embudo">
-<div><dt>Paradas (clientes)</dt><dd>{D['clientes']:,}</dd></div>
+<div><dt>Paradas</dt><dd>{D['clientes']:,}</dd></div>
 <div><dt>Viajes al relleno</dt><dd>{viajes}</dd></div>
-<div><dt>Jornada más larga</dt><dd>{_h(max(horas) if horas else 0)} <small>de {jornada:.1f} h</small></dd></div>
+<div><dt>Ruta más larga</dt><dd>{_h(max(horas) if horas else 0)} <small>de {jornada:.1f} h</small></dd></div>
 <div><dt>Recolección más larga</dt><dd>{_h(rec_max)} <small>de {CONFIG['MAX_COLLECTION_TIME']:g} h</small></dd></div>
+</dl>
+<details class="pliegue"{"" if not cob or cob.get("completa") else " open"}><summary>Diésel, emisiones, traslados y cobertura</summary><dl class="embudo">
 <div><dt>Diésel</dt><dd>{_n(des['galones'], 1)} gal</dd></div>
 <div><dt>Emisiones</dt><dd>{des['co2_kg'] / 1000:.2f} t CO<sub>2</sub> · {_n(des.get('co_kg') or 0, 2)} kg CO</dd></div>
-<div><dt>km improductivos</dt><dd>{improd:.1f} %</dd></div>
+<div><dt>km de traslado</dt><dd>{improd:.1f} %</dd></div>
 <div><dt>Cobertura</dt><dd>{texto_cob}</dd></div>
-</dl>
+</dl></details>
 
 <h3>Costo de la operación</h3>
-<div class="ficha"><div class="ecs">
+<div class="ficha solo-experto"><div class="ecs">
 {_ec('Costo', '<i>c</i><sub>km</sub> × <i>D</i> + <i>c</i><sub>cam</sub> × <i>C</i>',
      f"{D['c_km']:.4f} × {_n(km_tot, 2)} + {_n(D['c_cam'], 2)} × {n} = <b>{_n(des['costo_usd'], 2)} USD</b>",
      'D: km de la flota; C: rutas (una tripulación en un turno). Detalle en la pestaña Modelo.')}
@@ -662,12 +665,12 @@ def panel_resumen(D):
 <table class="compacta texto2">
 <tr><th>Componente</th><th>Cálculo</th><th>USD</th><th>%</th></tr>
 <tr><td>Diésel</td><td>{_n(des['galones'], 1)} gal × {CONFIG['FUEL_PRICE_PER_GALLON']:.3f} USD/gal</td><td>{_n(des['combustible_usd'], 2)}</td><td>{des['combustible_usd'] / des['costo_usd'] * 100:.1f}</td></tr>
-<tr><td>Mantenimiento y llantas</td><td>{_n(km_tot, 1)} km × {CONFIG['MAINTENANCE_USD_PER_KM']:.3f} USD/km</td><td>{_n(des['mantenimiento_usd'], 2)}</td><td>{des['mantenimiento_usd'] / des['costo_usd'] * 100:.1f}</td></tr>
+<tr><td>Mantenimiento y reparación</td><td>{_n(km_tot, 1)} km × {CONFIG['MAINTENANCE_USD_PER_KM']:.3f} USD/km</td><td>{_n(des['mantenimiento_usd'], 2)}</td><td>{des['mantenimiento_usd'] / des['costo_usd'] * 100:.1f}</td></tr>
 <tr><td>Tripulación</td><td>{n} rutas × {_n(D['c_cam'], 2)} USD</td><td>{_n(des['tripulacion_usd'], 2)}</td><td>{des['tripulacion_usd'] / des['costo_usd'] * 100:.1f}</td></tr>
 {f"<tr><td>Carbono</td><td></td><td>{_n(des['carbono_usd'], 2)}</td><td></td></tr>" if des['carbono_usd'] else ''}
 <tr class="suma"><td>Total</td><td></td><td>{_n(des['costo_usd'], 2)}</td><td>100</td></tr>
 </table>
-<p class="nota">Eventos de deadheading (pasar por un cliente aún no visitado): {des['eventos_deadheading'] or 0}. No tienen costo propio: el camión recoge al pasar y el recorrido extra ya está en los km.</p>
+<p class="nota solo-experto">Eventos de deadheading (pasar por un cliente aún no visitado): {des['eventos_deadheading'] or 0}. No tienen costo propio: el camión recoge al pasar y el recorrido extra ya está en los km.</p>
 
 <h3>Kilómetros por sección</h3>
 <p>Solo {100 - improd:.1f} % de los km se recorren entre paradas. El resto son traslados: del garaje a la zona, a Pichacay ({_n(D['km_garaje_relleno'], 2)} km del garaje) y de vuelta.</p>
@@ -681,16 +684,20 @@ def panel_resumen(D):
 <figure class="grafico">{svg_viajes(cams, cap)}</figure>
 
 <h3>Detalle por ruta</h3>
+<details class="pliegue"><summary>Ver la tabla de las {n} rutas</summary>
 <div class="tabla-ancha"><table class="compacta">
-<tr><th>Ruta</th><th>Paradas</th><th>Viajes</th><th>Carga (t)</th><th>km recolección</th><th>km traslados</th><th>km total</th><th>Jornada</th><th>Diésel (gal)</th><th>Costo (USD)</th></tr>
+<tr><th>Ruta</th><th>Paradas</th><th>Viajes</th><th>Carga (t)</th><th>km recolección</th><th>km traslados</th><th>km total</th><th>Duración</th><th>Diésel (gal)</th><th>Costo (USD)</th></tr>
 {filas_cam}{fila_tot}
 </table></div>
 <p class="nota">Costo por ruta: sus km × {D['c_km']:.3f} USD/km + {_n(D['c_cam'], 2)} USD de tripulación.</p>
+</details>
 
+<div class="solo-experto">
 {bloque_conv}
 
 <h3>Parámetros de la corrida</h3>
 <table class="compacta param"><tbody>{tabla_params}</tbody></table>
+</div>
 '''
 
 
@@ -820,7 +827,7 @@ Pasar por una parada aún no visitada (deadheading) no tiene costo propio: el ca
 {_tabla_vars([
     ('<i>p</i>', 'Precio del diésel Premium automotor', f"{C['FUEL_PRICE_PER_GALLON']:.3f} USD/gal", _ref('diesel') + ' <span class="conf alta">Alta; cambia cada mes</span>'),
     ('<i>r</i>', 'Rendimiento del camión', f"{C['KM_PER_GALLON']:g} km/gal", _ref('chofer', 'pliego') + ' <span class="conf media">Media: en EE. UU. se midió 3.1 a 3.9 km/gal</span> ' + _ref('simpson')),
-    ('<i>m</i>', 'Mantenimiento y llantas: presupuesto de mantenimiento ÷ km de recolección al año', f"{C['MAINTENANCE_USD_PER_KM']:.4f} USD/km", _ref('emac2024', 'rdc2024') + ' <span class="conf media">Media: presupuesto de toda la flota</span>'),
+    ('<i>m</i>', 'Mantenimiento y reparación: presupuesto de mantenimiento ÷ km de recolección al año', f"{C['MAINTENANCE_USD_PER_KM']:.4f} USD/km", _ref('emac2024', 'rdc2024') + ' <span class="conf media">Media: presupuesto de toda la flota</span>'),
     ('<i>p</i> / <i>r</i>', 'Diésel por km', f"{c_comb:.4f} USD/km", ''),
 ])}
 <p class="nota">El precio del diésel cambia cada mes: <code>FUEL_PRICE_PER_GALLON</code> se revisa antes de cada corrida que se vaya a presentar.</p>
@@ -981,13 +988,17 @@ PESTANAS = [('mapa', 'Mapa de rutas'), ('resumen', 'Resumen'), ('viajes', 'Viaje
             ('modelo', 'Modelo y algoritmo'), ('fuentes', 'Fuentes')]
 
 
+SOLO_EXPERTO = ' class="solo-experto"'
+
+
 def pagina(D):
     cor = D['corrida']
     des = D['desglose']
     n = len(D['camiones'])
-    titulo = (f"{texto_zona(D.get('zona_info'), cor)} · semilla {cor.get('semilla')}: "
+    titulo = (f"{texto_zona(D.get('zona_info'), cor)}: "
               f"{n} rutas, {_n(des['km'], 1)} km, {_n(des['costo_usd'], 2)} USD")
-    tabs = "".join(f'<button role="tab" id="t-{k}" aria-controls="p-{k}" aria-selected="false" tabindex="-1">{t}</button>'
+    tabs = "".join(f'<button role="tab" id="t-{k}" aria-controls="p-{k}" aria-selected="false" tabindex="-1"'
+                   f'{SOLO_EXPERTO if k in ("modelo", "fuentes") else ""}>{t}</button>'
                    for k, t in PESTANAS)
     datos_js = dict(
         camiones=[dict(id=c['id'], color=color_camion(c['id']), trazo=trazo_camion(c['id']),
@@ -1000,7 +1011,7 @@ def pagina(D):
         c_km=D['c_km'], c_cam=D['c_cam'], km_gal=CONFIG['KM_PER_GALLON'], limite=D.get('limite'))
     cuerpo = f'''
 <header class="barra">
-<div class="titulo"><h1>Rutas de recolección</h1><p>{_e(titulo)}</p></div>
+<div class="titulo"><h1>Rutas de recolección</h1><p>{_e(titulo)}<span class="solo-experto"> · semilla {_e(cor.get('semilla'))}</span></p>{vista.BOTONES}</div>
 <nav class="pestanas" role="tablist" aria-label="Secciones">{tabs}</nav>
 </header>
 <main>
@@ -1018,9 +1029,9 @@ def pagina(D):
 <p class="nota-p">1 a 8: línea continua; 9 a 16: guiones; 17 a 24: puntos.</p>
 </div>
 <div class="grupo"><h3>Capas</h3>
-<label class="capa"><input type="checkbox" id="c-traslados" checked><i class="sw linea" style="background:#5B6B76"></i>Traslados (garaje y relleno)</label>
-<label class="capa"><input type="checkbox" id="c-paradas" checked><i class="sw" style="background:#5B6B76"></i>Paradas</label>
-<label class="capa"><input type="checkbox" id="c-limite" checked><i class="sw linea" style="background:#1C2B36"></i>Límite urbano</label>
+<label class="capa"><input type="checkbox" id="c-traslados" checked><i class="sw linea" style="background:#63706B"></i>Traslados (garaje y relleno)</label>
+<label class="capa"><input type="checkbox" id="c-paradas" checked><i class="sw" style="background:#63706B"></i>Paradas</label>
+<label class="capa"><input type="checkbox" id="c-limite" checked><i class="sw linea" style="background:#2C3531"></i>Límite urbano</label>
 </div>
 <fieldset class="fondos"><legend>Fondo del mapa</legend><div id="fondos"></div>
 <p class="aviso" id="aviso-fondo" hidden>Este fondo no carga. Pruebe otro, o abra la página con --servir.</p></fieldset>
@@ -1039,7 +1050,7 @@ def pagina(D):
 <section class="panel" id="p-fuentes" role="tabpanel" aria-labelledby="t-fuentes" hidden>
 <h2>Fuentes</h2>{_lista_fuentes()}</section>
 </main>'''
-    return (PLANTILLA.replace('__CUERPO__', cuerpo)
+    return (PLANTILLA.replace('__CUERPO__', cuerpo + vista.GUION).replace('/*VISTA*/', vista.CSS + '.titulo .vista { margin-left:auto; }')
             .replace('__DATOS__', json.dumps(datos_js, ensure_ascii=False, separators=(',', ':'))))
 
 
@@ -1050,59 +1061,64 @@ PLANTILLA = r"""<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rutas de recolección</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Public+Sans:ital,wght@0,400;0,600;0,800;1,400&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
 :root {
-  --papel: #F5F7F8; --blanco: #FFFFFF; --tinta: #1C2B36; --tenue: #5B6B76; --linea: #D5DDE2;
-  --domo: #2F5DA8; --ocre: #C08A22; --excl: #A8455A; --fondo-mapa: #E9EEF1; --alto-barra: 104px;
+  --papel: #F5F6F3; --blanco: #FCFDFB; --tinta: #2C3531; --tenue: #63706B; --linea: #E2E6E0;
+  --domo: #5C85AD; --domo-txt: #3F6690; --ocre: #C89B63; --excl: #A8525C; --fondo-mapa: #EEF1EC; --alto-barra: 104px;
 }
+/*VISTA*/
 * { box-sizing: border-box; }
 body { margin: 0; background: var(--papel); color: var(--tinta);
-  font: 400 16px/1.6 "Public Sans", system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-a { color: var(--domo); }
+  font: 400 16px/1.6 Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+a { color: var(--domo-txt); }
 :focus-visible { outline: 3px solid var(--ocre); outline-offset: 2px; }
-code { font-size: 14px; background: #E9EEF1; padding: 1px 4px; border-radius: 3px; }
-.barra { position: sticky; top: 0; z-index: 1100; background: var(--blanco); border-bottom: 1px solid var(--linea); }
+.barra { position: sticky; top: 0; z-index: 1100; background: var(--blanco); color: var(--tinta); border-bottom: 2px solid #DCE2DA; box-shadow: 0 2px 8px rgba(45,58,52,.04); }
 .titulo { display: flex; gap: 16px; align-items: baseline; flex-wrap: wrap; padding: 12px 24px 4px; }
-.titulo h1 { font-size: 22px; font-weight: 800; letter-spacing: -0.01em; margin: 0; }
+.titulo h1 { font-size: 22px; font-weight: 700; letter-spacing: -0.01em; margin: 0; }
 .titulo p { margin: 0; color: var(--tenue); font-size: 14px; }
 .pestanas { display: flex; gap: 2px; padding: 0 16px; overflow-x: auto; }
-.pestanas button { font: 600 14px "Public Sans", sans-serif; color: var(--tenue); background: none;
+.pestanas button { font: 600 14px Inter, sans-serif; color: var(--tenue); background: none;
   border: 0; border-bottom: 3px solid transparent; padding: 10px 10px 9px; cursor: pointer; white-space: nowrap; }
 .pestanas button:hover { color: var(--tinta); }
-.pestanas button[aria-selected="true"] { color: var(--domo); border-bottom-color: var(--domo); }
+.pestanas button[aria-selected="true"] { color: var(--domo-txt); border-bottom-color: var(--domo); }
 .panel { max-width: 940px; margin: 0 auto; padding: 32px 24px 64px; }
 .panel[hidden] { display: none; }
 .panel > p, .panel > ul { max-width: 72ch; }
-h2 { font-size: 28px; line-height: 1.2; font-weight: 800; letter-spacing: -0.01em; margin: 0 0 16px; }
+h2 { font-size: 28px; line-height: 1.2; font-weight: 700; letter-spacing: -0.01em; margin: 0 0 16px; }
 h3 { font-size: 19px; margin: 34px 0 8px; }
 .entrada { font-size: 18px; max-width: 70ch; }
 .nota { color: var(--tenue); font-size: 15px; max-width: 72ch; }
-.aviso { background: #FBF3E2; border-left: 3px solid var(--ocre); padding: 8px 12px; font-size: 15px; max-width: 72ch; }
-.ficha { margin: 4px 0 14px; padding: 18px 0 6px; border-top: 3px solid var(--tinta); }
+.aviso { background: #FAF3E8; border-left: 3px solid var(--ocre); padding: 8px 12px; font-size: 15px; max-width: 72ch; }
+.ficha { margin: 4px 0 14px; padding: 18px 0 6px; border-top: 2px solid #DCE2DA; }
 .valores { display: flex; flex-wrap: wrap; gap: 8px 44px; }
-.valor .num { font-size: 46px; line-height: 1; font-weight: 800; letter-spacing: -0.02em; }
-.valor:first-child .num { color: var(--domo); }
+.valor .num { font-size: 46px; line-height: 1; font-weight: 700; letter-spacing: -0.02em; }
+.valor:first-child .num { color: var(--domo-txt); }
 .valor .uni { font-size: 18px; font-weight: 600; }
 .valor .que { display: block; font-size: 14px; color: var(--tenue); margin-top: 4px; }
 .ecs { display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 6px 10px;
   font-size: 18px; line-height: 1.45; align-items: baseline; }
 .ec { display: contents; }
 .ec .izq { text-align: right; font-weight: 600; }
-.ec.rem .der { color: var(--domo); }
+.ec.rem .der { color: var(--domo-txt); }
 .ec.rem .der b { color: var(--tinta); }
 .ec .desc { display: block; font-size: 13px; line-height: 1.35; color: var(--tenue); margin-top: 2px; }
 .ec + .ec:not(.rem) > * { padding-top: 10px; }
 .embudo { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 18px 0 8px; border-top: 1px solid var(--linea); }
 .embudo div { padding: 10px 16px 6px 0; }
 .embudo dt { font-size: 14px; color: var(--tenue); }
-.embudo dd { margin: 2px 0 0; font-size: 22px; font-weight: 800; }
+.embudo dd { margin: 2px 0 0; font-size: 22px; font-weight: 700; }
 table { border-collapse: collapse; width: 100%; font-size: 15px; margin: 12px 0; }
 th, td { text-align: right; padding: 6px 10px; border-bottom: 1px solid var(--linea); vertical-align: top; }
 th:first-child, td:first-child { text-align: left; }
-th { font-weight: 600; color: var(--tenue); border-bottom: 2px solid var(--tinta); }
-tr.suma td { font-weight: 800; border-top: 2px solid var(--tinta); }
+th { font-weight: 600; color: #4A5752; background: #EEF1EC; border-bottom: 1px solid var(--linea); }
+td { background: var(--blanco); }
+.grafico { background: var(--blanco); border: 1px solid var(--linea); border-radius: 10px; box-shadow: 0 2px 8px rgba(45,58,52,.04); padding: 14px 16px; }
+details.pliegue { margin: 14px 0; } details.pliegue > summary { cursor: pointer; color: var(--domo-txt); font-weight: 600; }
+tr:nth-child(even) td { background: #F8FAF7; }
+tr.suma td { font-weight: 700; border-top: 2px solid var(--tinta); }
 tr.fin td { color: var(--tenue); border-bottom: 2px solid var(--linea); }
 .texto2 td:nth-child(2), .texto2 th:nth-child(2) { text-align: left; }
 td { white-space: nowrap; } td:first-child, table.vars td, .texto2 td:nth-child(2) { white-space: normal; }
@@ -1114,7 +1130,7 @@ table.vars td.sim { width: 6.5em; font-weight: 600; white-space: nowrap; }
 table.vars td.v { white-space: nowrap; font-weight: 600; }
 .conf { display: block; width: fit-content; max-width: 100%; font-size: 12.5px; line-height: 1.4; padding: 1px 6px; border-radius: 3px; margin-top: 3px; }
 table.vars th:last-child { width: 30%; }
-.conf.alta { background: #E2F0E6; } .conf.media { background: #FBF3E2; } .conf.baja { background: #F6E3E7; }
+.conf.alta { background: #E6EFEA; } .conf.media { background: #FAF3E8; } .conf.baja { background: #F7E9E8; }
 .tabla-ancha { overflow-x: auto; }
 .cita { text-decoration: none; font-size: 14px; }
 .fuentes { font-size: 15px; padding-left: 24px; }
@@ -1122,13 +1138,13 @@ table.vars th:last-child { width: 30%; }
 .fuentes a { word-break: break-all; }
 figure.grafico { margin: 14px 0 20px; }
 figure.grafico svg { width: 100%; display: block; }
-.svg-horario .etq { font-size: 12px; fill: #1C2B36; }
-.svg-horario .eje { font-size: 11px; fill: #5B6B76; }
-.leyenda-h { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: #5B6B76; margin-top: 6px; }
+.svg-horario .etq { font-size: 12px; fill: #2C3531; }
+.svg-horario .eje { font-size: 11px; fill: #63706B; }
+.leyenda-h { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: #63706B; margin-top: 6px; }
 .leyenda-h .sw { border-radius: 2px; }
-svg .lbl { font: 400 13px "Public Sans", sans-serif; fill: var(--tinta); }
-svg .val { font: 600 13px "Public Sans", sans-serif; fill: var(--tinta); }
-svg .tick { font: 400 11px "Public Sans", sans-serif; fill: var(--tenue); }
+svg .lbl { font: 400 13px Inter, sans-serif; fill: var(--tinta); }
+svg .val { font: 600 13px Inter, sans-serif; fill: var(--tinta); }
+svg .tick { font: 400 11px Inter, sans-serif; fill: var(--tenue); }
 svg .grid { stroke: var(--linea); }
 svg .ref { stroke: var(--tinta); stroke-dasharray: 4 3; stroke-width: 1.5; }
 .pasos { padding-left: 22px; }
@@ -1137,7 +1153,7 @@ svg .ref { stroke: var(--tinta); stroke-dasharray: 4 3; stroke-width: 1.5; }
 .indice { position: sticky; top: calc(var(--alto-barra) + 24px); align-self: start; font-size: 14px; }
 .indice ol { list-style: none; padding: 0; margin: 0; border-left: 2px solid var(--linea); }
 .indice a { display: block; padding: 4px 0 4px 14px; color: var(--tenue); text-decoration: none; }
-.indice a:hover { color: var(--domo); }
+.indice a:hover { color: var(--domo-txt); }
 .cuerpo section { scroll-margin-top: calc(var(--alto-barra) + 16px); }
 .cuerpo > section > p, .cuerpo > section > ul { max-width: 72ch; }
 .panel-mapa { max-width: none; padding: 0; display: grid; grid-template-columns: 330px 1fr;
@@ -1148,20 +1164,20 @@ svg .ref { stroke: var(--tinta); stroke-dasharray: 4 3; stroke-width: 1.5; }
 .cifras { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; margin: 0 0 12px;
   padding-bottom: 12px; border-bottom: 1px solid var(--linea); }
 .cifras dt { font-size: 12px; color: var(--tenue); }
-.cifras dd { margin: 0; font-size: 21px; font-weight: 800; }
+.cifras dd { margin: 0; font-size: 21px; font-weight: 700; }
 .grupo { margin: 0 0 12px; }
 .grupo h3 { font-size: 13px; font-weight: 600; color: var(--tenue); margin: 10px 0 6px; }
 .botones { display: flex; gap: 6px; margin-bottom: 6px; }
-.botones button, .reproducir { font: 600 13px "Public Sans", sans-serif; border: 1px solid var(--linea); background: var(--blanco);
-  border-radius: 4px; padding: 4px 10px; cursor: pointer; color: var(--tinta); }
+.botones button, .reproducir { font: 600 13px Inter, sans-serif; border: 1px solid var(--linea); background: var(--blanco);
+  border-radius: 6px; padding: 4px 10px; cursor: pointer; color: var(--tinta); }
 .botones button:hover { border-color: var(--tenue); }
 .lista-cam { list-style: none; margin: 0; padding: 0; }
 .lista-cam li { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--linea); padding: 5px 0; }
 .lista-cam input { margin: 0; accent-color: var(--domo); }
 .lista-cam button { flex: 1; display: flex; justify-content: space-between; gap: 8px; text-align: left; font: inherit;
   background: none; border: 0; padding: 2px 0; cursor: pointer; color: var(--tinta); }
-.lista-cam button:hover b { color: var(--domo); }
-.lista-cam li.activo { background: #EEF3FA; }
+.lista-cam button:hover b { color: var(--domo-txt); }
+.lista-cam li.activo { background: #EAF1F7; }
 .lista-cam small { color: var(--tenue); white-space: nowrap; }
 .lista-cam svg { flex: none; }
 .nota-p { font-size: 12px; color: var(--tenue); margin: 6px 0 0; }
@@ -1177,7 +1193,7 @@ svg .ref { stroke: var(--tinta); stroke-dasharray: 4 3; stroke-width: 1.5; }
 .clave label { font-size: 13px; font-weight: 600; color: var(--tenue); }
 .clave div { display: flex; gap: 6px; margin: 3px 0; }
 .clave input { flex: 1; min-width: 0; font: inherit; padding: 4px 6px; border: 1px solid var(--linea); border-radius: 4px; }
-.clave button { font: 600 13px "Public Sans", sans-serif; border: 0; border-radius: 4px; background: var(--domo); color: #fff; padding: 4px 10px; cursor: pointer; }
+.clave button { font: 600 13px Inter, sans-serif; border: 0; border-radius: 4px; background: var(--domo-txt); color: #fff; padding: 4px 10px; cursor: pointer; }
 .clave small { display: block; font-size: 12px; color: var(--tenue); }
 .info { position: absolute; z-index: 1000; top: 12px; right: 12px; width: 390px; max-height: calc(100% - 60px);
   overflow-y: auto; background: rgba(255,255,255,.97); border: 1px solid var(--linea); border-radius: 6px;
@@ -1189,19 +1205,19 @@ svg .ref { stroke: var(--tinta); stroke-dasharray: 4 3; stroke-width: 1.5; }
 .info table { font-size: 12.5px; margin: 6px 0; }
 .info th, .info td { padding: 3px 4px; }
 .vacio { color: var(--tenue); }
-.barra-j { position: relative; height: 18px; background: #EEF1F3; border-radius: 3px; margin: 6px 0 2px; overflow: hidden; }
+.barra-j { position: relative; height: 18px; background: #EEF1EC; border-radius: 3px; margin: 6px 0 2px; overflow: hidden; }
 .barra-j span { position: absolute; top: 0; bottom: 0; }
 .barra-j i { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--tinta); }
-.reproducir { margin: 6px 0; background: var(--domo); color: #fff; border-color: var(--domo); }
-.reproducir:hover { background: #244C8C; }
+.reproducir { margin: 6px 0; background: var(--domo-txt); color: #fff; border-color: var(--domo-txt); }
+.reproducir:hover { background: #34567A; }
 .anim { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; margin-top: 6px; font-size: 13px; }
 .anim:empty { display: none; }
-.anim .reloj { font: 700 26px "Public Sans", sans-serif; font-variant-numeric: tabular-nums; grid-row: span 2; }
+.anim .reloj { font: 700 26px Inter, sans-serif; font-variant-numeric: tabular-nums; grid-row: span 2; }
 .anim .carga { grid-column: 1 / -1; height: 8px; background: var(--linea); border-radius: 4px; overflow: hidden; }
-.anim .carga i { display: block; height: 100%; width: 0; background: #C08A22; }
+.anim .carga i { display: block; height: 100%; width: 0; background: #C89B63; }
 .anim .ctl { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; }
 .anim .ctl button, .anim .ctl select { font: inherit; }
-.leaflet-container { font: 400 13px/1.4 "Public Sans", sans-serif; }
+.leaflet-container { font: 400 13px/1.4 Inter, sans-serif; }
 @media (max-width: 860px) {
   .modelo { grid-template-columns: minmax(0, 1fr); }
   .indice { position: static; }
@@ -1232,12 +1248,15 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;',
 const hm = h => { const m = Math.round(h * 60); return `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')} min`; };
 const reloj = h => { let m = Math.round(h * 60); const d = Math.floor(m / 1440); m -= d * 1440;
   return `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}` + (d > 0 ? ' (+1)' : ''); };
-const TINTA = '#1C2B36';
+const TINTA = '#2C3531';
 
 // ---------- Pestañas ----------
 const tabs = [...document.querySelectorAll('[role="tab"]')];
+const enVista = t => esExperto() || !t.classList.contains('solo-experto');
 let mapa = null;
 function mostrar(id, enfocar) {
+  const pedida = document.getElementById('t-' + id);
+  if (pedida && !enVista(pedida)) id = 'mapa';
   tabs.forEach(t => { const on = t.id === 't-' + id;
     t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1;
     document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
@@ -1245,12 +1264,14 @@ function mostrar(id, enfocar) {
   if (id === 'mapa') { iniciarMapa(); setTimeout(() => mapa.invalidateSize(), 0); }
   if (location.hash !== '#' + id) history.replaceState(null, '', '#' + id);
 }
-tabs.forEach((t, i) => {
+document.addEventListener('vista', () => { const t = tabs.find(x => x.getAttribute('aria-selected') === 'true'); if (t) mostrar(t.id.slice(2)); });
+tabs.forEach(t => {
   t.addEventListener('click', () => { mostrar(t.id.slice(2)); window.scrollTo(0, 0); });
   t.addEventListener('keydown', e => {
+    const vis = tabs.filter(enVista), i = vis.indexOf(t);
     const j = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : null;
     if (j === null) return;
-    e.preventDefault(); mostrar(tabs[(j + tabs.length) % tabs.length].id.slice(2), true);
+    e.preventDefault(); mostrar(vis[(j + vis.length) % vis.length].id.slice(2), true);
   });
 });
 document.querySelectorAll('[data-ir]').forEach(a => a.addEventListener('click', e => {
@@ -1445,7 +1466,7 @@ function iniciarMapa() {
   D.camiones.forEach(crearCapas);
   capaEsp = L.layerGroup([
     L.circleMarker([D.garaje[1], D.garaje[0]], { radius: 9, color: '#fff', weight: 3, fillColor: TINTA, fillOpacity: 1 }).bindTooltip('Garaje', { permanent: true, direction: 'right' }),
-    L.circleMarker([D.relleno[1], D.relleno[0]], { radius: 9, color: '#fff', weight: 3, fillColor: '#A8455A', fillOpacity: 1 }).bindTooltip('Relleno de Pichacay', { permanent: true, direction: 'right' }),
+    L.circleMarker([D.relleno[1], D.relleno[0]], { radius: 9, color: '#fff', weight: 3, fillColor: '#A8525C', fillOpacity: 1 }).bindTooltip('Relleno de Pichacay', { permanent: true, direction: 'right' }),
   ]).addTo(mapa);
   actualizarVisibles();
   const b = L.latLngBounds([]); D.camiones.forEach(c => b.extend(limitesCamion(c)));

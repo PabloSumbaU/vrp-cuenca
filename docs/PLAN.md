@@ -68,11 +68,13 @@ alternativas.
 | 7 | Observaciones de la presentación | Hecho (3 de diciembre de 2026); resultados finales en `resultados/zona_cw` |
 | 8 | Presentación de resultados y rutas | Hecho (4 de diciembre de 2026) |
 | 9 | Rendimiento | Hecho (6 de diciembre de 2026) |
-| 10 | Revisión de la última reunión: verificación de la operación y mantenimiento | En curso: falta llevar la propuesta de mantenimiento a los grupos |
+| 10 | Revisión de la última reunión: verificación de la operación y mantenimiento | Hecho (la propuesta de mantenimiento se llevó a los grupos en el Hito 11) |
 | 11 | Revisión del 21 de diciembre: interfaz de parámetros (punto 2) y mantenimiento (punto 1) | Hecho (19 de diciembre de 2026); resultados finales en `resultados/final_2175` |
 | 12 | Revisión del 21 de diciembre, punto 3: transferir resultados de Clarke & Wright a los otros algoritmos | Hecho (19 de diciembre de 2026); resultados finales en `resultados/cw_grupo` (41,419 USD por semana) |
-| 13 | Siguiente iteración: búsqueda local entre rutas (la mejora del otro grupo) | Pendiente |
+| 13 | Siguiente iteración: búsqueda local entre rutas (la mejora del otro grupo) | No se hace en esta etapa: queda para quien continúe |
 | 14 | Grafo y paradas en el mapa de la portada | Hecho (20 de diciembre de 2026) |
+| 15 | Revisión del 21 de diciembre: programa para el personal de la EMAC, diccionarios y mantenimiento | En curso: falta probarlo con el grafo común (para el 4 de enero de 2027) |
+| 16 | Informe final, presentación y entrega | Pendiente (11 de enero de 2027) |
 
 ### Hito 0. Decisiones iniciales — hecho
 
@@ -417,7 +419,7 @@ soluciones). PR `hito-9-rendimiento`; detalle en [04_algoritmo.md](04_algoritmo.
 - `--paralelo` queda disponible y probado con el grafo sintético; no se midió con
   el grafo real (opcional).
 
-### Hito 10. Revisión de la última reunión — en curso
+### Hito 10. Revisión de la última reunión — hecho
 
 Apuntes de la revisión con el profesor (diciembre de 2026) y resultados de otro grupo
 (mismo problema y mismo algoritmo). Los parámetros compartidos **no se cambian**. PR
@@ -495,7 +497,7 @@ la jornada de 8 h tienen además otra fuente.
   verificación: 16, 16, 12, 15, 12 y 15 camiones (L a S) frente a 20, 21, 15, 17, 15
   y 17 por turnos. 16 es el mínimo con estas rutas: el martes a las 15:00 hay 16
   rutas fuera del garaje. Sin camiones de reserva.
-- [ ] Llevar la propuesta de mantenimiento a los grupos.
+- [x] Llevar la propuesta de mantenimiento a los grupos (Hito 11).
 
 ### Hito 11. Escenarios: los parámetros como variables — hecho
 
@@ -580,7 +582,10 @@ otro grupo como punto de partida de nuestro genético. Detalle en
 - [x] `resultados/cw_grupo` pasa a ser el resultado final del proyecto
   (`verificar_operacion.py`, README y docs apuntan ahí).
 
-### Hito 13. Búsqueda local entre rutas — pendiente
+### Hito 13. Búsqueda local entre rutas — para quien continúe
+
+Decisión del 23 de diciembre de 2026: no se hace en esta etapa. Obligaría a repetir las
+corridas finales a pocos días de la entrega, y no se pidió en la revisión.
 
 Siguiente iteración. El genético mejora poco su punto de partida: arrancar desde el
 C&W del otro grupo bajó la semana 3.6 % (Hito 12). Su mejora entre rutas les baja el
@@ -620,6 +625,39 @@ rutas del día. Detalle en [06_reportes.md](06_reportes.md), sección 4.1.
 - [x] Probado en el grafo común (convertido a coordenadas geográficas): 14,302
   tramos de calle, 10,652 nodos y 4,317 paradas.
 - [x] Pruebas: `tests/test_mapa_grafo.py` (19); 317 verificaciones en total.
+
+### Hito 15. Programa para el personal de la EMAC — en curso
+
+Revisión del 21 de diciembre: el programa debe estar pensado para que lo use el personal
+de la EMAC. Para el lunes 4 de enero se pidió un diccionario del usuario final, un
+diccionario de expertos y especificar qué incluye el mantenimiento. Las notas de la
+reunión agregan mejores nombres en la pestaña Escenario, ocultar el tiempo por parada y
+dejar lo técnico en opciones avanzadas. **Los resultados finales no cambian**
+(`resultados/cw_grupo`).
+
+- [x] `src/diccionario.py`: única fuente de los textos. Genera la ayuda, la pestaña Ayuda,
+  [11_diccionario_usuario.md](11_diccionario_usuario.md) y
+  [12_diccionario_experto.md](12_diccionario_experto.md).
+- [x] Mantenimiento: qué incluye, qué no y qué no se sabe. Se quitó «y llantas» de los
+  nombres, porque la EMAC no tiene partida propia para ellas.
+- [x] Vistas Usuario y Experto (`src/vista.py`): lo técnico se oculta, no se quita.
+- [x] Pestaña Escenario: 12 datos básicos, Opciones avanzadas, detalle del cálculo y avance.
+- [x] Los escenarios parten del plan actual, para que su costo se pueda comparar.
+- [x] «Permanencia en el relleno (pesaje, espera y descarga)». Los 20 min no
+  convencieron en la revisión, pero se aceptaron por ahora: falta medirlos en Pichacay.
+- [x] `INICIAR.bat` e `iniciar.py`: abrir el programa sin escribir comandos.
+- [x] Pruebas: `tests/test_diccionario.py` (18); 338 verificaciones en total.
+- [x] Primera revisión en local (23 de diciembre): mapa, Resultados, Zonas, Ayuda y colores
+  ([06_reportes.md](06_reportes.md), sección 4).
+- [ ] Probar en local, en Windows, con el grafo común y `resultados/cw_grupo`
+  (`python -X utf8 iniciar.py --actualizar` rehace también las páginas de rutas).
+
+### Hito 16. Informe final, presentación y entrega — pendiente
+
+- [ ] Informe final (11 de enero de 2027; sin formato ni plantilla).
+- [ ] Presentación final.
+- [ ] Entrega a quien continúe: guía de instalación y uso, el grafo y
+  `resultados/cw_grupo` (no están en el repositorio) y los pendientes.
 
 ### Después de esta etapa
 

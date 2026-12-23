@@ -127,7 +127,40 @@ pestaña «Modelo y algoritmo» explica las zonas y los días acumulados, y la t
 la instancia muestra las toneladas de esa visita (con 3 o 2 días acumulados), no
 toneladas por día. El archivo se llama `reporte_rutas_zona<Z>_<dia>_seed<N>.html`.
 
+### 3.3 Vistas Usuario y Experto (`src/vista.py`, Hito 15)
+
+La portada y las páginas de rutas se abren en la vista **Usuario**, para el personal de
+la EMAC. El botón de arriba a la derecha cambia a **Experto**. No se quitó contenido: lo
+técnico lleva la clase `solo-experto` y la vista Usuario lo oculta. El navegador recuerda
+la vista, y `?vista=experto` en la dirección la fija.
+
+| Página | Solo en la vista Experto |
+|---|---|
+| Portada | Pestañas Basura y Parámetros; cálculo de cada cifra; fórmulas y variables de Zonas; «Rutas de un viaje»; nodos y esquinas fusionadas del mapa; diccionario del experto; contraste con datos de la EMAC |
+| Rutas | Pestañas Modelo y algoritmo, y Fuentes; semilla, convergencia, parámetros de la corrida y eventos de deadheading |
+
 ## 4. Portada de la semana (`semana.py`, `src/pagina_semana.py`)
+
+**Cambios del Hito 15** (la tabla de abajo describe el contenido completo):
+- **Mapa.** El panel cambia de ancho al arrastrar su borde (o con las flechas; doble clic
+  lo restablece) y se puede ocultar. Una zona se suelta con otro clic, con «Todas las
+  zonas», con un clic fuera o con Esc. El color de las zonas sale siempre de
+  `estiloZona`, según la zona, el día y las capas encendidas. Las explicaciones y las
+  capas están plegadas.
+- **Resultados.** «En qué se gasta», «La semana de un vistazo» (zonas × días, por
+  toneladas, rutas, km o costo) y «Un día por dentro» (horario y número de camiones que
+  llegan al relleno, para los cuatro días distintos). Las tablas están plegadas.
+- **Zonas.** Una tarjeta por zona con su costo por tonelada frente al promedio.
+- **Diseño.** Paleta pastel (azul `#5C85AD`, ámbar `#C89B63`, salvia `#5F8575`) sobre
+  fondo `#F5F6F3`; Plus Jakarta Sans en títulos y cifras, Inter en el texto y JetBrains
+  Mono en las claves. Los tres pasteles no llegan al contraste AA como texto: se usan
+  de relleno, y los enlaces y botones llevan un tono más oscuro (`--domo-txt`,
+  `--ocre-txt`, `#4C7061`). Los colores de los gráficos están en `COLOR` y
+  `TONOS_CLAROS` (`src/pagina_semana.py`).
+- **Cifras plegadas.** Quedan a la vista las principales; las demás se abren con «Ver
+  cifras», «Más datos» u «Horas, diésel y emisiones».
+- **Ayuda.** El usuario ve primero las palabras del programa. El experto tiene enlaces a
+  las fuentes.
 
 `semana.py` genera, junto al resumen en Markdown, `semana_seed<N>.html` (o
 `semana_seeds1-2-3.html` con varias semillas). Es la página para presentar:

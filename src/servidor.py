@@ -32,6 +32,7 @@ SUBCARPETA = "escenarios"
 NOMBRE_VALIDO = re.compile(r"^[A-Za-z0-9_-]{1,40}$")
 MAX_CUERPO = 64 * 1024
 LINEAS_REGISTRO = 40
+INICIALES = "iniciales"      # rutas del plan actual, dentro de la carpeta del escenario
 
 
 def guardar_clave_carto(carpeta, clave):
@@ -83,7 +84,53 @@ def validar_corrida(c):
         err.append("Zonas: elija al menos una, de 1 a 8.")
     else:
         out['zonas'] = sorted(set(zonas))
+    out['desde_actual'] = c.get('desde_actual') is True
     return out, err
+
+
+def preparar_iniciales(origen, destino, zonas):
+    """Copia a destino la mejor corrida (menor costo) de cada zona y día de la carpeta
+    origen, con el nombre que espera semana.py --inicial-de. Así el escenario empieza
+    desde las rutas del plan actual y su costo se puede comparar con él. Devuelve cuántas."""
+    from src.intercambio import nombre_archivo
+    n = 0
+    for z in zonas:
+        for dia in ('primero', 'otro'):
+            mejor = None
+            patron = re.compile(rf"^zona{z}_{dia}_seed\d+\.json$")
+            for nombre in sorted(os.listdir(origen)):
+                if not patron.match(nombre):
+                    continue
+                try:
+                    with open(os.path.join(origen, nombre), encoding="utf-8") as f:
+                        texto = f.read()
+                    datos = json.loads(texto)
+                    costo = float(datos['fitness'])
+                except (OSError, ValueError, KeyError, TypeError):
+                    continue
+                if datos.get('rutas') and (mejor is None or costo < mejor[0]):
+                    mejor = (costo, texto)
+            if mejor:
+                os.makedirs(destino, exist_ok=True)
+                with open(os.path.join(destino, nombre_archivo(z, dia)), "w", encoding="utf-8") as f:
+                    f.write(mejor[1])
+                n += 1
+    return n
+
+
+def contar_hechas(registro):
+    """Corridas de main.py terminadas según el registro de semana.py (en serie anuncia cada
+    una al empezar; en paralelo, al terminar)."""
+    try:
+        with open(registro, encoding="utf-8", errors="replace") as f:
+            lineas = f.read().splitlines()
+    except OSError:
+        return 0
+    paralelas = sum(1 for x in lineas if re.match(r"\[semana\] \d+/\d+ zona \d", x))
+    empezadas = sum(1 for x in lineas if re.match(r"\[semana\] zona \d+, día \w+, semilla \d+: main\.py", x))
+    if any(x.startswith("[semana] Corridas terminadas") for x in lineas):
+        return max(paralelas, empezadas)
+    return paralelas or max(0, empezadas - 1)
 
 
 class Corredor:
@@ -107,6 +154,8 @@ class Corredor:
                "--paralelo", str(c['paralelo']), "--sin-reporte", "--reportes"]
         if c['sin_mejora']:
             cmd += ["--sin-mejora", str(c['sin_mejora'])]
+        if c.get('desde_actual') and preparar_iniciales(self.carpeta, os.path.join(destino, INICIALES), c['zonas']):
+            cmd += ["--inicial-de", os.path.join(destino, INICIALES)]
         return cmd
 
     def correr(self, pedido):
@@ -150,6 +199,7 @@ class Corredor:
                 self.proc = subprocess.Popen(cmd, cwd=self.raiz, stdout=f, stderr=subprocess.STDOUT,
                                              env=entorno, **opciones)
             self.info = {'nombre': nombre, 'carpeta': destino, 'registro': registro,
+                         'total': 2 * len(corrida['zonas']) * len(corrida['semillas']),
                          'inicio': time.time(), 'fin': None, 'detenido': False,
                          'pagina': f"{SUBCARPETA}/{nombre}/{nombre_portada(corrida['semillas'])}"}
             print(f"  [escenario] {nombre}: corrida lanzada (registro en {registro})")
@@ -182,7 +232,8 @@ class Corredor:
             r['estado'] = 'terminado' if codigo == 0 else 'fallo'
             r['codigo'] = codigo
         r.update({'nombre': i['nombre'], 'minutos': ((i['fin'] or time.time()) - i['inicio']) / 60,
-                  'registro': _cola(i['registro'], LINEAS_REGISTRO)})
+                  'registro': _cola(i['registro'], LINEAS_REGISTRO),
+                  'hechas': contar_hechas(i['registro']), 'total': i['total']})
         if r['estado'] == 'terminado' and os.path.exists(os.path.join(self.carpeta, i['pagina'])):
             r['pagina'] = i['pagina']
         return r
