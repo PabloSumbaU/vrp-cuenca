@@ -1,0 +1,200 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-tabla,es-nodecimaldot]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage[margin=2.5cm,headheight=14pt]{geometry}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[htt]{hyphenat}
+\usepackage{microtype}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\emergencystretch=3em
+
+\definecolor{azul}{RGB}{63,102,144}
+\definecolor{gris}{RGB}{99,112,107}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{gris}Costo de mantenimiento: qué incluye}
+\fancyhead[R]{\small\color{gris}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\titleformat{\section}{\Large\bfseries\color{azul}}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection.}{0.5em}{}
+\setlist{itemsep=3pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.25}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries Qué incluye el costo de mantenimiento}\\[6pt]
+  {\large Optimización de rutas de recolección de basura en la zona urbana de Cuenca}\\[8pt]
+  {\normalsize Enero de 2027}
+\end{center}
+
+\section{Resumen}
+
+El modelo asigna a cada kilómetro recorrido un costo de mantenimiento de
+\textbf{0.967 USD}. Ese valor contiene dos gastos: el mantenimiento y la reparación de los
+vehículos, y la compra de repuestos y accesorios. Se obtuvo al dividir el presupuesto que la
+EMAC destinó a esos dos rubros en 2024 para los kilómetros de recolección de un año.
+
+No contiene el diésel, los lubricantes, los sueldos del taller ni la compra de camiones. Sobre
+las llantas y el lavado no hay información suficiente para afirmar si están incluidos.
+
+\section{Cómo se obtuvo el valor}
+
+La proforma presupuestaria de 2024 de la EMAC~\cite{proforma} registra dos partidas
+relacionadas con el mantenimiento de los vehículos.
+
+\begin{table}[H]
+\centering
+\caption{Gastos incluidos en el costo de mantenimiento.}
+\begin{tabularx}{\textwidth}{@{}Y l r r@{}}
+\toprule
+\textbf{Gasto} & \textbf{Partida} & \textbf{USD al año} & \textbf{USD por km} \\
+\midrule
+Mantenimiento y reparación de vehículos & 53/63/73.04.05 & 802,554.54 & 0.588 \\
+Repuestos y accesorios & 53/63/73.08.13 & 517,859.65 & 0.379 \\
+\midrule
+\textbf{Total} & & \textbf{1,320,414.19} & \textbf{0.967} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Para expresarlo por kilómetro se usó la rendición de cuentas de 2024~\cite{rdc}, que reporta
+2,946 km diarios de recolección en el área urbana y 1,431 km en la rural. Con seis días de
+trabajo por semana, el año tiene 312 días de recolección:
+\[
+\text{km al año} = (2{,}946 + 1{,}431) \times 312 = 1{,}365{,}624\ \text{km}
+\]
+\[
+\text{Mantenimiento} = \frac{1{,}320{,}414.19\ \text{USD}}{1{,}365{,}624\ \text{km}}
+ = 0.967\ \text{USD/km}
+\]
+
+\section{Qué no incluye}
+
+\begin{table}[H]
+\centering
+\caption{Gastos que no forman parte del valor.}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.6cm} Y@{}}
+\toprule
+\textbf{Gasto} & \textbf{Motivo} \\
+\midrule
+Diésel & El modelo lo calcula por separado, con el precio del galón y el rendimiento del camión. Incluirlo aquí lo contaría dos veces. \\
+Aceites y lubricantes & Están en la partida 73.08.03 (76,070.10 USD en 2024), que los reúne con los combustibles. El presupuesto no permite separarlos. \\
+Sueldos del personal del taller & Pertenecen a los gastos de personal de la empresa, no a estas partidas. \\
+Compra o pérdida de valor del camión & Es una inversión, no un gasto de mantenimiento. El modelo no la considera. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\section{Qué no se puede asegurar}
+
+\textbf{Llantas.} El presupuesto no tiene una partida propia para ellas. Es posible que se
+compren como repuestos, y en ese caso ya estarían incluidas. Se decidió no sumarlas aparte
+para no contarlas dos veces. Por la misma razón, el programa llama a este dato
+\emph{mantenimiento y reparación}, sin mencionar las llantas.
+
+\textbf{Lavado de los camiones.} Tampoco tiene una partida propia. Además, depende de los días
+de uso y no de los kilómetros, por lo que no modificaría las rutas.
+
+\section{Qué tan confiable es el valor}
+
+Es el único dato local disponible y corresponde al mismo año que los kilómetros con los que se
+calculó. Aun así, tiene limitaciones que deben mencionarse al presentarlo.
+
+Algunas pueden hacer que el valor esté por encima del real:
+\begin{itemize}
+  \item El presupuesto cubre toda la flota de la EMAC, no solo los 28 recolectores de carga
+    posterior. Incluye volquetas, vehículos de áreas verdes y equipos de barrido, entre otros.
+  \item Parte de la flota es antigua y está en proceso de renovación. Un vehículo con más años
+    suele requerir más reparaciones.
+\end{itemize}
+
+Otras pueden hacer que esté por debajo:
+\begin{itemize}
+  \item No cuenta los lubricantes ni el trabajo del personal del taller.
+  \item Si las llantas no se compran como repuestos, tampoco están contadas.
+\end{itemize}
+
+También hay dos dudas generales. La primera es que se trata de un presupuesto, es decir, de
+dinero previsto y no de gasto comprobado. La segunda es si los kilómetros rurales corresponden
+a vehículos de la EMAC, porque un chofer entrevistado indicó que esa zona la atiende un
+consorcio. Si se usaran solo los kilómetros urbanos, el valor subiría a 1.44 USD/km.
+
+\section{Comparación con otras referencias}
+
+\begin{table}[H]
+\centering
+\caption{Costo de mantenimiento por kilómetro según distintas fuentes.}
+\begin{tabularx}{\textwidth}{@{}Y r@{}}
+\toprule
+\textbf{Fuente} & \textbf{USD por km} \\
+\midrule
+Camiones de carretera, Estados Unidos~\cite{atri} & 0.165 \\
+Recolectores de basura, Estados Unidos~\cite{nrel} & 0.280 \\
+EMAC, presupuesto de 2021~\cite{presupuesto2021} & 0.888 \\
+\textbf{EMAC, presupuesto de 2024 (valor adoptado)} & \textbf{0.967} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+El valor de Cuenca es más de tres veces el de los recolectores de Estados Unidos. La diferencia
+puede deberse a que el dato local reúne a toda la flota y a las condiciones de trabajo: un
+recolector avanza pocos kilómetros al día, se detiene en cada esquina y usa el compactador
+durante todo el turno. Parte de su desgaste depende de las horas de uso, de modo que resulta
+alto cuando se reparte por kilómetro. Los dos presupuestos de la EMAC, en cambio, dan valores
+cercanos entre sí.
+
+\section{Efecto en los resultados}
+
+El plan final recorre 8,214.4 km por semana. El mantenimiento representa:
+\[
+8{,}214.4\ \text{km} \times 0.967\ \text{USD/km} \approx 7{,}942\ \text{USD por semana},
+\]
+que equivale al 19\,\% del costo semanal de 41,419 USD. El resto corresponde al personal
+(23,556 USD) y al diésel (9,920 USD).
+
+Para medir su influencia, antes de adoptar el valor se calculó la semana completa con
+0.282 USD/km, que era el dato anterior, y con 0.97 USD/km. El costo aumentó un 16.3\,\%, pero
+el número de rutas fue el mismo (139) y el recorrido casi no varió. En ese ensayo, el
+mantenimiento modificó el costo que se presenta, no la organización del servicio.
+
+\section{Cómo mejorar el dato}
+
+La EMAC puede precisar este valor con tres datos: el gasto realmente ejecutado en cada
+partida, separado por tipo de vehículo; los kilómetros anuales de los recolectores; y la
+partida con la que se compran las llantas. El nuevo valor se escribe en la pestaña
+\emph{Escenario} del programa, sin modificar el código.
+
+\begin{thebibliography}{9}
+\bibitem{proforma} EMAC EP. \emph{Informe ejecutivo, proforma presupuestaria 2024}.
+  \url{https://emac.gob.ec/wp-content/uploads/2025/02/1.-INFORME-EJECUTIVO-PROFORMA-PRESUPUESTARIA-2024.pdf}
+\bibitem{rdc} EMAC EP. \emph{Rendición de cuentas 2024}.
+  \url{https://emac.gob.ec/wp-content/uploads/2025/06/RDC_2024_edicion_1_BCalidad.pdf}
+\bibitem{presupuesto2021} EMAC EP. \emph{Presupuesto 2021}. Se dividió para los kilómetros
+  diarios reportados en 2019.
+  \url{https://emac.gob.ec/wp-content/uploads/2022/04/PRESUPUESTO-2021.pdf}
+\bibitem{atri} American Transportation Research Institute (2026). \emph{An Analysis of the
+  Operational Costs of Trucking: 2026 Update}. Reparación, mantenimiento y llantas.
+  \url{https://truckingresearch.org/wp-content/uploads/2026/07/ATRI-Operational-Costs-of-Trucking-07-2026.pdf}
+\bibitem{nrel} Gilleon, S., Penev, M. y Hunter, C. (2022). \emph{Powertrain Performance and Total
+  Cost of Ownership Analysis for Class 8 Yard Tractors and Refuse Trucks}. NREL/TP-5400-83968.
+  \url{https://www.nrel.gov/docs/fy23osti/83968.pdf}
+\end{thebibliography}
+
+\end{document}

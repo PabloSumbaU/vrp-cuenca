@@ -73,7 +73,7 @@ alternativas.
 | 12 | Revisión del 21 de diciembre, punto 3: transferir resultados de Clarke & Wright a los otros algoritmos | Hecho (19 de diciembre de 2026); resultados finales en `resultados/cw_grupo` (41,419 USD por semana) |
 | 13 | Siguiente iteración: búsqueda local entre rutas (la mejora del otro grupo) | No se hace en esta etapa: queda para quien continúe |
 | 14 | Grafo y paradas en el mapa de la portada | Hecho (20 de diciembre de 2026) |
-| 15 | Revisión del 21 de diciembre: programa para el personal de la EMAC, diccionarios y mantenimiento | En curso: falta probarlo con el grafo común (para el 4 de enero de 2027) |
+| 15 | Revisión del 21 de diciembre: programa para el personal de la EMAC, diccionarios y mantenimiento | Hecho (23 de diciembre de 2026); se presenta el 4 de enero de 2027 |
 | 16 | Informe final, presentación y entrega | Pendiente (11 de enero de 2027) |
 
 ### Hito 0. Decisiones iniciales — hecho
@@ -626,7 +626,7 @@ rutas del día. Detalle en [06_reportes.md](06_reportes.md), sección 4.1.
   tramos de calle, 10,652 nodos y 4,317 paradas.
 - [x] Pruebas: `tests/test_mapa_grafo.py` (19); 317 verificaciones en total.
 
-### Hito 15. Programa para el personal de la EMAC — en curso
+### Hito 15. Programa para el personal de la EMAC — hecho
 
 Revisión del 21 de diciembre: el programa debe estar pensado para que lo use el personal
 de la EMAC. Para el lunes 4 de enero se pidió un diccionario del usuario final, un
@@ -649,7 +649,9 @@ dejar lo técnico en opciones avanzadas. **Los resultados finales no cambian**
 - [x] Pruebas: `tests/test_diccionario.py` (18); 338 verificaciones en total.
 - [x] Primera revisión en local (23 de diciembre): mapa, Resultados, Zonas, Ayuda y colores
   ([06_reportes.md](06_reportes.md), sección 4).
-- [ ] Probar en local, en Windows, con el grafo común y `resultados/cw_grupo`
+- [x] Documentos en LaTeX para la revisión (`informes/`): los dos diccionarios y qué
+  incluye el mantenimiento.
+- [x] Revisado en local con el grafo común y `resultados/cw_grupo`
   (`python -X utf8 iniciar.py --actualizar` rehace también las páginas de rutas).
 
 ### Hito 16. Informe final, presentación y entrega — pendiente
