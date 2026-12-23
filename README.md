@@ -186,7 +186,8 @@ Hay 17 scripts de prueba que corren sin conexión y sin el grafo común, con
 | [docs/09_escenarios.md](docs/09_escenarios.md) | Escenarios: la pestaña Escenario de la portada, `--parametros`, qué se puede cambiar, cómo llega a cada proceso y la API del servidor local |
 | [docs/10_interfaz_resultados.md](docs/10_interfaz_resultados.md) | Interfaz para transferir resultados entre algoritmos: formato común de rutas, traducción a nuestras paradas, uso con el C&W del otro grupo y comparación |
 | [docs/11_diccionario_usuario.md](docs/11_diccionario_usuario.md) | Diccionario del usuario: los datos que puede cambiar, qué incluye el mantenimiento y las palabras de las pantallas |
-| [docs/12_diccionario_experto.md](docs/12_diccionario_experto.md) | Diccionario del experto: todos los parámetros editables, con clave, límites, uso y fuente, y los términos del algoritmo |
+| [docs/12_diccionario_experto.md](docs/12_diccionario_experto.md) | Diccionario del experto: todos los parámetros editables, con clave, límites, uso y fuente, las fórmulas y los términos del algoritmo |
+| [informes/](informes/) | Versión larga, en LaTeX: `diccionario_usuario.tex` (cómo leer cada pantalla), `diccionario_experto.tex` (todas las fórmulas) y `mantenimiento_que_incluye.tex` |
 
 ## Estructura
 
@@ -233,5 +234,5 @@ vrp-cuenca/
 │   └── servidor.py            servidor local para abrir las páginas; clave de CARTO; corridas de la pestaña Escenario
 ├── tests/                     pruebas (scripts independientes)
 ├── docs/                      documentación técnica
-└── informes/                  fuentes LaTeX
+└── informes/                  fuentes LaTeX (diccionarios de usuario y de expertos, mantenimiento)
 ```

@@ -1,0 +1,386 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-tabla,es-nodecimaldot]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage[margin=2.5cm,headheight=14pt]{geometry}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[htt]{hyphenat}
+\usepackage{microtype}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\emergencystretch=3em
+
+\definecolor{azul}{RGB}{63,102,144}
+\definecolor{gris}{RGB}{99,112,107}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{gris}Diccionario del usuario final}
+\fancyhead[R]{\small\color{gris}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\titleformat{\section}{\Large\bfseries\color{azul}}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection.}{0.5em}{}
+\setlist{itemsep=3pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.25}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% \dato{nombre}{valor habitual}{explicación}
+\newcommand{\dato}[3]{\par\medskip\noindent{\bfseries\color{azul}#1}\hfill{\small\color{gris}Valor habitual: #2}\par\nopagebreak\noindent #3\par}
+% \termino{palabra}{explicación}
+\newcommand{\termino}[2]{\par\medskip\noindent{\bfseries\color{azul}#1.} #2\par}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries Diccionario del usuario final}\\[6pt]
+  {\large Programa de planificación de rutas de recolección de basura}\\[2pt]
+  {\large Zona urbana de Cuenca}\\[8pt]
+  {\normalsize Enero de 2027}
+\end{center}
+
+\section{Para qué sirve este documento}
+
+El programa propone las rutas de los camiones recolectores para una semana de trabajo en
+las ocho zonas urbanas de la EMAC. Indica qué calles recorre cada camión, a qué hora sale
+y regresa, cuánta basura recoge y cuánto cuesta la operación.
+
+Este documento está dirigido al personal que usa el programa, sin necesidad de conocer
+cómo hace los cálculos. Explica las palabras que aparecen en las pantallas, cómo leer cada una de
+ellas, los datos que se pueden cambiar y los gastos que se cuentan como mantenimiento.
+
+Para abrir el programa se hace doble clic en el archivo \texttt{INICIAR.bat}. Se abre en el
+navegador, junto a una ventana negra que debe permanecer abierta mientras se usa.
+
+\section{Palabras que usa el programa}
+
+\subsection{Organización del trabajo}
+
+\termino{Garaje}{La Planta de Operaciones de la EMAC, en el Parque Industrial. De allí salen los
+camiones y allí regresan.}
+
+\termino{Relleno}{El relleno sanitario de Pichacay, donde los camiones descargan la basura.}
+
+\termino{Tripulación y turno}{La tripulación es el equipo que trabaja en un camión: un chofer y
+cuatro recolectores. El turno es su jornada de trabajo, de ocho horas.}
+
+\termino{Zona}{Cada una de las ocho partes en que la EMAC divide la ciudad para recoger la
+basura. Cada zona tiene días y horario fijos. Las zonas 1 a 4 se atienden lunes, miércoles
+y viernes; las zonas 5 a 8, martes, jueves y sábado. En algunas tablas, estos grupos se
+abrevian LMV y MJS.}
+
+\termino{Horario de la zona}{Las cuatro horas en que se recoge la basura de una zona, por
+ejemplo de 08:00 a 12:00. El camión sale antes del garaje para llegar a tiempo, y después
+todavía debe ir al relleno y regresar.}
+
+\termino{Ruta}{El trabajo completo de un camión y su personal en un turno: salir del garaje,
+recoger la basura, descargarla en el relleno de Pichacay y volver al garaje. Una ruta no es
+lo mismo que un camión, porque un mismo camión puede hacer hasta dos rutas en un día, cada
+una con un equipo de trabajo distinto.}
+
+\termino{Parada}{El lugar donde el camión recoge la basura. Suele ser una esquina, o varias
+esquinas cercanas de la misma calle que se atienden juntas.}
+
+\termino{Primer día y otros días}{El primer día es el lunes o el martes, según la zona. Ese
+día se recoge la basura de tres días, porque el domingo no hay recolección. En las otras
+dos visitas de la semana se recoge la basura de dos días. Por eso los lunes y martes
+necesitan más rutas.}
+
+\termino{Viaje al relleno}{Cada vez que un camión va a descargar a Pichacay. En el plan, cada
+ruta hace un solo viaje.}
+
+\termino{Traslado}{La parte del recorrido en que el camión no recoge basura: del garaje a la
+zona, de la zona al relleno y del relleno al garaje.}
+
+\termino{Camiones del día}{La cantidad de camiones distintos que hacen falta ese día. Es menor
+que el número de rutas cuando un camión alcanza a hacer dos. No incluye camiones de reserva
+para reemplazar a los que estén en el taller.}
+
+\subsection{Resultados}
+
+\termino{Costo de la semana}{La suma del personal, el diésel y el mantenimiento de todas las
+rutas, de lunes a sábado. No incluye la compra de camiones, los seguros ni los gastos
+administrativos.}
+
+\termino{Flota}{Los 28 camiones recolectores con que cuenta la EMAC para este servicio. En los
+gráficos aparece como una línea punteada, para comparar con los camiones que usa el plan.}
+
+\termino{Costo por tonelada}{El costo de la semana dividido para las toneladas recogidas.
+Permite comparar zonas de distinto tamaño: una zona grande suele costar más en total,
+pero puede ser más barata por cada tonelada.}
+
+\termino{Kilómetros por tonelada}{Cuánto recorren los camiones por cada tonelada recogida. Un
+valor alto indica que la zona está lejos o que tiene poca basura en cada calle.}
+
+\termino{Porcentaje recolectando}{De todos los kilómetros recorridos, la parte que se hizo
+recogiendo basura. El resto son traslados.}
+
+\termino{Horas en ruta}{El tiempo desde que los camiones salen del garaje hasta que regresan,
+sumado para todas las rutas.}
+
+\termino{CO\textsubscript{2} y CO}{Dióxido y monóxido de carbono, dos gases que salen del
+escape de los camiones. El programa los calcula a partir del diésel consumido; no son una
+medición directa.}
+
+\termino{Cobertura}{Indica si todos los puntos de la zona quedaron atendidos. Debe decir
+\emph{Completa}.}
+
+\termino{Unidades}{Las toneladas se abrevian con t, los galones con gal, las horas con h y los dólares
+con USD. Una tonelada equivale a 1,000 kilogramos.}
+
+\subsection{Uso del programa}
+
+\termino{Plan actual}{El conjunto de rutas que el programa muestra al abrirse.}
+
+\termino{Escenario}{Un plan de prueba. Usted cambia uno o varios datos, por ejemplo el precio
+del diésel, y el programa calcula las rutas otra vez. El plan actual no se modifica: el
+resultado se abre en una página aparte.}
+
+\termino{Detalle del cálculo}{El tiempo que el programa dedica a buscar mejores rutas.
+\emph{Rápido} sirve para probar. \emph{Medio} da una buena idea del resultado.
+\emph{Completo} es el indicado para tomar decisiones, aunque puede tardar horas.}
+
+\termino{Vista Usuario y vista Experto}{Dos formas de ver la misma información. La primera
+muestra lo necesario para el trabajo diario. La segunda agrega las fórmulas, las fuentes y
+los datos técnicos. Se cambia con el botón de la parte superior derecha.}
+
+\section{Cómo leer cada pantalla}
+
+\subsection{Mapa}
+
+Muestra las ocho zonas. El color azul corresponde a lunes, miércoles y viernes; el ámbar, a martes,
+jueves y sábado.
+
+\begin{itemize}
+  \item \textbf{Datos de una zona.} Al hacer clic en ella aparecen su horario, sus habitantes, su
+    basura, sus rutas y su costo. El botón \emph{Ver estas rutas} abre el detalle. Para volver, se
+    hace otro clic en la zona o se pulsa \emph{Todas las zonas}.
+  \item \textbf{Rutas de un día.} Dibuja las rutas del día elegido. \emph{Reproducir el día} muestra
+    el movimiento de los camiones con un reloj, cuántas rutas están trabajando y cuánta basura se ha
+    recogido. La velocidad solo cambia la rapidez de la animación.
+  \item \textbf{Calles y paradas.} Agrega al mapa las calles, con las de un solo sentido en rojo, y los
+    puntos donde se recoge la basura. Al pasar el ratón sobre una parada se ve su cantidad.
+  \item \textbf{Fondo.} Cambia la imagen de base del mapa. No afecta a los datos.
+  \item \textbf{Panel derecho.} Se puede ensanchar al arrastrar su borde, u ocultar con la flecha.
+\end{itemize}
+
+\subsection{Resultados}
+
+\begin{itemize}
+  \item \textbf{Cifras principales.} Costo, rutas, camiones, kilómetros y toneladas de la semana. Las
+    horas, el diésel y las emisiones se abren con un clic.
+  \item \textbf{En qué se gasta.} Divide el costo de la semana en personal, diésel y mantenimiento.
+  \item \textbf{La semana de un vistazo.} Es una tabla con una fila por zona y una columna por día. Los
+    espacios vacíos son días en que esa zona no se atiende. Un color más fuerte indica un valor más
+    alto. Los botones permiten ver toneladas, rutas, kilómetros o costo.
+  \item \textbf{Un día por dentro.} Muestra dos gráficos del día elegido. En el primero, la parte oscura
+    de cada barra es el horario de recolección de la zona, y la parte clara, los viajes desde el garaje,
+    al relleno y de regreso. El segundo cuenta cuántos camiones llegan al relleno en cada hora. Una
+    barra alta advierte que varios coinciden y podría formarse una fila; el programa no calcula ese
+    tiempo de espera.
+  \item \textbf{Camiones por día.} Compara los camiones necesarios con los de la flota.
+  \item \textbf{Costo de la semana por zona.} La parte oscura de cada barra es el primer día; la clara,
+    la suma de los otros dos.
+\end{itemize}
+
+\subsection{Zonas}
+
+Compara la eficiencia de las ocho zonas. Cada tarjeta indica cuánto cuesta recoger una tonelada. La
+marca vertical de la barra es el promedio de la ciudad, y la etiqueta señala si la zona cuesta más o
+menos que ese promedio. Se considera cercana al promedio cuando la diferencia es menor al 3\,\%.
+
+Que una zona cueste más no significa que se trabaje mal en ella. Influyen la distancia al relleno, la
+extensión y la cantidad de basura por calle. Los dos gráficos ayudan a entender la causa: uno divide el
+costo por tonelada en personal, diésel y mantenimiento, y el otro separa los kilómetros de recolección
+de los traslados.
+
+La tabla completa agrega otros datos: las toneladas que recoge en promedio cada ruta, que pueden
+compararse con la capacidad de 12~t; el costo mensual del servicio por habitante; y los kilogramos de
+CO\textsubscript{2} por tonelada.
+
+\subsection{Rutas de una zona}
+
+Es la página que se abre desde el mapa con el botón \emph{Ver estas rutas}.
+
+\begin{itemize}
+  \item \textbf{Mapa de rutas.} Cada color es una ruta. Al elegir una se ven sus paradas, su carga, su
+    horario y su costo, y se puede reproducir su recorrido. Al hacer clic en una parada aparecen su
+    orden, su basura y la hora de llegada.
+  \item \textbf{Resumen.} Reúne las cifras de la zona en ese día. \emph{Ruta más larga} es la que más
+    tiempo toma, comparada con el máximo de 6.8 horas que quedan del turno después de descontar las
+    tareas fuera de ruta. \emph{Recolección más larga} es el mayor tiempo dedicado a recoger, con un
+    máximo de cuatro horas. \emph{Kilómetros de traslado} es la parte del recorrido hecha sin recoger.
+  \item \textbf{Viajes.} Presenta el horario de cada ruta: cuándo sale, entre qué horas recoge, cuándo
+    termina de descargar y cuándo regresa al garaje. Sirve como hoja de trabajo.
+\end{itemize}
+
+Las horas suponen que cada camión llega a su primera parada justo cuando empieza el horario de la zona.
+
+\subsection{Escenario}
+
+Permite probar qué ocurriría si cambia un dato.
+
+\begin{enumerate}
+  \item Modifique los datos que quiera estudiar. Los que cambian quedan resaltados.
+  \item Escriba un nombre sin espacios ni tildes, por ejemplo \emph{diesel-caro}, y elija las zonas.
+  \item Elija el detalle del cálculo y pulse \emph{Calcular escenario}.
+  \item Espere a que termine la barra de avance. Puede usar las otras pestañas, pero no cierre la
+    ventana negra. Al finalizar aparece el enlace \emph{Ver el resultado}.
+\end{enumerate}
+
+\emph{Volver a los valores normales} borra los cambios. \emph{Empezar desde las rutas del plan actual}
+conviene dejarlo marcado, porque permite comparar mejor los costos. En \emph{Escenarios anteriores}
+quedan guardados los cálculos hechos, con los datos que cambió cada uno.
+
+\subsection{Ayuda}
+
+Contiene un resumen de este documento, para consultarlo sin salir del programa.
+
+\section{Datos que se pueden cambiar}
+
+Estos datos están en la pestaña \emph{Escenario}. Cada uno aparece con su valor habitual,
+que es el que se usó para el plan actual. No es necesario llenarlos todos: basta con cambiar
+los que se quiera estudiar.
+
+Los ejemplos en dólares se refieren al plan actual, que tiene 137 rutas y recorre unos
+8,214 km por semana, con un costo de 41,419 USD. Suponen que las rutas no cambian, por lo
+que son una aproximación. Para conocer el resultado exacto hay que calcular el escenario.
+
+\subsection{Camiones y turnos}
+
+\dato{Capacidad del camión}{12 toneladas}{Es la basura que un camión puede llevar, como
+máximo, antes de ir al relleno. Si la capacidad es mayor, pueden bastar menos rutas. Si es
+menor, el camión se llena antes y se necesitan más.}
+
+\dato{Camiones disponibles en cada horario}{28 camiones}{Son los recolectores que pueden
+trabajar al mismo tiempo en un horario. Reduzca este número si varios camiones están en el
+taller. Si una zona necesita más rutas que los camiones disponibles, la flota no alcanza
+para ese plan.}
+
+\dato{Duración del turno}{8 horas}{Es la jornada de un equipo de trabajo. Incluye la revisión
+del camión, los traslados, la recolección, la descarga y las pausas. El programa reserva una
+parte del turno, el 15\,\%, para las tareas que se hacen fuera de la ruta. Un turno más corto
+deja menos tiempo para recoger y puede exigir más rutas.}
+
+\dato{Velocidad mientras recoge}{3.8 km/h}{Es la velocidad promedio del camión durante la
+recolección. Parece baja porque ya cuenta el tiempo en que el camión se detiene para cargar.
+No es la velocidad con la que circula hacia la zona o hacia el relleno. Si se reduce, cada
+ruta alcanza a cubrir menos calles.}
+
+\dato{Permanencia en el relleno}{20 minutos por viaje}{Es el tiempo que el camión pasa dentro
+del relleno de Pichacay: el pesaje al entrar y al salir, la espera y la descarga. No incluye
+el viaje de ida ni el de regreso. El valor proviene de mediciones hechas en otros rellenos,
+así que conviene reemplazarlo cuando la EMAC tenga un dato propio.}
+
+\subsection{Personal}
+
+\dato{Choferes por ruta}{1 persona}{Es el número de choferes que van en cada camión durante un
+turno. Cambia el costo del personal, no la forma de las rutas.}
+
+\dato{Recolectores por ruta}{4 personas}{Son los trabajadores que cargan la basura, sin contar
+al chofer. Con un recolector más en cada ruta, la semana costaría unos 4,300 USD más. El
+programa no supone que se recoja más rápido por llevar más personas: si se espera ese efecto,
+también hay que cambiar la velocidad mientras recoge.}
+
+\dato{Salario del chofer}{722.44 USD al mes}{Es el sueldo mensual, sin los beneficios de ley.
+El programa suma aparte el aporte patronal, los fondos de reserva, los décimos y las
+vacaciones. El valor habitual es el mínimo legal para un chofer de camión pesado. Si la EMAC
+paga más, debe escribirse el sueldo real.}
+
+\dato{Salario del recolector}{482 USD al mes}{Se interpreta igual que el del chofer. El valor
+habitual es el salario básico de 2026.}
+
+\subsection{Diésel y mantenimiento}
+
+\dato{Precio del diésel}{3.019 USD por galón}{Cambia cada mes, por lo que conviene revisarlo
+antes de preparar un plan. Si el galón subiera 0.50 USD, la semana costaría unos 1,640 USD
+más. El valor habitual rige hasta el 11 de enero de 2027.}
+
+\dato{Rendimiento del camión}{2.5 km por galón}{Son los kilómetros que un camión recorre con un
+galón de diésel. Un valor mayor significa que el camión gasta menos. Los recolectores
+consumen mucho porque avanzan despacio, se detienen con frecuencia y circulan por vías con
+pendiente.}
+
+\dato{Mantenimiento y reparación de los camiones}{0.967 USD por km}{Es lo que cuesta mantener y
+reparar los camiones, repartido entre los kilómetros que recorren. La sección siguiente
+explica qué gastos contiene.}
+
+\subsection{Opciones avanzadas}
+
+Están ocultas en la pestaña \emph{Escenario} porque los valores habituales sirven en casi todos los
+casos. Se recomienda cambiarlas solo con el apoyo de una persona que conozca el modelo.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.7cm} Y l@{}}
+\toprule
+\textbf{Dato} & \textbf{Qué significa} & \textbf{Valor} \\
+\midrule
+Tiempo del turno fuera de ruta & Parte del turno para revisar el camión, salir, hacer pausas y lavarlo. & 15\,\% \\
+Tiempo máximo de recolección por ruta & Horas permitidas entre la primera y la última parada. & 4 h \\
+Viajes al relleno por ruta & Veces que un camión puede descargar en un turno. & 1 \\
+Rutas que puede hacer un camión al día & Se usa para contar los camiones necesarios. & 2 \\
+Tiempo entre dos rutas del mismo camión & Tiempo para entregarlo, revisarlo y cargar combustible. & 30 min \\
+Velocidad entre paradas lejanas & Se aplica cuando la siguiente parada está lejos. & 13.9 km/h \\
+Distancia entre paradas cercanas & Desde esta distancia, una parada se considera lejana. & 250 m \\
+Velocidad del garaje o del relleno a la zona & Con el camión vacío. & 13.9 km/h \\
+Velocidad de la zona al relleno & Con el camión cargado. & 20.4 km/h \\
+Velocidad del relleno al garaje & De regreso, con el camión vacío. & 20.4 km/h \\
+CO\textsubscript{2} y CO por galón & Gases que produce cada galón de diésel. & 10.21 kg y 19.6 g \\
+Precio del carbono & Valor que se quiera asignar a las emisiones. Con cero, no influyen en el costo. & 0 \\
+Beneficios de ley & Lo que el empleador paga además del sueldo. & 32.98\,\% \\
+Salario básico unificado & Se usa para calcular el décimo cuarto sueldo. & 482 USD \\
+Turnos al mes por persona & Turnos que trabaja cada persona en un mes. & 21.67 \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Los demás datos de esa sección, agrupados como \emph{Algoritmo genético} y \emph{Opciones de la corrida},
+controlan la forma en que el programa busca las rutas. No describen el trabajo de la EMAC. Su explicación
+está en el diccionario de expertos.
+
+\section{Qué incluye el costo de mantenimiento}
+
+El valor de 0.967 USD por kilómetro se obtuvo del presupuesto de la EMAC del año 2024.
+
+\begin{table}[H]
+\centering
+\begin{tabularx}{\textwidth}{@{}l Y@{}}
+\toprule
+\textbf{Situación} & \textbf{Gastos} \\
+\midrule
+Sí incluye & El mantenimiento y la reparación de los vehículos, y la compra de repuestos y accesorios. \\
+No incluye & El diésel, que se calcula por separado; los aceites y lubricantes; los sueldos del personal del taller; y la compra de camiones o su pérdida de valor con los años. \\
+No se puede asegurar & Las llantas y el lavado. El presupuesto no los muestra por separado. Si las llantas se compran como repuestos, ya están contadas. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+Hay que tener presente que se trata de un promedio. Corresponde al presupuesto de todos los
+vehículos de la EMAC, no solo al de los recolectores, y es dinero previsto, no necesariamente
+gastado. Es útil para comparar planes, pero no sirve para conocer el gasto de un camión en
+particular.
+
+\section{Recomendaciones de uso}
+
+\begin{itemize}
+  \item Actualice el precio del diésel al comenzar cada mes.
+  \item Cambie un solo dato por escenario cuando quiera saber cuánto influye.
+  \item Compare costos con el plan actual solo si el escenario usó las ocho zonas y el detalle
+    \emph{Completo}, y si mantuvo marcada la opción de empezar desde las rutas del plan actual.
+  \item Use las rutas como una propuesta. El programa no conoce cierres de vías, obras,
+    accidentes ni el tráfico de un día determinado.
+\end{itemize}
+
+\end{document}

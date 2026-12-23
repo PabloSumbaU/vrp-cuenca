@@ -65,7 +65,14 @@ USUARIO = {
 
 # Palabras que aparecen en las pantallas: (término, explicación)
 TERMINOS_USUARIO = [
+    ("Garaje", "La Planta de Operaciones de la EMAC, en el Parque Industrial. De allí salen y allí regresan los camiones."),
+    ("Relleno", "El relleno sanitario de Pichacay, donde los camiones descargan la basura."),
+    ("Tripulación y turno", "La tripulación es el equipo de un camión: un chofer y cuatro recolectores. El turno es su "
+                            "jornada de trabajo, de 8 horas."),
     ("Zona", "Una de las 8 zonas de recolección de la EMAC. Cada una tiene sus días y su horario."),
+    ("LMV y MJS", "Los días de recolección: lunes, miércoles y viernes (zonas 1 a 4), o martes, jueves y sábado (zonas 5 a 8)."),
+    ("Horario de la zona", "Las 4 horas en que se recoge la basura. El camión sale antes del garaje para llegar a tiempo, y "
+                           "después va al relleno y regresa."),
     ("Ruta", "El trabajo de un camión con su tripulación en un turno: sale del garaje, recoge la basura, "
              "descarga en Pichacay y vuelve al garaje. Un camión puede hacer hasta dos rutas en un día."),
     ("Parada", "Una esquina, o varias esquinas cercanas de la misma calle, donde el camión recoge la basura."),
@@ -75,10 +82,20 @@ TERMINOS_USUARIO = [
     ("Traslado", "Kilómetros que el camión recorre sin recoger: del garaje a la zona, al relleno y de regreso."),
     ("Costo de la semana", "Personal, diésel y mantenimiento de todas las rutas, de lunes a sábado. No incluye la "
                            "compra de camiones, los seguros ni los gastos administrativos."),
+    ("Costo por tonelada", "El costo de la semana dividido para las toneladas recogidas. Permite comparar zonas de distinto tamaño."),
+    ("Kilómetros por tonelada", "Cuánto recorren los camiones por cada tonelada. Un valor alto indica que la zona está lejos o "
+                                "que tiene poca basura en cada calle."),
+    ("Porcentaje recolectando", "De todos los kilómetros recorridos, la parte que se hizo recogiendo basura."),
+    ("Horas en ruta", "El tiempo desde que los camiones salen del garaje hasta que regresan, sumado para todas las rutas."),
     ("Camiones del día", "Los camiones distintos que hacen falta ese día. No cuenta camiones de reserva."),
+    ("Flota", "Los 28 camiones recolectores de la EMAC. En los gráficos es la línea punteada."),
+    ("Cobertura", "Indica si todos los puntos de la zona quedaron atendidos. Debe decir «Completa»."),
+    ("Ruta más larga", "La que más tiempo toma. Se compara con las 6.8 horas que quedan del turno después de revisar el "
+                       "camión, hacer pausas y lavarlo."),
     ("Escenario", "Un plan de prueba: usted cambia uno o más datos y el programa calcula las rutas de nuevo. "
                   "El plan actual no se modifica."),
     ("CO2 y CO", "Gases que salen del escape de los camiones: dióxido y monóxido de carbono. Se calculan con el diésel gastado."),
+    ("Unidades", "t: toneladas (1,000 kg). gal: galones. h: horas. USD: dólares."),
 ]
 
 # ---------------------------------------------------------------------------
@@ -228,6 +245,24 @@ TERMINOS_EXPERTO = [
     ("Escenario", "Archivo JSON con los parámetros que difieren de src/config.py (docs/09_escenarios.md)."),
 ]
 
+# Fórmulas principales. El desarrollo completo está en informes/diccionario_experto.tex.
+FORMULAS = [
+    ("Habitantes de una zona", "P_z = Σ_p P_p × A(p ∩ z) ÷ A(p ∩ zonas)", "P_p: habitantes de la parroquia; A: superficie"),
+    ("Basura de una esquina", "b = P_z × GPC ÷ Q_z × días", "Q_z: esquinas de la zona; días acumulados: 3 o 2"),
+    ("Tiempo de un tramo", "t(u, v) = d(u, v) ÷ velocidad", "d: camino más corto por la red; la velocidad depende del tipo de tramo"),
+    ("Duración de una ruta", "T = Σ t(u, v) + permanencia en el relleno ≤ turno × (1 − fuera de ruta)", "8 × 0.85 = 6.8 h; incluye el regreso al garaje"),
+    ("Tiempo de recolección", "fin de la última parada − llegada a la primera ≤ 4 h", "es una condición aparte de la anterior"),
+    ("Costo por km", "c_km = p ÷ r + m", "precio del galón ÷ rendimiento + mantenimiento"),
+    ("Costo mensual de una persona", "W(S) = S × (1 + φ) + SBU ÷ 12", "φ: beneficios de ley"),
+    ("Costo por ruta", "c_ruta = (choferes × W(S_chofer) + recolectores × W(S_recolector)) ÷ turnos al mes", "una tripulación en un turno"),
+    ("Aptitud", "F = c_km × D + c_ruta × R + 10⁷ × máx(0, R − flota)", "D: km de todas las rutas; R: rutas"),
+    ("Semana", "X = Σ_z (X_primero + 2 × X_otro)", "toneladas, rutas, km, horas o costo"),
+    ("Camiones del día", "K = rutas − parejas de rutas que comparten camión", "comparten si regreso + 30 min ≤ salida de la otra; máximo de parejas"),
+    ("División en rutas (split)", "V_j = mín_i { V_i + c_km × D(i+1…j) + c_ruta }", "solo con las rutas i+1…j factibles; V_0 = 0"),
+    ("Ahorro de Clarke & Wright", "a_ij = d(g, i) + d(j, g) − d(i, j)", "g: garaje"),
+]
+
+
 def _num(x):
     return f"{x:,.6g}" if abs(x) < 1e6 else f"{x:,.0f}"
 
@@ -278,6 +313,7 @@ def bloques_experto():
                           f"{p['min']:g}–{p['max']:g}", uso, ('f', fuente, ENLACES.get(k, []))])
         b += [('h3', titulo),
               ('t', ["Nombre en pantalla", "Clave en config.py", "Por defecto", "Límites", "Definición y uso", "Fuente"], filas)]
+    b += [('h', "Fórmulas principales"), ('t', ["Qué calcula", "Fórmula", "Detalle"], [list(x) for x in FORMULAS])]
     b += _bloques_mantenimiento(True)
     b += [('h', "Términos del modelo y del algoritmo"), ('t', ["Término", "Definición"], [list(x) for x in TERMINOS_EXPERTO])]
     return b

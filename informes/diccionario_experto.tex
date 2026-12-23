@@ -1,0 +1,644 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-noshorthands,es-tabla,es-nodecimaldot]{babel}
+\usepackage{lmodern}
+\usepackage{amsmath}
+\usepackage[margin=2.5cm,headheight=14pt]{geometry}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{float}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{titlesec}
+\usepackage[htt]{hyphenat}
+\usepackage{microtype}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+\emergencystretch=3em
+
+\definecolor{azul}{RGB}{63,102,144}
+\definecolor{gris}{RGB}{99,112,107}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{gris}Diccionario de expertos}
+\fancyhead[R]{\small\color{gris}\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+\titleformat{\section}{\Large\bfseries\color{azul}}{\thesection.}{0.5em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection.}{0.5em}{}
+\setlist{itemsep=3pt,topsep=4pt}
+\renewcommand{\arraystretch}{1.25}
+\setlength{\parskip}{5pt}
+\setlength{\parindent}{0pt}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+
+% \param{nombre en pantalla}{clave}{valor}{límites}{explicación}{fuente}
+\newcommand{\param}[6]{\par\medskip\noindent{\bfseries\color{azul}#1}\hfill\texttt{\small #2}\par\nopagebreak
+  \noindent{\small\color{gris}Valor por defecto: #3. Límites: #4.}\par\nopagebreak\noindent #5
+  {\small\emph{Fuente:} #6}\par}
+\newcommand{\termino}[2]{\par\medskip\noindent{\bfseries\color{azul}#1.} #2\par}
+\newcommand{\cod}[1]{\texttt{#1}}
+
+\begin{document}
+
+\begin{center}
+  {\LARGE\bfseries Diccionario de expertos}\\[6pt]
+  {\large Optimización de rutas de recolección de basura con un algoritmo genético}\\[2pt]
+  {\large Zona urbana de Cuenca}\\[8pt]
+  {\normalsize Enero de 2027}
+\end{center}
+
+\section{Alcance}
+
+Este documento está dirigido a quienes deban revisar, mantener o continuar el modelo. Define
+los conceptos que usa, presenta las fórmulas con las que se calcula cada cifra, explica cómo trabaja el algoritmo y describe los 38 parámetros que se
+pueden modificar, con su valor, sus límites, el efecto que tienen y la fuente de donde
+provienen.
+
+Los parámetros se identifican por el nombre que aparece en pantalla y por su clave en el
+archivo \cod{src/config.py}. Los límites solo evitan valores sin sentido o que detendrían el
+programa; no son recomendaciones. Para usar otros valores no hace falta editar el código:
+basta con definir un escenario.
+
+\section{Conceptos del modelo}
+
+\termino{Problema que se resuelve}{Se debe decidir qué camión atiende cada punto de recolección
+y en qué orden, al menor costo y sin exceder la capacidad del camión ni el tiempo disponible.
+En la literatura se conoce como problema de ruteo de vehículos con capacidad.}
+
+\termino{Instancia}{Un problema de rutas que se resuelve por separado. Corresponde a una zona y
+a un tipo de día. Hay ocho zonas y dos tipos de día, por lo que la semana tiene 16 instancias.
+Las cifras semanales se obtienen sumando, para cada zona, el primer día y dos veces el otro
+día.}
+
+\termino{Tipo de día}{El primer día de la semana (lunes o martes) acumula la basura de tres días;
+los demás, la de dos. En el código se llaman \cod{primero} y \cod{otro}.}
+
+\termino{Red vial}{Las calles de la zona urbana, tomadas de OpenStreetMap y representadas como un
+grafo dirigido: los nodos son puntos de la red y las aristas, tramos de calle con su sentido de
+circulación. El grafo de trabajo tiene 10,652 nodos y 23,048 aristas.}
+
+\termino{Esquina}{Un nodo de la red con tres o más nodos vecinos. Es el lugar donde se supone que
+los vecinos dejan la basura.}
+
+\termino{Parada}{La unidad que visita el camión. Reúne las esquinas de una misma calle que están a
+80~m o menos entre sí, medidos por la red y en ambos sentidos. Agruparlas reduce el tamaño del
+problema.}
+
+\termino{Generación per cápita (GPC)}{La basura que produce una persona en un día. Se usa
+0.566~kg, valor de la EMAC para la zona urbana en 2023. Multiplicado por 361,476 habitantes da
+204.6~toneladas diarias.}
+
+\termino{Reparto por zona}{La forma de asignar la basura a las esquinas. Los habitantes de cada
+parroquia se distribuyen entre las zonas según la superficie que cae en cada una. Después, la
+basura de la zona se divide en partes iguales entre sus esquinas, porque no existe un dato
+público por calle.}
+
+\termino{Jornada efectiva}{El tiempo del turno que se puede dedicar a la ruta. Con un turno de 8~h
+y un 15\,\% de tareas fuera de ruta, es de $8 \times (1-0.15) = 6.8$~h. Incluye los
+traslados, la recolección, la permanencia en el relleno y el regreso.}
+
+\termino{Ruta factible}{Una ruta que cumple todas las restricciones a la vez: no supera la capacidad
+del camión, la jornada efectiva, las cuatro horas de recolección ni el número permitido de
+viajes al relleno.}
+
+\termino{Cobertura}{La comprobación final de que todos los puntos de la zona quedan atendidos por
+alguna parada del plan.}
+
+\section{Cómo se calcula}\label{sec:formulas}
+
+Esta sección reúne las fórmulas del modelo en el orden en que se aplican: primero la basura de cada
+parada, después el tiempo de cada ruta y, por último, el costo y los indicadores. Los valores
+numéricos corresponden a los parámetros por defecto y, cuando se indica, al plan final de la semana.
+
+\subsection{Basura de cada parada}
+
+La basura parte de la población y se reparte en cinco pasos.
+
+\textbf{1. Población urbana.} Es la población del cantón por la proporción que vive en las parroquias
+urbanas:
+\[
+P_u = P_{\text{cantón}} \times u = 596{,}101 \times 0.6064 = 361{,}476\ \text{habitantes}
+\]
+
+\textbf{2. Población de cada parroquia.} Se reparte en proporción a la densidad $\rho_p$ y la
+superficie $A_p$ de cada una:
+\[
+P_p = P_u\, \frac{\rho_p A_p}{\sum_{k} \rho_k A_k}
+\]
+La suma del denominador es de 378,333 habitantes, un 4.7\,\% más que el censo. Por eso la densidad se
+usa solo para fijar la proporción, no la población total.
+
+\textbf{3. Población de cada zona.} Cada parroquia aporta habitantes según la parte de su superficie
+que cae en la zona $z$:
+\[
+P_z = \sum_{p} P_p\, \frac{A(p \cap z)}{A(p \cap \text{zonas})}
+\]
+El denominador es la superficie de la parroquia que tiene zona asignada. Así ningún habitante queda
+fuera, aunque el 6.4\,\% del límite urbano, formado por cerros y parques, no pertenezca a ninguna zona.
+
+\textbf{4. Basura diaria de la zona.} Se obtiene con la generación per cápita:
+\[
+B_z = P_z \times \text{GPC}, \qquad \sum_z B_z = 361{,}476 \times 0.566 = 204{,}595\ \text{kg/día}
+\]
+Por ejemplo, la zona 1 tiene 41,847 habitantes y genera $41{,}847 \times 0.566 = 23{,}685$~kg diarios.
+
+\textbf{5. Basura de cada esquina y de cada parada.} La basura de la zona se divide en partes iguales
+entre sus $Q_z$ esquinas y se multiplica por los días acumulados $\delta$ (tres el primer día y dos los
+demás). La parada $i$ suma la basura de las esquinas que reúne, $E_i$:
+\[
+b_e = \frac{B_z}{Q_z}\, \delta, \qquad q_i = \sum_{e \in E_i} b_e
+\]
+En la zona 1, el primer día se recogen $23{,}685 \times 3 = 71{,}055$~kg, es decir, 71.1~t.
+
+\subsection{Distancias}
+
+La distancia $d(u,v)$ entre dos puntos es la del camino más corto por la red vial, respetando el
+sentido de las calles. Se calcula con el algoritmo de Dijkstra~\cite{dijkstra}. Como hay calles de un
+solo sentido, en general $d(u,v) \neq d(v,u)$.
+
+\subsection{Tiempo de una ruta}
+
+El tiempo de cada tramo es la distancia dividida para la velocidad que corresponde:
+\[
+t(u,v) = \frac{d(u,v)}{v(u,v)}, \qquad
+v(u,v) =
+\begin{cases}
+v_{\text{vacío}} = 13.9 & \text{del garaje o del relleno a una parada}\\
+v_{\text{rec}} = 3.8 & \text{entre paradas, si } d(u,v) \le 250\ \text{m}\\
+v_{\text{tras}} = 13.9 & \text{entre paradas, si } d(u,v) > 250\ \text{m}\\
+v_{\text{lleno}} = 20.4 & \text{de una parada al relleno}\\
+v_{\text{reg}} = 20.4 & \text{del relleno al garaje}
+\end{cases}
+\]
+con las velocidades en km/h.
+
+En cada parada se puede sumar un tiempo de servicio, $s_i = t_0 + \sigma q_i$. Con los valores por
+defecto es cero, porque la velocidad de recolección ya incluye las detenciones.
+
+Para una ruta que sale del garaje $g$, visita las paradas $1, 2, \dots, n$, descarga en el relleno $r$
+y regresa, la distancia y la duración son:
+\[
+D_{\text{ruta}} = d(g,1) + \sum_{i=1}^{n-1} d(i,i+1) + d(n,r) + d(r,g)
+\]
+\[
+T_{\text{ruta}} = t(g,1) + \sum_{i=1}^{n-1} t(i,i+1) + \sum_{i=1}^{n} s_i + t(n,r) + t_{\text{rell}} + t(r,g)
+\]
+donde $t_{\text{rell}}$ es la permanencia en el relleno. El tiempo de recolección va desde la llegada a
+la primera parada hasta el fin de la última:
+\[
+T_{\text{rec}} = \sum_{i=1}^{n-1} t(i,i+1) + \sum_{i=1}^{n} s_i
+\]
+
+\subsection{Condiciones que cumple cada ruta}
+
+Una ruta es factible si satisface las cuatro condiciones siguientes:
+\begin{align*}
+\sum_{i} q_i &\le Q = 12\ \text{t} && \text{en cada viaje, capacidad del camión}\\
+T_{\text{ruta}} &\le H\,(1-w) = 8 \times (1-0.15) = 6.8\ \text{h} && \text{jornada efectiva}\\
+T_{\text{rec}} &\le H_{\text{rec}} = 4\ \text{h} && \text{tiempo de recolección}\\
+\text{viajes al relleno} &\le V = 1 && \text{viajes por ruta}
+\end{align*}
+Además, cada parada se atiende una sola vez.
+
+\subsection{Función de costo}
+
+El algoritmo busca la solución de menor costo, en dólares. A este valor se le llama \emph{aptitud}:
+\[
+F = c_{\text{km}}\, D + c_{\text{ruta}}\, R + \gamma\, \max(0,\, R - R_{\text{máx}})
+\]
+donde $D$ es la suma de los kilómetros de todas las rutas, $R$ el número de rutas y $R_{\text{máx}} = 28$
+los camiones disponibles en el horario. El último término no es un gasto: es una penalización de
+$\gamma = 10^{7}$ por cada ruta que exceda la flota, para que el algoritmo descarte esos planes.
+
+\textbf{Costo por kilómetro.} Suma el diésel y el mantenimiento:
+\[
+c_{\text{km}} = \frac{p}{r_d} + m + f_{\text{CO}_2}\,\frac{p_{\text{CO}_2}}{r_d}
+ = \frac{3.019}{2.5} + 0.9669 + 0 = 2.1745\ \text{USD/km}
+\]
+donde $p$ es el precio del galón, $r_d$ el rendimiento en km por galón, $m$ el mantenimiento y
+$p_{\text{CO}_2}$ el precio del carbono, que por defecto es cero.
+
+\textbf{Costo del personal de una ruta.} El costo mensual de una persona con salario $S$ incluye los
+beneficios de ley $\varphi$ y el décimo cuarto sueldo:
+\[
+W(S) = S\,(1+\varphi) + \frac{\text{SBU}}{12}, \qquad
+\varphi = 0.1215 + \tfrac{1}{12} + \tfrac{1}{12} + \tfrac{1}{24} = 0.3298
+\]
+\begin{align*}
+\text{Chofer:}\quad & W(722.44) = 722.44 \times 1.3298 + 40.17 = 1{,}000.89\ \text{USD/mes}\\
+\text{Recolector:}\quad & W(482) = 482 \times 1.3298 + 40.17 = 681.15\ \text{USD/mes}
+\end{align*}
+Ese costo se reparte entre los turnos que una persona trabaja al mes, $J = 5 \times 52/12 = 21.67$:
+\[
+c_{\text{ruta}} = \frac{n_c\, W(S_c) + n_r\, W(S_r)}{J}
+ = \frac{1 \times 1{,}000.89 + 4 \times 681.15}{21.67} = 171.95\ \text{USD por ruta}
+\]
+
+\textbf{Interpretación.} Una ruta adicional cuesta lo mismo que $171.95 / 2.1745 = 79$~km. El algoritmo
+agrega una ruta solo si con ella ahorra más que esa distancia, o si es indispensable para cumplir las
+condiciones.
+
+\textbf{Aplicación al plan final.} Con 8,214.4~km y 137 rutas por semana:
+\[
+F = c_{\text{km}} \times 8{,}214.4 + c_{\text{ruta}} \times 137 = 17{,}862.2 + 23{,}556.5 = 41{,}418.6\ \text{USD}
+\]
+
+\subsection{Diésel y emisiones}
+
+\[
+G = \frac{D}{r_d}, \qquad \text{CO}_2 = G \times 10.21\ \text{kg}, \qquad \text{CO} = G \times 0.0196\ \text{kg}
+\]
+El factor del CO proviene de la guía europea, que lo expresa por kilogramo de diésel. Un galón equivale
+a $10.21 / 3.18 = 3.21$~kg de diésel, y $6.10 \times 3.21 = 19.6$~g de CO por galón. En el plan final se
+consumen $8{,}214.4 / 2.5 = 3{,}286$~galones por semana, que producen 33.5~t de CO\textsubscript{2} y
+64~kg de CO.
+
+\subsection{De las 16 instancias a la semana}
+
+Los dos últimos días de recolección de cada zona son iguales. Por eso, para cualquier cifra $X$
+(toneladas, rutas, kilómetros, horas o costo):
+\[
+X_{\text{semana}} = \sum_{z=1}^{8} \left( X_z^{\text{primero}} + 2\, X_z^{\text{otro}} \right)
+\]
+En basura equivale a recoger $3 + 2 + 2 = 7$ días, es decir, $7 \times 204.6 = 1{,}432.2$~t por semana.
+
+\subsection{Camiones necesarios cada día}
+
+El modelo supone que cada ruta llega a su primera parada cuando empieza el horario de la zona,
+$h_z$. Con ello se obtienen la hora de salida y la de regreso:
+\[
+\text{salida} = h_z - t(g,1), \qquad \text{regreso} = \text{salida} + T_{\text{ruta}}
+\]
+Dos rutas $a$ y $b$ pueden usar el mismo camión si entre ellas hay al menos el tiempo $\varepsilon$
+(30 minutos) para revisarlo y entregarlo:
+\[
+\text{regreso}_a + \varepsilon \le \text{salida}_b
+\]
+Como cada camión hace hasta dos rutas al día, el mínimo de camiones es
+\[
+K = R_{\text{día}} - M
+\]
+donde $R_{\text{día}}$ son las rutas del día y $M$ el mayor número de parejas de rutas compatibles, sin
+repetir ninguna. Este número se obtiene con un algoritmo de emparejamiento máximo en grafos.
+
+\subsection{Indicadores de los resultados}
+
+\begin{table}[H]
+\centering
+\caption{Indicadores que se calculan con las cifras de la semana.}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{4.4cm} l Y@{}}
+\toprule
+\textbf{Indicador} & \textbf{Cálculo} & \textbf{Qué indica} \\
+\midrule
+Costo por tonelada & $F / T$ & Cuánto cuesta recoger una tonelada. \\
+Kilómetros por tonelada & $D / T$ & Cuánto se recorre por cada tonelada. \\
+Toneladas por ruta & $T / R$ & Qué tan llenos van los camiones. \\
+Porcentaje recolectando & $100\, D_{\text{rec}} / D$ & Parte del recorrido hecha entre paradas; el resto son traslados. \\
+Costo mensual por habitante & $F \times \frac{52}{12} \,/\, P_z$ & Costo del servicio para cada habitante. \\
+CO\textsubscript{2} por tonelada & $\text{CO}_2 / T$ & Emisiones por cada tonelada recogida. \\
+Rutas mínimas por capacidad & $\lceil T_{z,\text{día}} / Q \rceil$ & Menor número de rutas posible en una zona y un día, si solo contara la carga. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+En la tabla, $F$ es el costo, $T$ las toneladas, $D$ los kilómetros, $D_{\text{rec}}$ los recorridos entre
+paradas y $R$ las rutas de la semana.
+
+\section{Conceptos del algoritmo}
+
+Un algoritmo genético mantiene un grupo de soluciones, elige las mejores, las combina para formar
+otras nuevas y repite el proceso muchas veces. No garantiza encontrar la mejor solución posible,
+pero obtiene buenas soluciones en problemas demasiado grandes para resolverlos de manera exacta.
+
+Cada corrida sigue estos pasos:
+\begin{enumerate}
+  \item Crear la población inicial.
+  \item Reparar cada individuo, dividirlo en rutas y calcular su costo $F$.
+  \item Ordenar los individuos por costo y conservar la mejor solución encontrada.
+  \item Pasar la élite sin cambios a la siguiente generación.
+  \item Completar la población con hijos: elegir dos padres, cruzarlos y mutar el resultado.
+  \item Repetir desde el paso 2 hasta llegar al máximo de generaciones, o hasta que pasen 1,000 sin
+    reducir el costo.
+  \item Comprobar la cobertura de la mejor solución.
+\end{enumerate}
+
+\termino{Individuo o cromosoma}{Una solución candidata. Es una lista con todas las paradas en un
+orden determinado. No indica qué camión atiende cada una; eso se decide después, al dividir la
+lista en rutas.}
+
+\termino{Población}{El conjunto de individuos con los que se trabaja al mismo tiempo. En las
+corridas finales son 20.}
+
+\termino{Composición de la población inicial}{Con 20 individuos, 5 se crean con el método de Clarke y
+Wright, $0.40 \times 20 = 8$ con el vecino más cercano y los 7 restantes al azar. Si hay soluciones de
+partida, cada una reemplaza a uno de los creados al azar.}
+
+\termino{Élite y padres}{La élite tiene $\operatorname{redondeo}(\tfrac{1}{6} \times 20) = 3$ individuos y los
+padres se eligen al azar entre los $\tfrac{1}{2} \times 20 = 10$ mejores.}
+
+\termino{Generación}{Una vuelta completa del algoritmo: evaluar a los individuos, conservar los
+mejores y crear los siguientes. Las corridas finales permiten hasta 5,000.}
+
+\termino{División en rutas (\emph{split})}{El procedimiento que corta la lista de paradas en rutas
+factibles. Revisa todos los cortes posibles mediante programación dinámica y elige los de menor
+costo. El resultado es el mejor posible para ese orden de paradas~\cite{prins}. Si $V_j$ es el menor
+costo de atender las primeras $j$ paradas de la lista:}
+\[
+V_0 = 0, \qquad
+V_j = \min_{\substack{0 \le i < j \\ \text{ruta } (i+1,\dots,j)\ \text{factible}}}
+\left\{ V_i + c_{\text{km}}\, D(i+1,\dots,j) + c_{\text{ruta}} \right\}
+\]
+donde $D(i+1,\dots,j)$ son los kilómetros de la ruta que atiende esas paradas, desde el garaje hasta el
+regreso. El costo de la solución completa es $V_n$, y los cortes se recuperan siguiendo hacia atrás la
+elección hecha en cada paso.
+
+\termino{Reparación}{Un ajuste previo a la evaluación. Si el camino hacia la siguiente parada pasa
+por otra que aún no se atiende, el camión la recoge en ese momento. Aplicarla una segunda vez
+puede volver a modificar el orden.}
+
+\termino{Paso sin recoger (\emph{deadheading})}{Ocurre cuando un camión pasa frente a una parada
+pendiente y no la atiende. Se cuenta como información, pero no tiene costo propio, porque el
+recorrido adicional ya está en los kilómetros.}
+
+\termino{Cruce}{La combinación de dos individuos. Se elige una parada al azar, $c$, y se buscan las 30
+paradas más cercanas a ella según la distancia de ida y vuelta, $d(c,j) + d(j,c)$. El nuevo individuo
+las conserva en las posiciones que tenían en el primer padre y completa los lugares libres con las
+demás, en el orden del segundo.}
+
+\termino{Mutación}{Un cambio pequeño en un individuo, para explorar soluciones distintas. Se usa una
+de dos, con igual probabilidad: intercambiar una parada con una de sus 15 más cercanas,
+o invertir un tramo de la lista. La inversión se acepta solo si reduce la distancia del tramo,
+calculada de nuevo en sentido contrario, porque $d(u,v)$ y $d(v,u)$ pueden ser distintas.}
+
+\termino{Clarke y Wright}{Un método clásico que parte de una ruta por parada y las une según la
+distancia que se ahorra~\cite{cw}. El ahorro de atender la parada $j$ justo después de la $i$, en lugar
+de hacer dos salidas desde el garaje $g$, es:}
+\[
+a_{ij} = d(g,i) + d(j,g) - d(i,j)
+\]
+Las uniones se hacen de mayor a menor ahorro, mientras la carga no supere la capacidad. Aquí se usa para
+crear algunas de las soluciones iniciales.
+
+\termino{Vecino más cercano}{Otra forma de crear soluciones iniciales. Desde cada parada se continúa
+con una de las más próximas que aún no se han visitado.}
+
+\termino{Solución de partida}{Un plan ya calculado que se incorpora a la población inicial. Se usa en
+dos casos: el segundo tipo de día parte de la mejor solución del primero, y un plan de otro
+algoritmo puede servir como punto de inicio. El plan final partió de las rutas obtenidas con el
+método de Clarke y Wright por otro grupo del curso.}
+
+\termino{Semilla}{El número que fija la secuencia de decisiones al azar. Con los mismos datos y la
+misma semilla se obtiene el mismo resultado. Las corridas finales usan tres semillas y conservan
+la de menor costo.}
+
+\termino{Parada por falta de mejora}{La regla que termina una corrida cuando pasan muchas
+generaciones sin reducir el costo. En las corridas finales son 1,000.}
+
+\section{Parámetros}
+
+La tabla~\ref{tab:simbolos} relaciona los símbolos de las fórmulas con la clave de cada parámetro.
+
+\begin{table}[H]
+\centering
+\caption{Símbolos de las fórmulas y su clave en el código.}\label{tab:simbolos}
+\small
+\begin{tabular}{@{}llr@{\hspace{2em}}llr@{}}
+\toprule
+\textbf{Símbolo} & \textbf{Clave} & \textbf{Valor} & \textbf{Símbolo} & \textbf{Clave} & \textbf{Valor} \\
+\midrule
+$Q$ & \cod{MAX\_CAPACITY} & 12 t & $p$ & \cod{FUEL\_PRICE\_PER\_GALLON} & 3.019 \\
+$H$ & \cod{MAX\_SHIFT\_TIME} & 8 h & $r_d$ & \cod{KM\_PER\_GALLON} & 2.5 \\
+$w$ & \cod{OFF\_ROUTE\_FRACTION} & 0.15 & $m$ & \cod{MAINTENANCE\_USD\_PER\_KM} & 0.9669 \\
+$H_{\text{rec}}$ & \cod{MAX\_COLLECTION\_TIME} & 4 h & $f_{\text{CO}_2}$ & \cod{CO2\_KG\_PER\_GALLON} & 10.21 \\
+$V$ & \cod{MAX\_VIAJES\_POR\_RUTA} & 1 & $p_{\text{CO}_2}$ & \cod{CO2\_PRICE\_USD\_PER\_KG} & 0 \\
+$t_{\text{rell}}$ & \cod{LANDFILL\_TIME\_H} & 20 min & $n_c$ & \cod{NUM\_DRIVERS\_PER\_TRUCK} & 1 \\
+$t_0$ & \cod{STOP\_TIME\_SEC} & 0 & $n_r$ & \cod{NUM\_COLLECTORS\_PER\_TRUCK} & 4 \\
+$\sigma$ & \cod{SERVICE\_SEC\_PER\_KG} & 0 & $S_c$ & \cod{SALARY\_DRIVER} & 722.44 \\
+$R_{\text{máx}}$ & \cod{MAX\_TRUCKS} & 28 & $S_r$ & \cod{SALARY\_COLLECTOR} & 482 \\
+$\varepsilon$ & \cod{HOLGURA\_CAMION\_H} & 30 min & $\varphi$ & \cod{EMPLOYER\_CHARGES\_FRACTION} & 0.3298 \\
+$v_{\text{rec}}$ & \cod{SPEED\_COLLECTING} & 3.8 & SBU & \cod{SBU\_USD} & 482 \\
+$v_{\text{tras}}$ & \cod{SPEED\_DEADHEAD} & 13.9 & $J$ & \cod{WORKDAYS\_PER\_MONTH} & 21.67 \\
+$v_{\text{vacío}}$ & \cod{SPEED\_EMPTY\_TO\_ZONE} & 13.9 & $\gamma$ & \cod{PENALTY\_FLEET\_EXCESS} & $10^7$ \\
+$v_{\text{lleno}}$ & \cod{SPEED\_FULL\_TO\_LANDFILL} & 20.4 & $v_{\text{reg}}$ & \cod{SPEED\_RETURN\_EMPTY} & 20.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Vehículo y jornada}
+
+\param{Capacidad del camión}{MAX\_CAPACITY}{12 t}{1 a 40}{Carga máxima por viaje. Cuando la siguiente
+parada no cabe, la ruta debe ir al relleno.}{entrevista a un chofer de la EMAC, que reporta cargas
+de 12 a 12.5~t. El pliego de 2026 exige una carga útil mínima de 10~t~\cite{pliego}.}
+
+\param{Duración del turno}{MAX\_SHIFT\_TIME}{8 h}{1 a 24}{Jornada de la tripulación. De ella se
+descuenta el tiempo fuera de ruta para obtener la jornada efectiva.}{declaraciones de la gerencia de
+la EMAC en prensa y entrevista.}
+
+\param{Tiempo del turno fuera de ruta}{OFF\_ROUTE\_FRACTION}{15\,\%}{0 a 90}{Parte del turno que se
+destina a la inspección del camión, la salida, las pausas y el lavado.}{valor típico de
+Tchobanoglous y otros~\cite{tchob}.}
+
+\param{Tiempo máximo de recolección por ruta}{MAX\_COLLECTION\_TIME}{4 h}{0.5 a 24}{Tiempo permitido
+entre la llegada a la primera parada y el fin de la última. Es una restricción distinta de la
+jornada efectiva, y ambas deben cumplirse.}{horarios de recolección de la EMAC~\cite{emac}.}
+
+\param{Viajes al relleno por ruta}{MAX\_VIAJES\_POR\_RUTA}{1}{1 a 10}{Descargas permitidas en un turno.
+Con un valor mayor, el camión puede descargar y seguir recogiendo, si el tiempo alcanza.}{acuerdo
+entre los grupos del curso y entrevista.}
+
+\param{Permanencia en el relleno}{LANDFILL\_TIME\_H}{20 min por viaje}{0 a 240}{Comprende el pesaje, la
+espera y la descarga. Se suma en cada llegada como un tiempo fijo: el modelo no calcula las colas
+que se forman cuando coinciden varios camiones.}{mediciones en rellenos de Estados Unidos, entre 14 y
+22~min~\cite{jaunich}. No hay mediciones en Pichacay, por lo que es uno de los datos que más
+conviene comprobar.}
+
+\param{Tiempo fijo por parada}{STOP\_TIME\_SEC}{0 s}{0 a 600}{Tiempo de detención en cada parada. Vale
+cero porque la velocidad de recolección ya incluye las paradas. No aparece en pantalla, pero se
+conserva para análisis de sensibilidad.}{decisión del proyecto. El valor anterior era 10~s.}
+
+\param{Tiempo de servicio por kilogramo}{SERVICE\_SEC\_PER\_KG}{0 s/kg}{0 a 10}{Tiempo de carga
+proporcional a la basura. Vale cero por la misma razón y tampoco aparece en pantalla.}{decisión del
+proyecto. El valor anterior era 0.122~s/kg.}
+
+\subsection{Flota y camiones por día}
+
+\param{Camiones disponibles en cada horario}{MAX\_TRUCKS}{28}{1 a 200}{Máximo de rutas en una zona y un
+horario. Corresponde a $R_{\text{máx}}$ en la función de costo.}{recolectores de carga posterior de la
+EMAC~\cite{emac}.}
+
+\param{Rutas que puede hacer un camión al día}{MAX\_RUTAS\_POR\_CAMION}{2}{1 a 2}{Se usa solo para contar
+cuántos camiones hacen falta cada día. No modifica las rutas ni el costo.}{entrevista: el camión pasa
+de un turno al siguiente.}
+
+\param{Tiempo entre dos rutas del mismo camión}{HOLGURA\_CAMION\_H}{30 min}{0 a 300}{Tiempo mínimo entre
+el regreso de una ruta y la salida de la siguiente, para entregar el camión, revisarlo y cargar
+combustible. Tampoco modifica las rutas.}{supuesto del proyecto.}
+
+\subsection{Velocidades}
+
+\param{Velocidad mientras recoge}{SPEED\_COLLECTING}{3.8 km/h}{0.5 a 60}{Se aplica entre paradas cercanas
+e incluye las detenciones para cargar.}{requisito del curso. Un estudio de 2016 en Cuenca reporta entre
+2.93 y 5.13~km/h, con un promedio de 3.88.}
+
+\param{Velocidad entre paradas lejanas}{SPEED\_DEADHEAD}{13.9 km/h}{1 a 120}{Se aplica cuando la siguiente
+parada está más lejos que la distancia definida en el parámetro que sigue.}{se adopta la velocidad
+medida entre la planta y las zonas.}
+
+\param{Distancia entre paradas cercanas}{COLLECTING\_THRESHOLD\_KM}{250 m}{0 a 5,000}{Distancia que separa
+la recolección del traslado. Hasta ese valor, el camión circula a la velocidad de
+recolección.}{supuesto del proyecto.}
+
+\param{Velocidad del garaje o el relleno a la zona}{SPEED\_EMPTY\_TO\_ZONE}{13.9 km/h}{1 a 120}{Velocidad del
+camión vacío hasta la primera parada.}{registros GPS de la EMAC, de 2020 y 2021~\cite{orellana}.}
+
+\param{Velocidad de la zona al relleno}{SPEED\_FULL\_TO\_LANDFILL}{20.4 km/h}{1 a 120}{Velocidad del camión
+cargado desde la última parada.}{los mismos registros GPS~\cite{orellana}.}
+
+\param{Velocidad del relleno al garaje}{SPEED\_RETURN\_EMPTY}{20.4 km/h}{1 a 120}{Velocidad del
+regreso.}{no hay un dato propio; se usa el valor de la ida, porque el trayecto es similar.}
+
+\subsection{Combustible, mantenimiento y emisiones}
+
+\param{Precio del diésel}{FUEL\_PRICE\_PER\_GALLON}{3.019 USD/gal}{0 a 20}{Corresponde a $p$ en la función de
+costo. Cambia cada mes.}{precio oficial del 12 de diciembre de 2026 al 11 de enero de
+2027~\cite{diesel}.}
+
+\param{Rendimiento del camión}{KM\_PER\_GALLON}{2.5 km/gal}{0.5 a 20}{Corresponde a $r_d$. Determina el consumo de
+diésel y, por lo tanto, las emisiones.}{entrevista: entre 35 y 60 galones diarios para 95 a 120~km.}
+
+\param{Mantenimiento y reparación de los camiones}{MAINTENANCE\_USD\_PER\_KM}{0.967 USD/km}{0 a 10}{Corresponde a
+$m$. Su contenido se detalla en la sección~\ref{sec:mant}.}{presupuesto y rendición de cuentas de la
+EMAC de 2024~\cite{proforma,rdc}.}
+
+\param{CO\textsubscript{2} por galón}{CO2\_KG\_PER\_GALLON}{10.21 kg/gal}{0 a 50}{Convierte los galones consumidos en
+emisiones de dióxido de carbono.}{Agencia de Protección Ambiental de Estados Unidos~\cite{epa}.}
+
+\param{CO por galón}{CO\_KG\_PER\_GALLON}{19.6 g/gal}{0 a 1,000}{Convierte los galones en emisiones de monóxido de
+carbono. Es una referencia general: el valor real depende del motor y de su estado.}{guía
+EMEP/EEA~\cite{emep}.}
+
+\param{Precio del carbono}{CO2\_PRICE\_USD\_PER\_KG}{0 USD/kg}{0 a 10}{Permite sumar al costo un valor por cada
+kilogramo de CO\textsubscript{2}. Con cero, las emisiones se informan, pero no influyen en las
+rutas.}{opción del modelo; no se usa en los resultados.}
+
+\subsection{Personal}
+
+\param{Choferes por ruta}{NUM\_DRIVERS\_PER\_TRUCK}{1}{0 a 3}{Interviene solo en el costo del
+personal.}{entrevista.}
+
+\param{Recolectores por ruta}{NUM\_COLLECTORS\_PER\_TRUCK}{4}{0 a 10}{Interviene solo en el costo del personal. El
+modelo no relaciona el número de recolectores con la velocidad.}{entrevista. La cabina descrita en el
+pliego admite un chofer y cinco recolectores~\cite{pliego}.}
+
+\param{Salario del chofer}{SALARY\_DRIVER}{722.44 USD/mes}{0 a 10,000}{Sueldo sin beneficios de ley. Es un mínimo
+legal; el sueldo real puede ser mayor.}{salario mínimo sectorial de chofer de camión
+pesado~\cite{wage}.}
+
+\param{Salario del recolector}{SALARY\_COLLECTOR}{482 USD/mes}{0 a 10,000}{Sueldo sin beneficios de ley. También es
+un mínimo legal.}{salario básico unificado de 2026~\cite{sbu}.}
+
+\param{Beneficios de ley que paga el empleador}{EMPLOYER\_CHARGES\_FRACTION}{32.98\,\%}{0 a 200}{Suma el aporte
+patronal (12.15\,\%), los fondos de reserva y el décimo tercero (una doceava parte cada uno) y las
+vacaciones (una veinticuatroava parte). El aporte usado es el del sector privado; falta confirmar el
+régimen que aplica al personal de la EMAC.}{Código del Trabajo e IESS~\cite{iess}.}
+
+\param{Salario básico unificado}{SBU\_USD}{482 USD}{0 a 10,000}{Se usa para el décimo cuarto sueldo, que equivale a un
+salario básico al año por trabajador.}{Ministerio del Trabajo~\cite{sbu}.}
+
+\param{Turnos al mes por persona}{WORKDAYS\_PER\_MONTH}{21.67}{1 a 31}{Reparte el costo mensual de una persona entre
+los turnos que trabaja.}{cinco días por semana: $5 \times 52 / 12$.}
+
+\subsection{Algoritmo genético}
+
+Estos parámetros no describen la operación de la EMAC, sino la forma en que el programa busca las
+soluciones. Modificarlos cambia la calidad del resultado y el tiempo de cálculo.
+
+\param{Probabilidad de mutación}{MUTATION\_PROBABILITY}{100\,\%}{0 a 100}{Frecuencia con que se modifica a cada
+individuo nuevo.}{valor heredado de la versión anterior del programa; no se ha ajustado.}
+
+\param{Élite}{ELITE\_FRACTION}{16.7\,\% de la población}{1 a 90}{Parte de los mejores individuos que pasa sin
+cambios a la siguiente generación. Así no se pierde la mejor solución encontrada.}{valor heredado.}
+
+\param{Grupo de padres}{PARENT\_POOL\_FRACTION}{50\,\% de la población}{5 a 100}{Parte de los mejores individuos entre
+los que se eligen los que se van a combinar.}{valor heredado.}
+
+\param{Individuos de Clarke y Wright}{CW\_INDIVIDUALS}{5}{0 a 50}{Soluciones iniciales creadas con ese método. La
+primera no usa el azar.}{decisión del proyecto.}
+
+\param{Aleatoriedad de Clarke y Wright}{CW\_RANDOMNESS}{15\,\%}{0 a 100}{Parte de los ahorros que se omite al azar en
+las demás soluciones, para que sean distintas entre sí.}{decisión del proyecto.}
+
+\param{Vecino más cercano}{NN\_FRACTION}{40\,\% de la población}{0 a 100}{Parte de la población inicial que se crea con
+este método.}{decisión del proyecto.}
+
+\param{Aleatoriedad del vecino más cercano}{NN\_RANDOMNESS}{20\,\%}{0 a 100}{La siguiente parada se elige al azar entre
+este porcentaje de las más próximas pendientes.}{decisión del proyecto.}
+
+\param{Paradas del barrio en el cruce}{CROSSOVER\_K\_NEIGHBORS}{30}{1 a 500}{Número de paradas vecinas que el cruce
+conserva del primer individuo.}{valor heredado.}
+
+\section{Contenido del costo de mantenimiento}\label{sec:mant}
+
+El valor se obtiene al dividir dos partidas del presupuesto de 2024 de la EMAC para los kilómetros de
+recolección de un año:
+\[
+m = \frac{802{,}554.54 + 517{,}859.65}{(2{,}946 + 1{,}431) \times 312} = 0.967\ \text{USD/km}
+\]
+
+\begin{itemize}
+  \item \textbf{Incluye} el mantenimiento y la reparación de vehículos (partida 53/63/73.04.05) y los
+    repuestos y accesorios (partida 53/63/73.08.13).
+  \item \textbf{No incluye} el diésel, los lubricantes, los sueldos del taller ni la compra o pérdida de
+    valor de los camiones.
+  \item \textbf{No se puede asegurar} si incluye las llantas y el lavado, porque no tienen partidas
+    propias.
+\end{itemize}
+
+El presupuesto corresponde a toda la flota y no a gasto ejecutado. El detalle y las limitaciones están
+en el documento \emph{Qué incluye el costo de mantenimiento}.
+
+\begin{thebibliography}{99}
+\bibitem{prins} Prins, C. (2004). A simple and effective evolutionary algorithm for the vehicle routing
+  problem. \emph{Computers \& Operations Research}, 31(12), 1985--2002.
+  \url{https://doi.org/10.1016/S0305-0548(03)00158-8}
+\bibitem{cw} Clarke, G. y Wright, J. W. (1964). Scheduling of vehicles from a central depot to a number
+  of delivery points. \emph{Operations Research}, 12(4), 568--581.
+  \url{https://doi.org/10.1287/opre.12.4.568}
+\bibitem{dijkstra} Dijkstra, E. W. (1959). A note on two problems in connexion with graphs.
+  \emph{Numerische Mathematik}, 1, 269--271. \url{https://doi.org/10.1007/BF01386390}
+\bibitem{pliego} EMAC EP (2026). \emph{Documento de licitación LPB-EMAC-AFD-001-2026}.
+  \url{https://emac.gob.ec/wp-content/uploads/2026/01/Documento-de-Licitacion-Pliego-enero-28-2026-signed.pdf}
+\bibitem{emac} EMAC EP. \emph{Servicio de recolección de desechos y residuos sólidos}.
+  \url{https://emac.gob.ec/servicio-de-recoleccion-de-desechos-y-residuos-solidos/}
+\bibitem{tchob} Tchobanoglous, G., Theisen, H. y Vigil, S. (1993). \emph{Integrated Solid Waste
+  Management}. McGraw-Hill.
+\bibitem{jaunich} Jaunich, M. K. y otros (2016). Characterization of municipal solid waste collection
+  operations. \emph{Resources, Conservation and Recycling}, 114, 92--102.
+  \url{https://econpapers.repec.org/RePEc:eee:recore:v:114:y:2016:i:c:p:92-102}
+\bibitem{orellana} Orellana Capelo, P. I. (2022). \emph{Localización de una estación de transferencia de
+  residuos sólidos para el cantón Cuenca}. Universidad de Cuenca.
+\bibitem{diesel} Primicias (2026). Precios de los combustibles desde el 12 de diciembre de 2026.
+  \url{https://www.primicias.ec/economia/precio-gasolina-extra-ecopais-diesel-diciembre2026-enero2027-ecuador-139276/}
+\bibitem{proforma} EMAC EP. \emph{Informe ejecutivo, proforma presupuestaria 2024}.
+  \url{https://emac.gob.ec/wp-content/uploads/2025/02/1.-INFORME-EJECUTIVO-PROFORMA-PRESUPUESTARIA-2024.pdf}
+\bibitem{rdc} EMAC EP. \emph{Rendición de cuentas 2024}.
+  \url{https://emac.gob.ec/wp-content/uploads/2025/06/RDC_2024_edicion_1_BCalidad.pdf}
+\bibitem{epa} U.S. EPA (2022). \emph{Emission Factors for Greenhouse Gas Inventories}.
+  \url{https://www.epa.gov/system/files/documents/2022-04/ghg_emission_factors_hub.pdf}
+\bibitem{emep} European Environment Agency. \emph{EMEP/EEA air pollutant emission inventory guidebook
+  2023}, capítulo 1.A.3.b.
+  \url{https://www.eea.europa.eu/publications/emep-eea-guidebook-2023/part-b-sectoral-guidance-chapters/1-energy/1-a-combustion/1-a-3-b-i}
+\bibitem{wage} WageIndicator. \emph{Salario mínimo: choferes y conductores}.
+  \url{https://wageindicator.org/es-ec/trabajo-en-ecuador/salario-minimo/5184-transporte-almacenamiento-y-logistica/5185-choferes-conductores}
+\bibitem{sbu} Ministerio del Trabajo. \emph{Fijación del salario básico unificado 2026}.
+  \url{https://www.trabajo.gob.ec/wp-content/uploads/2026/03/Anexo-Fijacion-Salario-Basico-Planta-Central-2025.pdf}
+\bibitem{iess} IESS. \emph{Tasas de aportación}.
+  \url{https://www.iess.gob.ec/documents/13718/54965/Tasasdeaportacion.pdf}
+\end{thebibliography}
+
+\end{document}

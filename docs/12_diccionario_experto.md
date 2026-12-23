@@ -76,6 +76,24 @@ Los enlaces abren la fuente original. Las entrevistas, los supuestos propios y l
 | Aleatoriedad del vecino más cercano | `NN_RANDOMNESS` | 20 % | 0–100 | El siguiente cliente se elige al azar entre esta parte de los no visitados más cercanos. | Decisión propia. |
 | Paradas del barrio en el cruce | `CROSSOVER_K_NEIGHBORS` | 30 paradas | 1–500 | Paradas más cercanas a un centro al azar que el cruce copia del primer padre. | Heredado. |
 
+## Fórmulas principales
+
+| Qué calcula | Fórmula | Detalle |
+|---|---|---|
+| Habitantes de una zona | P_z = Σ_p P_p × A(p ∩ z) ÷ A(p ∩ zonas) | P_p: habitantes de la parroquia; A: superficie |
+| Basura de una esquina | b = P_z × GPC ÷ Q_z × días | Q_z: esquinas de la zona; días acumulados: 3 o 2 |
+| Tiempo de un tramo | t(u, v) = d(u, v) ÷ velocidad | d: camino más corto por la red; la velocidad depende del tipo de tramo |
+| Duración de una ruta | T = Σ t(u, v) + permanencia en el relleno ≤ turno × (1 − fuera de ruta) | 8 × 0.85 = 6.8 h; incluye el regreso al garaje |
+| Tiempo de recolección | fin de la última parada − llegada a la primera ≤ 4 h | es una condición aparte de la anterior |
+| Costo por km | c_km = p ÷ r + m | precio del galón ÷ rendimiento + mantenimiento |
+| Costo mensual de una persona | W(S) = S × (1 + φ) + SBU ÷ 12 | φ: beneficios de ley |
+| Costo por ruta | c_ruta = (choferes × W(S_chofer) + recolectores × W(S_recolector)) ÷ turnos al mes | una tripulación en un turno |
+| Aptitud | F = c_km × D + c_ruta × R + 10⁷ × máx(0, R − flota) | D: km de todas las rutas; R: rutas |
+| Semana | X = Σ_z (X_primero + 2 × X_otro) | toneladas, rutas, km, horas o costo |
+| Camiones del día | K = rutas − parejas de rutas que comparten camión | comparten si regreso + 30 min ≤ salida de la otra; máximo de parejas |
+| División en rutas (split) | V_j = mín_i { V_i + c_km × D(i+1…j) + c_ruta } | solo con las rutas i+1…j factibles; V_0 = 0 |
+| Ahorro de Clarke & Wright | a_ij = d(g, i) + d(j, g) − d(i, j) | g: garaje |
+
 ## Qué incluye el costo de mantenimiento
 
 | Incluye | Presupuesto 2024 de la EMAC | Partida |
